@@ -698,15 +698,25 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   },
 
   dispatch: (mutator) => {
-    const { diagram, past } = get();
+    const { diagram, past, gestureBase } = get();
     const next = mutator(diagram);
     if (next === diagram) return;
-    const trimmed = past.length >= HISTORY_LIMIT ? past.slice(1) : past;
+    // A preview gesture still open (a size-grip drag) is closed here: what it
+    // previewed so far becomes its own undo entry, and the drag — if it is
+    // still going — starts a fresh base from this commit. Keeping the old
+    // base would make it outlive every edit that lands meanwhile (a host's
+    // AI batches, another tool), so the gesture's eventual commit put that
+    // old document on the stack and ONE undo erased all of them — or a
+    // cancel reverted to it outright.
+    const closed = gestureBase && gestureBase !== diagram ? [gestureBase] : [];
+    const stack = [...past, ...closed];
+    const trimmed = stack.length >= HISTORY_LIMIT ? stack.slice(stack.length - HISTORY_LIMIT + 1) : stack;
     set({
       diagram: next,
       internal: compile(next),
       past: [...trimmed, diagram],
       future: [],
+      gestureBase: null,
       // A committed document change invalidates any in-flight geometry
       // preview: the ephemeral `annotationPreview` shadows the model
       // annotation of the same id in the renderer, so leaving a stale one set
@@ -726,6 +736,9 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
       internal: compile(prev),
       past: past.slice(0, -1),
       future: [...future, diagram],
+      // Undo mid-drag abandons the preview: its base must not survive to
+      // become a later gesture's undo entry.
+      gestureBase: null,
       wireFromTerminal: null,
       wireDragFrom: null,
       placeFromTerminal: null,
@@ -742,6 +755,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
       internal: compile(next),
       past: [...past, diagram],
       future: future.slice(0, -1),
+      gestureBase: null,
       wireFromTerminal: null,
       wireDragFrom: null,
       placeFromTerminal: null,
