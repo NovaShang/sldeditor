@@ -117,6 +117,7 @@ export {
   sheetAroundBox,
   sheetIndexAt,
   migrateLegacyFrame,
+  pruneStaleLayout,
   sheetPrimitives,
   DIAGRAM_TYPES,
   diagramTypeOf,

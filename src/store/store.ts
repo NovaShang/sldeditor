@@ -89,10 +89,14 @@ import { libraryById } from '../element-library';
 import { familyOf } from '../lib/kind-families';
 import { endOwner, translateManualWirePaths } from './group-move';
 import { pruneOrphanedJunctions } from './prune-junctions';
+import { pruneStaleLayout } from '../model/stale-layout';
 import { removeBindingsForTargets } from '../runtime/bindings';
 import { nextContactPins, pinLabelsOnRename, pinLabelsWith } from '../lib/contact-numbers';
 
 const EMPTY_DIAGRAM: DiagramFile = { version: '1', elements: [] };
+/** What every document goes through on its way into the editor. */
+const normalizeLoaded = (d: DiagramFile): DiagramFile =>
+  pruneStaleLayout(migrateLegacyFrame(d));
 const HISTORY_LIMIT = 100;
 /**
  * Clone an item for the clipboard as the USER's: a pasted copy is something
@@ -645,7 +649,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
 
   setDiagram: (input) => {
     // The old annotation frame becomes sheet 1 the first time it is opened.
-    const diagram = migrateLegacyFrame(input);
+    const diagram = normalizeLoaded(input);
     set({
       diagram,
       internal: compile(diagram),
@@ -673,7 +677,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   setReadOnly: (readOnly) => set({ readOnly }),
 
   loadDiagramFromFile: (input, fileSession) => {
-    const diagram = migrateLegacyFrame(input);
+    const diagram = normalizeLoaded(input);
     set({
       diagram,
       internal: compile(diagram),
@@ -699,8 +703,11 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
 
   dispatch: (mutator) => {
     const { diagram, past, gestureBase } = get();
-    const next = mutator(diagram);
-    if (next === diagram) return;
+    const mutated = mutator(diagram);
+    if (mutated === diagram) return;
+    // Whatever the mutator removed takes its placement with it, even when it
+    // came from a host that edits the document directly.
+    const next = pruneStaleLayout(mutated);
     // A preview gesture still open (a size-grip drag) is closed here: what it
     // previewed so far becomes its own undo entry, and the drag — if it is
     // still going — starts a fresh base from this commit. Keeping the old
@@ -2111,7 +2118,7 @@ export const useEditorStore = create<EditorState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (state?.diagram) {
-          state.diagram = migrateLegacyFrame(state.diagram);
+          state.diagram = normalizeLoaded(state.diagram);
           state.internal = compile(state.diagram);
         }
       },
