@@ -23,7 +23,7 @@
  * roll back to the size it had.
  */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useEditorStore } from '../store';
 import { transformPoint } from '../compiler';
 import { SYMBOL_SCALE_MAX, SYMBOL_SCALE_MIN } from '../model';
@@ -111,6 +111,19 @@ function ScaleGrip({
     startDist: number;
     opposite: [number, number];
   } | null>(null);
+
+  // Unmounted mid-drag (Esc or Delete cleared the selection, the symbol went
+  // away): pointerup will never reach this grip, so close the gesture here —
+  // keeping what the user dragged to — rather than leave it open in the store.
+  useEffect(
+    () => () => {
+      if (drag.current) {
+        drag.current = null;
+        useEditorStore.getState().endGesture(true);
+      }
+    },
+    [],
+  );
 
   const onPointerDown = (e: React.PointerEvent<SVGRectElement>) => {
     if (e.button !== 0) return;

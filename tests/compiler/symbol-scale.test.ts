@@ -148,6 +148,55 @@ describe('placement scale — drag gesture (corner grips)', () => {
     expect(store().gestureBase).toBeNull();
   });
 
+  // A drag whose grips unmounted before pointerup left `gestureBase` set for
+  // good; every edit after it then sat on top of that old document, so the
+  // next drag's commit pushed it as ONE undo entry (or its cancel restored it).
+  const addBreaker = (id: string) =>
+    store().dispatch((d) => ({
+      ...d,
+      elements: [...d.elements, { id, kind: 'breaker' }],
+      layout: { ...d.layout, [id]: { at: [300 + d.elements.length * 100, 100] } },
+    }));
+
+  it('an edit landing mid-drag closes the gesture: one undo never erases it', () => {
+    store().previewPlacement('QF1', { scale: 1.3 }); // drag never closed
+    for (let i = 0; i < 5; i++) addBreaker(`X${i}`);
+    expect(store().gestureBase).toBeNull();
+    store().previewPlacement('QF1', { scale: 1.6 });
+    store().endGesture(true);
+    store().undo(); // undoes only the second resize
+    expect(store().diagram.elements).toHaveLength(6);
+    expect(store().diagram.layout?.QF1.scale).toBe(1.3);
+  });
+
+  it('cancelling a later drag reverts only that drag', () => {
+    store().previewPlacement('QF1', { scale: 1.3 });
+    for (let i = 0; i < 3; i++) addBreaker(`Y${i}`);
+    store().previewPlacement('QF1', { scale: 2 });
+    store().endGesture(false);
+    expect(store().diagram.elements).toHaveLength(4);
+    expect(store().diagram.layout?.QF1.scale).toBe(1.3);
+  });
+
+  it('the part of a drag before an edit stays undoable on its own', () => {
+    const before = store().past.length;
+    store().previewPlacement('QF1', { scale: 1.5 });
+    addBreaker('Z1');
+    expect(store().past.length).toBe(before + 2);
+    store().undo();
+    expect(store().diagram.elements).toHaveLength(1);
+    expect(store().diagram.layout?.QF1.scale).toBe(1.5);
+    store().undo();
+    expect(store().diagram.layout?.QF1.scale).toBeUndefined();
+  });
+
+  it('undo mid-drag drops the open gesture', () => {
+    store().updatePlacement('QF1', { scale: 2 });
+    store().previewPlacement('QF1', { scale: 3 });
+    store().undo();
+    expect(store().gestureBase).toBeNull();
+  });
+
   it('a drag that ends where it started records nothing', () => {
     const before = store().past.length;
     store().endGesture(true);
