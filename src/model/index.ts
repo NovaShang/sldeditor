@@ -119,6 +119,7 @@ export {
   LEGACY_FRAME_IDS,
 } from './sheet';
 export { sheetPrimitives } from './sheet-render';
+export { pruneStaleLayout } from './stale-layout';
 export { DIAGRAM_TYPES, diagramTypeOf, isCircuitDiagram, entryFitsDiagramType, pinLabelOf } from './diagram-type';
 export { numberWiresByPotential, isWireNumber, isMainCircuitEntry } from './wire-numbers';
 export type { WireNumbering } from './wire-numbers';
