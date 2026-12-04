@@ -132,10 +132,12 @@ export function ContextMenuHost({ children }: { children: ReactNode }) {
           ref={ref}
           role="menu"
           aria-orientation="vertical"
-          className="ole-glass fixed z-50 min-w-[200px] rounded-md border border-border p-1 text-sm shadow-md"
+          className="ole-glass fixed z-50 min-w-[200px] overflow-y-auto overscroll-contain rounded-md border border-border p-1 text-sm shadow-md"
           style={{
             left: clamped?.left ?? state.x,
             top: clamped?.top ?? state.y,
+            // A short phone screen can't fit the whole menu: scroll it.
+            maxHeight: `calc(100dvh - ${VIEWPORT_PAD * 2}px)`,
             visibility: clamped ? 'visible' : 'hidden',
           }}
           onContextMenu={(e) => e.preventDefault()}
@@ -175,8 +177,10 @@ export function ContextMenuHost({ children }: { children: ReactNode }) {
                   {Icon ? <Icon className="size-4" /> : null}
                   <span>{entry.label}</span>
                 </span>
+                {/* Keyboard shortcuts mean nothing on a phone or tablet
+                    without a keyboard (the long-press menu). */}
                 {entry.shortcut ? (
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-xs text-muted-foreground pointer-coarse:hidden">
                     {entry.shortcut}
                   </span>
                 ) : null}

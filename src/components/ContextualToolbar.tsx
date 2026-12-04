@@ -21,6 +21,7 @@ import type { LocaleKey } from '../i18n/messages';
 import { isTypingKeyEvent } from '../lib/text-entry';
 import { useContextMenu } from './ContextMenu';
 import { addContactItems, addContactSource } from './contact-actions';
+import { placeContextualToolbar } from './contextual-toolbar-place';
 
 /** Swatch labels, spelled out rather than built by template so the keys stay
  *  greppable and type-checked against the message table. */
@@ -35,8 +36,6 @@ const COLOR_LABEL: Record<DiagramColor, LocaleKey> = {
   'green-yellow': 'ctx.colorGreenYellow',
 };
 
-const GAP_PX = 12;
-const TOP_FLIP_THRESHOLD_PX = 56;
 
 export function ContextualToolbar() {
   const t = useT();
@@ -144,15 +143,14 @@ export function ContextualToolbar() {
         for (const w of wires) accept((w as Element).getBoundingClientRect());
       }
       if (any) {
-        const cx = (left + right) / 2;
-        let ty = top - GAP_PX;
-        let translateY = '-100%';
-        // Flip below if there's no room above.
-        if (ty < TOP_FLIP_THRESHOLD_PX) {
-          ty = bottom + GAP_PX;
-          translateY = '0%';
-        }
-        const transform = `translate3d(${cx}px, ${ty}px, 0) translate(-50%, ${translateY})`;
+        const { x, y } = placeContextualToolbar(
+          { left, right, top, bottom },
+          el.offsetWidth,
+          el.offsetHeight,
+          window.innerWidth,
+          window.innerHeight,
+        );
+        const transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
         if (transform !== lastTransform) {
           el.style.transform = transform;
           lastTransform = transform;

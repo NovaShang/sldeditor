@@ -26,6 +26,29 @@ export const SCREEN_TAP_TOL = 16;
  *  near miss used to mint a loose junction beside the pin instead. */
 export const SCREEN_PIN_TOL = 14;
 
+/** The same two radii for a finger (coarse primary pointer). At a phone's
+ *  fit-to-screen zoom a pin is 2–3 px across and the fingertip covers ~40 px,
+ *  so the desktop radii almost never catch the pin the user meant. Pins sit
+ *  ≥ 10 world units apart and the nearest one wins, so a wide radius picks
+ *  the closest pin rather than a wrong one. */
+export const COARSE_SCREEN_TAP_TOL = 22;
+export const COARSE_SCREEN_PIN_TOL = 28;
+
+function coarsePointer(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+  } catch {
+    return false;
+  }
+}
+
+/** Screen-px snap radii for the current primary pointer. */
+export function screenTolerances(): { tap: number; pin: number } {
+  return coarsePointer()
+    ? { tap: COARSE_SCREEN_TAP_TOL, pin: COARSE_SCREEN_PIN_TOL }
+    : { tap: SCREEN_TAP_TOL, pin: SCREEN_PIN_TOL };
+}
+
 /** Where a press/release at `cursor` would land, for both preview and commit. */
 export interface DragTarget {
   spec: WireEndSpec;
@@ -128,7 +151,8 @@ export function resolveDragTarget(
   if (!ref) {
     // A near miss snaps onto the pin — but a release right on another wire's
     // body taps that wire, unless the pin is where that wire ends anyway.
-    const near = nearestConnectableWithin(cursor, (worldTol * SCREEN_PIN_TOL) / SCREEN_TAP_TOL);
+    const tol = screenTolerances();
+    const near = nearestConnectableWithin(cursor, (worldTol * tol.pin) / tol.tap);
     const onWire = under ? hitWire(under) : null;
     const wire = onWire
       ? useEditorStore.getState().diagram.wires?.find((w) => w.id === onWire)
@@ -161,14 +185,15 @@ export function resolveDragTarget(
   return { spec: { junctionAt: at }, world: at, ref: null, isBus: false, create: true };
 }
 
-/** Convert the screen-px tap tolerance to world units at the current zoom. */
+/** Convert the screen-px tap tolerance (finger or mouse, see
+ *  `screenTolerances`) to world units at the current zoom. */
 export function worldTolAt(
   ctx: { viewport: { screenToSvg: (x: number, y: number) => [number, number] } },
   clientX: number,
   clientY: number,
 ): number {
   const a = ctx.viewport.screenToSvg(clientX, clientY);
-  const b = ctx.viewport.screenToSvg(clientX + SCREEN_TAP_TOL, clientY);
+  const b = ctx.viewport.screenToSvg(clientX + screenTolerances().tap, clientY);
   return Math.hypot(b[0] - a[0], b[1] - a[1]);
 }
 
