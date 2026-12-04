@@ -1,5 +1,11 @@
 # sldeditor
 
+## 0.42.3
+
+### Patch Changes
+
+- [#84](https://github.com/NovaShang/sldeditor/pull/84) [`92e494c`](https://github.com/NovaShang/sldeditor/commit/92e494c77569b817b6a47a01aa003b5ccabbace6) Thanks [@NovaShang](https://github.com/NovaShang)! - A `layout` entry for something that is not an element (a device removed without its placement, a bus position written into `layout`) no longer sticks as error E004 on every compile: the editor drops such entries when a document is loaded and after every dispatch. New export `pruneStaleLayout` for hosts that edit documents outside the store.
+
 ## 0.42.2
 
 ### Patch Changes
