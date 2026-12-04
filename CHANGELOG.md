@@ -1,5 +1,11 @@
 # sldeditor
 
+## 0.42.2
+
+### Patch Changes
+
+- [#82](https://github.com/NovaShang/sldeditor/pull/82) [`2278bc6`](https://github.com/NovaShang/sldeditor/commit/2278bc69d8d6819c97b1efcb321d4404a731cbf6) Thanks [@NovaShang](https://github.com/NovaShang)! - Close an open size-grip gesture when another edit lands (or on undo/redo, or when the grip unmounts mid-drag), so a single undo can no longer roll back every edit made since the drag began.
+
 ## 0.42.1
 
 ### Patch Changes
