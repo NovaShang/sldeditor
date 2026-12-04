@@ -16,6 +16,8 @@ import { Cable, Equal, Minus, Shapes, X } from 'lucide-react';
 import { useOnboarding } from '../hooks/use-onboarding';
 import { useT } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
+import { touchKey } from '../i18n/touch-terms';
+import { useCoarsePointer } from '../hooks/use-media-query';
 import { isCircuitDiagram } from '../model';
 import { useEditorStore } from '../store';
 
@@ -25,6 +27,8 @@ export function OnboardingCard() {
   const dismiss = useOnboarding((s) => s.dismiss);
   // Circuit diagrams get the rail tip in place of the busbar one.
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
+  // Fingers tap tools and the canvas; there is no library "on the left".
+  const coarse = useCoarsePointer();
   if (dismissed) return null;
 
   return (
@@ -39,7 +43,7 @@ export function OnboardingCard() {
           type="button"
           onClick={dismiss}
           aria-label={t('onboard.dismiss')}
-          className="pointer-events-auto rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+          className="pointer-events-auto rounded-md p-1 text-muted-foreground pointer-coarse:-m-3 pointer-coarse:p-[15px] hover:bg-accent hover:text-accent-foreground"
         >
           <X className="size-3.5" />
         </button>
@@ -49,13 +53,13 @@ export function OnboardingCard() {
           n={1}
           icon={<Shapes />}
           title={t('onboard.step1.title')}
-          body={t('onboard.step1.body')}
+          body={t(touchKey('onboard.step1.body', coarse))}
         />
         <Step
           n={2}
           icon={<Cable />}
           title={t('onboard.step2.title')}
-          body={t('onboard.step2.body')}
+          body={t(touchKey('onboard.step2.body', coarse))}
         />
         <Step
           n={3}

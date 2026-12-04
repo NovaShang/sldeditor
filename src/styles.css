@@ -1065,6 +1065,40 @@
   }
 }
 
+/* The inspector as a phone bottom sheet (`InspectorSheet`): opaque, not
+   glass — it overlays the bottom toolbar, which must not show through. */
+.ole-glass.ole-inspector-sheet {
+  background-color: var(--card);
+}
+
+/* Finger-sized form controls and menus (coarse primary pointer).
+   - iOS Safari zooms the whole page into any text field under 16px the moment
+     it takes focus, and does not zoom back out: the inspector's 11px fields
+     did exactly that. Fields drawn inside the canvas are sized in drawing
+     units and keep their own size.
+   - Menu rows grow to the 44px touch target (Apple HIG). */
+@media (pointer: coarse) {
+  .ole-root
+    input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], .ole-canvas-root *),
+  .ole-root select:not(.ole-canvas-root *),
+  .ole-root textarea:not(.ole-canvas-root *) {
+    font-size: 16px;
+  }
+  .ole-root [role='menuitem'],
+  .ole-root [role='menuitemradio'],
+  .ole-root [role='menuitemcheckbox'] {
+    min-height: 44px;
+  }
+  /* The inspector's 28px rows (fields, segmented choices, ± steppers) are a
+     mouse size; in the phone sheet they get room for a fingertip. */
+  .ole-inspector-sheet :is(input, select, button).h-7 {
+    height: 2.5rem;
+  }
+  .ole-inspector-sheet button.w-7 {
+    width: 2.5rem;
+  }
+}
+
 /* Per-element hit target. `fill: transparent` (vs `none`) means the rect is
    invisible but still receives pointer events, so users can grab any part
    of an element's bounding box, not just its visible strokes. */

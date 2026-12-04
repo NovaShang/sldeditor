@@ -5,7 +5,7 @@ import type { DiagramFile } from './model';
 import { useEditorStore } from './store';
 import { useLocale, type Locale } from './i18n';
 import { applyTheme, type Theme } from './hooks/use-theme';
-import { useHostActions, type HealthEvent } from './hooks/use-host-actions';
+import { useHostActions, type HealthEvent, type HostMenuItem } from './hooks/use-host-actions';
 import { useToolUseReporter, type ToolUseEvent } from './hooks/use-tool-use';
 
 export interface OneLineEditorProps {
@@ -55,7 +55,17 @@ export interface OneLineEditorProps {
    * rail branch / hang) are reported through it too, with `kind: 'gesture'`.
    */
   onToolUse?: (e: ToolUseEvent) => void;
+  /**
+   * Extra entries for the More (⋯) menu of the phone-width bottom bar, after
+   * the editor's own: somewhere to fold a host's floating buttons (help,
+   * feedback) on a screen too small for them. While that bar is showing it
+   * carries `data-ole-unified-bar`, so the host can hide the floating
+   * originals with `:has([data-ole-unified-bar])`.
+   */
+  menuItems?: readonly HostMenuItem[];
 }
+
+const NO_ITEMS: readonly HostMenuItem[] = [];
 
 export function OneLineEditor({
   className,
@@ -67,6 +77,7 @@ export function OneLineEditor({
   onHealthEvent,
   onExportSheet,
   onToolUse,
+  menuItems,
 }: OneLineEditorProps) {
   useToolUseReporter(onToolUse, readOnly);
 
@@ -75,8 +86,9 @@ export function OneLineEditor({
       onCreateComponent: readOnly ? null : (onCreateComponent ?? null),
       onHealthEvent: readOnly ? null : (onHealthEvent ?? null),
       onExportSheet: readOnly ? null : (onExportSheet ?? null),
+      menuItems: readOnly ? NO_ITEMS : (menuItems ?? NO_ITEMS),
     });
-  }, [onCreateComponent, onHealthEvent, onExportSheet, readOnly]);
+  }, [onCreateComponent, onHealthEvent, onExportSheet, menuItems, readOnly]);
 
   // Keep the store's view-only flag in sync with the prop. Declared before the
   // seed effect so it runs first (effect order = declaration order) — by the

@@ -13,6 +13,7 @@
  * `useLocale`, which solves the same problem for the same reason.
  */
 
+import type { ReactNode } from 'react';
 import { create } from 'zustand';
 
 export interface HostActions {
@@ -36,6 +37,23 @@ export interface HostActions {
    * offered.
    */
   onExportSheet: ((sheetId: string) => void) | null;
+  /**
+   * The host's own entries for the phone bottom bar's More (⋯) menu, listed
+   * after the editor's. On a phone every floating button a host adds beside
+   * the editor covers part of the canvas or the library; these give it a
+   * place to fold them into instead. Only the unified (phone-width) bottom
+   * bar has a More menu, and while it shows, the bar carries
+   * `data-ole-unified-bar` — the host hides its floating buttons on that.
+   */
+  menuItems: readonly HostMenuItem[];
+}
+
+export interface HostMenuItem {
+  id: string;
+  label: string;
+  /** A 16px icon (lucide-style `<Icon />`); sized by the menu. */
+  icon?: ReactNode;
+  onSelect: () => void;
 }
 
 export interface HealthEvent {
@@ -52,5 +70,6 @@ export const useHostActions = create<HostActionsState>((set) => ({
   onCreateComponent: null,
   onHealthEvent: null,
   onExportSheet: null,
+  menuItems: [],
   setHostActions: (actions) => set(actions),
 }));

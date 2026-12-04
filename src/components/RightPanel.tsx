@@ -1,3 +1,6 @@
+import { useCoarsePointer } from '../hooks/use-media-query';
+import { inspectorAsSheet } from './inspector-sheet';
+import { InspectorSheet } from './InspectorSheet';
 import { libraryById } from '../element-library';
 import { atLeast, useEditorTier } from '../hooks/editor-tier';
 import { useT } from '../i18n';
@@ -25,6 +28,8 @@ export function RightPanel() {
   const sheets = useEditorStore((s) => s.diagram.sheets);
   const tier = useEditorTier();
   const compactWidth = atLeast(tier, 'dense');
+  const coarse = useCoarsePointer();
+  const asSheet = inspectorAsSheet(tier, coarse);
 
   // Selecting a sheet clears every other selection (setSelectedSheet), so it
   // is an exclusive mode. An id with no sheet behind it (the sheet was just
@@ -80,6 +85,28 @@ export function RightPanel() {
     count = selection.length + selectedAnnotations.length;
   }
 
+  const body =
+    selectedSheet && sheetIndex >= 0 ? (
+      // Keyed so a half-typed title-block field can never commit into the
+      // next sheet the user clicks.
+      <SheetInspector key={selectedSheet} sheetId={selectedSheet} />
+    ) : (
+      <PropertyPanel />
+    );
+
+  // Phones: a bottom sheet instead of a column over the canvas — the column
+  // covered half the screen, usually including what was just tapped.
+  if (asSheet) {
+    return (
+      <InspectorSheet
+        title={title}
+        count={count != null ? t('props.nSelected', { n: count }) : null}
+      >
+        {body}
+      </InspectorSheet>
+    );
+  }
+
   return (
     <aside
       className={cn(
@@ -105,13 +132,7 @@ export function RightPanel() {
           </span>
         )}
       </div>
-      {selectedSheet && sheetIndex >= 0 ? (
-        // Keyed so a half-typed title-block field can never commit into the
-        // next sheet the user clicks.
-        <SheetInspector key={selectedSheet} sheetId={selectedSheet} />
-      ) : (
-        <PropertyPanel />
-      )}
+      {body}
     </aside>
   );
 }

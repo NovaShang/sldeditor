@@ -36,9 +36,12 @@ import {
   useReportBarWidth,
 } from '../hooks/bottom-bar';
 import { usePanels } from '../hooks/use-panels';
+import { useHostActions } from '../hooks/use-host-actions';
 import { useNotice } from '../hooks/use-notice';
 import { useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
+import { touchKey } from '../i18n/touch-terms';
+import { useCoarsePointer } from '../hooks/use-media-query';
 import { cn } from '../lib/utils';
 import { annotationKind, isCircuitDiagram } from '../model';
 import { soleSelectedAnnotation, useEditorStore, type ToolId } from '../store';
@@ -228,7 +231,10 @@ function ToolHint() {
   const busbarStart = useEditorStore((s) => s.busbarDrawStart);
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
   // Rails, not buses, on a circuit diagram (see `i18n/circuit-terms`).
-  const tt = (key: LocaleKey) => t(termKey(key, circuit));
+  // Touch wording on a coarse pointer (see `i18n/touch-terms`).
+  const coarse = useCoarsePointer();
+  const tk = (key: LocaleKey) => t(touchKey(key, coarse));
+  const tt = (key: LocaleKey) => tk(termKey(key, circuit));
   const hasSelection = useEditorStore(
     (s) => s.selection.length > 0 || s.selectedNode != null,
   );
@@ -270,12 +276,12 @@ function ToolHint() {
         break;
       }
       text = hasSelection
-        ? t('mode.selectWithSel')
-        : t('mode.selectEmpty');
+        ? tk('mode.selectWithSel')
+        : tk('mode.selectEmpty');
       if (hasSelection) cancelHint = true;
       break;
     case 'pan':
-      text = t('mode.pan');
+      text = tk('mode.pan');
       break;
     case 'wire':
       text = wireFrom ? tt('mode.wireDragging') : t('mode.wireInit');
@@ -286,17 +292,17 @@ function ToolHint() {
       cancelHint = true;
       break;
     case 'junction':
-      text = t('mode.junction');
+      text = tk('mode.junction');
       cancelHint = true;
       break;
     case 'place':
-      if (!placeKind) text = t('mode.placeNoKind');
+      if (!placeKind) text = tk('mode.placeNoKind');
       else if (placeFrom) text = t('mode.placeFromTerm');
       else text = tt('mode.placeNormal');
       cancelHint = true;
       break;
     case 'text':
-      text = t('mode.text');
+      text = tk('mode.text');
       cancelHint = true;
       break;
     case 'rect':
@@ -323,7 +329,7 @@ function ToolHint() {
   if (!text) return null;
   // In select mode right-click opens the context menu rather than cancelling,
   // so only Esc clears the selection. In drawing tools right-click also cancels.
-  const cancelText = active === 'select' ? t('mode.escSelect') : t('mode.escOther');
+  const cancelText = active === 'select' ? tk('mode.escSelect') : tk('mode.escOther');
   return (
     <div className="ole-glass pointer-events-none flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground shadow-sm">
       <span>{text}</span>
@@ -391,6 +397,9 @@ export function FloatingToolbar() {
   // canvas, and a wire dragged onto a pin underneath must land on the pin.
   return (
     <div
+      // Hosts key "fold my floating buttons into ⋯" on this (see
+      // `OneLineEditorProps.menuItems`).
+      data-ole-unified-bar={unifiedBar ? '' : undefined}
       className={cn(
         // `center` is measured from the START edge (the outline tab's side),
         // so under `dir=rtl` it is an offset from the right and the
@@ -885,6 +894,7 @@ function OverflowMenuButton({
   const a = useLayoutActions();
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
   const numberWires = useNumberWires();
+  const hostItems = useHostActions((s) => s.menuItems);
   const run = (action: () => void) => () => {
     setOpen(false);
     action();
@@ -1000,6 +1010,12 @@ function OverflowMenuButton({
           </PopoverItem>
         </>
       )}
+      {hostItems.length > 0 && <div aria-hidden className="my-1 h-px bg-border" />}
+      {hostItems.map((item) => (
+        <PopoverItem key={item.id} onClick={run(item.onSelect)} icon={item.icon}>
+          {item.label}
+        </PopoverItem>
+      ))}
     </UpwardPopover>
   );
 }
