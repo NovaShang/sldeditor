@@ -134,7 +134,7 @@ export {
 export { COLOR_ORDER, NAMED_COLORS, dxfColor, exportInk, inkClass } from './lib/colors';
 export { useHostActions } from './hooks/use-host-actions';
 export { useOnboarding } from './hooks/use-onboarding';
-export type { HostActions } from './hooks/use-host-actions';
+export type { HostActions, HostMenuItem } from './hooks/use-host-actions';
 export type { ColorSpec } from './lib/colors';
 // Circuit diagrams: the IEC 60445 conductor presets (colour + designation)
 // the wire and rail inspectors offer, so a host's agent writes exactly the

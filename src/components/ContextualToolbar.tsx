@@ -22,6 +22,8 @@ import { isTypingKeyEvent } from '../lib/text-entry';
 import { useContextMenu } from './ContextMenu';
 import { addContactItems, addContactSource } from './contact-actions';
 import { placeContextualToolbar } from './contextual-toolbar-place';
+import { getInspectorSheetTop } from './inspector-sheet';
+import { measureSelection } from './selection-box';
 
 /** Swatch labels, spelled out rather than built by template so the keys stay
  *  greppable and type-checked against the message table. */
@@ -111,44 +113,21 @@ export function ContextualToolbar() {
     let raf = 0;
     let lastTransform = '';
     const tick = () => {
-      let left = Infinity;
-      let right = -Infinity;
-      let top = Infinity;
-      let bottom = -Infinity;
-      let any = false;
-      const accept = (r: DOMRect) => {
-        if (r.width === 0 && r.height === 0) return;
-        if (r.left < left) left = r.left;
-        if (r.right > right) right = r.right;
-        if (r.top < top) top = r.top;
-        if (r.bottom > bottom) bottom = r.bottom;
-        any = true;
-      };
-      if (isElementMode) {
-        for (const id of selection) {
-          const node = document.querySelector(
-            `[data-element-id="${CSS.escape(id)}"]`,
-          );
-          if (node) accept(node.getBoundingClientRect());
-        }
-      } else if (isWireMode && selectedWire) {
-        const w = document.querySelector(
-          `polyline.ole-wire[data-wire-id="${CSS.escape(selectedWire)}"]`,
-        );
-        if (w) accept((w as Element).getBoundingClientRect());
-      } else if (isNodeMode && selectedNode) {
-        const wires = document.querySelectorAll(
-          `polyline.ole-wire[data-node-id="${CSS.escape(selectedNode)}"]`,
-        );
-        for (const w of wires) accept((w as Element).getBoundingClientRect());
-      }
-      if (any) {
+      const box = measureSelection({
+        elements: isElementMode ? selection : [],
+        wire: isWireMode ? selectedWire : null,
+        node: isNodeMode ? selectedNode : null,
+      });
+      if (box) {
+        // An open inspector sheet (phones) owns the bottom of the screen:
+        // keep the toolbar in the band above it, never underneath.
+        const sheetTop = getInspectorSheetTop();
         const { x, y } = placeContextualToolbar(
-          { left, right, top, bottom },
+          box,
           el.offsetWidth,
           el.offsetHeight,
           window.innerWidth,
-          window.innerHeight,
+          sheetTop != null ? Math.min(window.innerHeight, sheetTop) : window.innerHeight,
         );
         const transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
         if (transform !== lastTransform) {
