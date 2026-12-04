@@ -865,6 +865,17 @@
   vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
+/* Touch box select is armed (long-press on empty canvas): a ring under the
+   finger, 18 screen px in radius at any zoom. */
+.ole-marquee-anchor {
+  r: calc(18px / var(--canvas-scale, 1));
+  fill: color-mix(in oklch, var(--selection) 14%, transparent);
+  stroke: var(--selection);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
 
 /* Buses inherit `currentColor` so they track light/dark theme like wires. */
 /* Circuit diagrams: an unselected rail pulls a branch wire (select tool). */
@@ -1042,11 +1053,15 @@
     stroke: inherit;
     fill: inherit;
   }
-  /* Bigger touch target on terminals so tap-to-wire is comfortable. */
+  /* Bigger touch target on terminals so tap-to-wire is comfortable: never
+     under 5 world units, nor under 6 screen px across at a zoomed-out fit
+     (r is in world units, so divide by the zoom). The finger's real reach is
+     the wider snap radius in wire-drag (`screenTolerances`). */
   .ole-canvas-root.tool-wire .ole-terminal,
   .ole-canvas-root.tool-place .ole-terminal,
   .ole-terminal[data-on-selected='true'] {
     r: 5;
+    r: max(5px, calc(3px / var(--canvas-scale, 1)));
   }
 }
 

@@ -8,6 +8,7 @@
 import { Download, FileBox, FileImage, FileType } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './ui/button';
+import { useFitToViewport } from './ui/popover-fit';
 import { useT } from '../i18n';
 import { downloadDxf } from '../lib/export-dxf';
 import { downloadPng, downloadSvg } from '../lib/export-image';
@@ -17,6 +18,8 @@ export function ExportMenu() {
   const t = useT();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFitToViewport(panelRef, ref, open, 'down');
 
   useEffect(() => {
     if (!open) return;
@@ -73,7 +76,8 @@ export function ExportMenu() {
       </Button>
       {open && (
         <div
-          role="menu"
+          ref={panelRef}
+        role="menu"
           className="ole-glass absolute start-0 top-full mt-1.5 min-w-40 rounded-md border border-border p-1 shadow-md"
         >
           <button

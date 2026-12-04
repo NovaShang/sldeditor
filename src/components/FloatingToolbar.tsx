@@ -395,7 +395,11 @@ export function FloatingToolbar() {
         // `center` is measured from the START edge (the outline tab's side),
         // so under `dir=rtl` it is an offset from the right and the
         // half-width shift that centres the bar on it flips sign.
-        'pointer-events-none absolute z-20 flex w-max -translate-x-1/2 rtl:translate-x-1/2 flex-col items-center gap-1.5',
+        // While one of its menus is open the bar rises to z-50: on a short
+        // phone screen a menu can reach the top edge, and a transient menu
+        // must not slide under the host's floating top bar (same reasoning
+        // as ViewToolbarExpanded's z-50).
+        'pointer-events-none absolute z-20 has-[.ole-upward-popover]:z-50 flex w-max -translate-x-1/2 rtl:translate-x-1/2 flex-col items-center gap-1.5',
         center == null && 'start-1/2',
       )}
       style={{
@@ -1035,7 +1039,7 @@ function PopoverItem({
       {icon}
       <span className="flex-1">{children}</span>
       {hotkey && (
-        <kbd className="ms-2 shrink-0 font-mono text-[10px] text-muted-foreground">
+        <kbd className="ms-2 shrink-0 font-mono text-[10px] text-muted-foreground pointer-coarse:hidden">
           {hotkey}
         </kbd>
       )}

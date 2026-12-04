@@ -24,6 +24,7 @@
 import { FilePlus, FolderOpen, Save } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './ui/button';
+import { useFitToViewport } from './ui/popover-fit';
 import { useFileActions, useFileShortcuts } from '../hooks/use-file-actions';
 
 export interface FileMenuProps {
@@ -38,6 +39,8 @@ export function FileMenu({ iconOnly = false }: FileMenuProps = {}) {
   const fileLabel = actions.fileName;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFitToViewport(panelRef, ref, open, 'down');
   useFileShortcuts(actions);
 
   useEffect(() => {
@@ -79,7 +82,8 @@ export function FileMenu({ iconOnly = false }: FileMenuProps = {}) {
         </Button>
         {open && (
           <div
-            role="menu"
+            ref={panelRef}
+          role="menu"
             className="ole-glass absolute start-0 top-full mt-1.5 min-w-44 rounded-md border border-border p-1 shadow-md"
           >
             <div className="border-b border-border px-2 pb-1.5 pt-1 text-xs text-muted-foreground">

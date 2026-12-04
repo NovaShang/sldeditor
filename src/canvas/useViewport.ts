@@ -9,7 +9,15 @@
  */
 
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
-import { dispatchSyntheticPointerCancel } from './synthetic-pointer-cancel';
+import {
+  dispatchSyntheticPointerCancel,
+  isSyntheticPointerCancel,
+} from './synthetic-pointer-cancel';
+import {
+  touchGestureBase,
+  touchGestureViewport,
+  type TouchGestureBase,
+} from './touch-gesture';
 import { publishScale } from './zoom-bus';
 import { isTypingKeyEvent } from '../lib/text-entry';
 
@@ -98,37 +106,23 @@ export function useViewport(
     // + stopPropagation) so the active tool stops receiving them and the
     // viewport handles pan/zoom directly. Hijack lasts until all touches
     // lift, so the trailing finger of a pinch never accidentally restarts
-    // a tool gesture.
+    // a tool gesture — it keeps panning the view instead.
+    //
+    // Every change in the number of fingers re-bases the gesture on the
+    // current view and the fingers still down, so lifting (or adding) a
+    // finger never makes the view jump.
     const touches = new Map<number, { x: number; y: number }>();
-    interface PinchState {
-      startDist: number;
-      startScale: number;
-      startTx: number;
-      startTy: number;
-      startMidX: number;
-      startMidY: number;
-    }
-    let pinch: PinchState | null = null;
+    let base: TouchGestureBase | null = null;
     let touchHijack = false;
 
-    const recomputePinchBaseline = () => {
-      if (touches.size < 2) {
-        pinch = null;
-        return;
-      }
-      const pts = [...touches.values()];
-      const dx = pts[1].x - pts[0].x;
-      const dy = pts[1].y - pts[0].y;
-      const dist = Math.hypot(dx, dy) || 1;
+    const localPoints = (): [number, number][] => {
       const rect = host.getBoundingClientRect();
-      pinch = {
-        startDist: dist,
-        startScale: vp.current.scale,
-        startTx: vp.current.tx,
-        startTy: vp.current.ty,
-        startMidX: (pts[0].x + pts[1].x) / 2 - rect.left,
-        startMidY: (pts[0].y + pts[1].y) / 2 - rect.top,
-      };
+      return [...touches.values()]
+        .slice(0, 2)
+        .map((p) => [p.x - rect.left, p.y - rect.top] as [number, number]);
+    };
+    const rebase = () => {
+      base = touches.size > 0 ? touchGestureBase(vp.current, localPoints()) : null;
     };
 
     const onTouchPointerDownCap = (e: PointerEvent) => {
@@ -138,14 +132,15 @@ export function useViewport(
         touchHijack = true;
         // Cancel any in-progress single-touch tool gesture (drag, marquee,
         // wire, etc.) so it doesn't keep mutating state while we pinch.
-        // Synthetic pointercancel fires the tool's existing cleanup path.
+        // Synthetic pointercancel fires the tool's existing cleanup path;
+        // onTouchPointerUpCap knows it is synthetic and keeps the finger.
         for (const id of touches.keys()) {
           if (id === e.pointerId) continue;
           dispatchSyntheticPointerCancel(host, id);
         }
-        recomputePinchBaseline();
       }
       if (touchHijack) {
+        rebase();
         e.stopPropagation();
         e.preventDefault();
         try {
@@ -160,31 +155,20 @@ export function useViewport(
       if (e.pointerType !== 'touch') return;
       if (!touches.has(e.pointerId)) return;
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (!touchHijack || !pinch) return;
+      if (!touchHijack) return;
       e.stopPropagation();
-      const pts = [...touches.values()];
-      if (pts.length < 2) return;
-      const dx = pts[1].x - pts[0].x;
-      const dy = pts[1].y - pts[0].y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const rect = host.getBoundingClientRect();
-      const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
-      const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
-      const ratio = dist / pinch.startDist;
-      const next = clamp(pinch.startScale * ratio, MIN_SCALE, MAX_SCALE);
-      const k = next / pinch.startScale;
-      // Anchor zoom at the initial midpoint, then add the midpoint drift
-      // so the pinch also pans.
-      vp.current.tx =
-        pinch.startMidX - (pinch.startMidX - pinch.startTx) * k + (midX - pinch.startMidX);
-      vp.current.ty =
-        pinch.startMidY - (pinch.startMidY - pinch.startTy) * k + (midY - pinch.startMidY);
-      vp.current.scale = next;
+      if (!base) return;
+      const next = touchGestureViewport(base, localPoints(), MIN_SCALE, MAX_SCALE);
+      vp.current.tx = next.tx;
+      vp.current.ty = next.ty;
+      vp.current.scale = next.scale;
       apply();
     };
 
     const onTouchPointerUpCap = (e: PointerEvent) => {
       if (e.pointerType !== 'touch') return;
+      // Our own cancel, sent to stop the tool: the finger is still down.
+      if (isSyntheticPointerCancel(e)) return;
       if (!touches.has(e.pointerId)) return;
       touches.delete(e.pointerId);
       if (touchHijack) {
@@ -196,13 +180,7 @@ export function useViewport(
             /* ignore */
           }
         }
-        // If a finger lifted but more than one is still down, recompute
-        // the pinch baseline so the next move continues smoothly.
-        if (touches.size >= 2) {
-          recomputePinchBaseline();
-        } else {
-          pinch = null;
-        }
+        rebase();
         if (touches.size === 0) {
           touchHijack = false;
         }
