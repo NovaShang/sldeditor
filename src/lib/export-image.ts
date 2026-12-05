@@ -13,6 +13,7 @@
 
 import { compensateStrokes } from './symbol-scale';
 import { uprightSymbolText } from './symbol-text';
+import { saveFile } from './file-saver';
 import { transformAttr } from '../canvas/transform-attr';
 import { transformPoint, type InternalModel } from '../compiler';
 import {
@@ -774,9 +775,11 @@ export async function downloadSvg(
   opts?: ExportOptions,
 ): Promise<void> {
   const xml = buildExportSvg(model, opts);
-  triggerDownload(
+  // No await before this: the saver runs inside the user's click.
+  await saveFile(
     new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }),
     filename,
+    'image/svg+xml',
   );
 }
 
@@ -806,7 +809,7 @@ export async function downloadPng(
     const blob: Blob = await new Promise((resolve, reject) => {
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png');
     });
-    triggerDownload(blob, filename);
+    await saveFile(blob, filename, 'image/png');
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -819,13 +822,4 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.onerror = () => reject(new Error('failed to load SVG into image'));
     img.src = src;
   });
-}
-
-function triggerDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
 }

@@ -241,6 +241,8 @@ export { sheetFieldLabels, sheetOfText } from './i18n/sheet-labels';
 // SVG/PNG pipeline the bundled ExportMenu uses.
 export { buildExportSvg, downloadSvg, downloadPng } from './lib/export-image';
 export { buildExportDxf, downloadDxf } from './lib/export-dxf';
+export { setFileSaver, getFileSaver, saveFile, anchorDownload } from './lib/file-saver';
+export type { FileSaver } from './lib/file-saver';
 export type { DxfExportOptions } from './lib/export-dxf';
 // Where each element's label block is drawn (world rectangles, the extents the
 // exporters frame) — for hosts checking labels for collisions.
