@@ -3,11 +3,12 @@
  *
  * Uses the File System Access API where available so that "save" can write
  * back to the originally opened file; falls back to a hidden `<input>` /
- * download anchor in browsers without it.
+ * the host's file saver (`setFileSaver`, a download by default) without it.
  */
 
 import { t } from '../i18n';
 import type { DiagramFile } from '../model';
+import { saveFile } from './file-saver';
 
 const ACCEPT: Record<string, string[]> = { 'application/json': ['.json'] };
 
@@ -133,12 +134,12 @@ export async function saveDiagram(
     return { handle, name: handle.name };
   }
 
-  // Fallback: browser download. We can't track a real handle.
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = session?.name ?? 'diagram.json';
-  anchor.click();
-  URL.revokeObjectURL(url);
+  // Fallback: the file saver (a browser download unless the host replaced
+  // it). We can't track a real handle.
+  await saveFile(
+    new Blob([text], { type: 'application/json' }),
+    session?.name ?? 'diagram.json',
+    'application/json',
+  );
   return session ?? { name: 'diagram.json' };
 }

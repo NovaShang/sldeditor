@@ -84,6 +84,7 @@ The editor reads/writes from a built-in zustand store. For embedding apps that w
 - `newBusId`, `newElementId`, `wireIdFromEnds` — id allocators for programmatic edits (deterministic content-hash wire ids so the same endpoint pair always maps to the same id)
 - `FileMenu`, `ExportMenu` — optional toolbar widgets if you want the bundled file/export UX
 - `buildExportSvg`, `downloadSvg`, `downloadPng`, `buildExportDxf`, `downloadDxf` — export primitives if you're building your own export UI
+- `setFileSaver(saver)` — replace how every editor save is handed to the user (default: an `<a download>` click). `saver(blob, filename, mime)` may return a promise; use it to route exports to `navigator.share`, a native share sheet, or your own storage. `setFileSaver(null)` restores the default.
 - `fitToContent`, `fitToContentSoon` — reset the viewport after programmatic edits
 - `useLocale` — sync editor UI language with your app's i18n
 

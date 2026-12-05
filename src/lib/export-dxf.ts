@@ -38,6 +38,7 @@
  */
 
 import { symbolTextUpsideDown } from './symbol-text';
+import { saveFile } from './file-saver';
 import {
   transformPoint,
   type InternalModel,
@@ -489,14 +490,11 @@ export async function downloadDxf(
   opts?: DxfExportOptions,
 ): Promise<void> {
   const dxf = buildExportDxf(model, opts);
-  const url = URL.createObjectURL(
+  await saveFile(
     new Blob([dxf], { type: 'application/dxf;charset=utf-8' }),
+    filename,
+    'application/dxf',
   );
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
 }
 
 // -----------------------------------------------------------------------------
