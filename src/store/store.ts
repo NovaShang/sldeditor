@@ -88,6 +88,9 @@ import {
 } from '../model/sheet';
 import { computeContentBbox } from '../lib/export-image';
 import { targetBox } from '../health/present';
+import { elementLabelBoxes, labelBlockWidth, resolveLabelFontSize } from '../lib/element-labels';
+import { placeWireLabels } from '../lib/wire-labels';
+import { pinLabelFontSize, placeBusNames, placePinLabels } from '../lib/circuit-marks';
 import { sheetContentIds } from '../canvas/sheet-hit';
 import { libraryById } from '../element-library';
 import { familyOf } from '../lib/kind-families';
@@ -633,6 +636,70 @@ function sheetContentBox(
   for (const a of d.annotations ?? []) {
     const b = annotationBBox(a);
     if (overlaps(b)) add(b);
+  }
+  return box;
+}
+
+type WorldBox = { minX: number; minY: number; maxX: number; maxY: number };
+
+/**
+ * The printed ink of what a sheet holds — devices and their labels, buses,
+ * junctions, wires, wire labels, circuit pin / rail names and annotations —
+ * with labels measured at `labelFontSize`; `null` sheet = everything on the
+ * canvas. This, not `sheetContentBox`, is what "Fit drawing to sheet" frames:
+ * a symbol box leaves out the label, which on the right-most feeder of a
+ * one-line sticks out past the symbol by a whole label width.
+ */
+function sheetInkBox(
+  d: DiagramFile,
+  internal: InternalModel,
+  sheet: Sheet | null,
+  labelFontSize: number,
+): WorldBox | null {
+  const r = sheet ? sheetRect(sheet) : null;
+  const overlaps = (b: WorldBox) =>
+    !r || (b.maxX >= r.x && b.minX <= r.x + r.w && b.maxY >= r.y && b.minY <= r.y + r.h);
+  let box: WorldBox | null = sheetContentBox(d, internal, sheet);
+  const add = (b: WorldBox) => {
+    box = box
+      ? { minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY), maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY) }
+      : { ...b };
+  };
+  const mode = d.meta?.labelMode;
+  // A label goes with its device: in when the device is on this sheet.
+  for (const [id, l] of elementLabelBoxes(internal, { labelMode: mode, labelFontSize, sheets: d.sheets })) {
+    const b = targetBox(internal, id);
+    if (b && overlaps(b)) add({ minX: l.x1, minY: l.y1, maxX: l.x2, maxY: l.y2 });
+  }
+  for (const w of internal.wireRenders.values()) {
+    if (w.path.length === 0) continue;
+    const xs = w.path.map((p) => p[0]);
+    const ys = w.path.map((p) => p[1]);
+    const b = { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+    if (overlaps(b)) add(b);
+  }
+  if ((mode ?? 'all') !== 'off') {
+    const fs = resolveLabelFontSize(labelFontSize);
+    for (const p of placeWireLabels(internal.wireRenders, fs).values()) {
+      const [lx, ly] = p.world;
+      const w = labelBlockWidth(p.lines, fs);
+      const x0 = p.textAnchor === 'middle' ? lx - w / 2 : lx;
+      const b = { minX: x0, minY: ly - fs, maxX: x0 + w, maxY: ly + (p.lines.length - 1) * p.lineHeight };
+      if (overlaps(b)) add(b);
+    }
+    const pinFs = pinLabelFontSize(fs);
+    for (const p of placePinLabels(internal, fs)) {
+      const w = labelBlockWidth([p.text], pinFs);
+      const x0 = p.anchor === 'end' ? p.x - w : p.x;
+      const b = { minX: x0, minY: p.y - pinFs, maxX: x0 + w, maxY: p.y };
+      if (overlaps(b)) add(b);
+    }
+    for (const n of placeBusNames(internal, fs)) {
+      const w = labelBlockWidth([n.text], fs);
+      const x0 = n.anchor === 'end' ? n.x - w : n.x - w / 2;
+      const b = { minX: x0, minY: n.y - fs, maxX: x0 + w, maxY: n.y };
+      if (overlaps(b)) add(b);
+    }
   }
   return box;
 }
@@ -1805,12 +1872,25 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     const sheets = diagram.sheets ?? [];
     const sheet = sheets.find((sh) => sh.id === id);
     if (!sheet) return null;
-    const box = sheetContentBox(diagram, internal, sheets.length === 1 ? null : sheet);
-    if (!box || (box.maxX <= box.minX && box.maxY <= box.minY)) return null;
+    const scope = sheets.length === 1 ? null : sheet;
     const paper = opts?.paper ?? sheet.paper;
-    const fit = fitBoxToSheet(box, paper, opts?.orientation ?? sheet.orientation, sheet.orientation);
     const current = diagram.meta?.labelFontSize ?? DEFAULT_LABEL_FONT;
-    const labelFontSize = opts?.labels ? legibleLabelFont(current, fit.scale) : undefined;
+    // The labels' size in drawing units can depend on the scale being chosen
+    // (`labels: true` raises it until it prints legibly), and the scale on the
+    // labels' extent. Iterate to the fixed point: the font only ever grows
+    // with the scale and the scale with the font, and the font is capped, so
+    // this settles in a few rounds.
+    let labelFontSize: number | undefined;
+    let fit: SheetFit | null = null;
+    for (let i = 0; i < 8; i++) {
+      const box = sheetInkBox(diagram, internal, scope, labelFontSize ?? current);
+      if (!box || (box.maxX <= box.minX && box.maxY <= box.minY)) return null;
+      fit = fitBoxToSheet(box, paper, opts?.orientation ?? sheet.orientation, sheet.orientation);
+      const next = opts?.labels ? legibleLabelFont(current, fit.scale) : undefined;
+      if (next === labelFontSize || (next !== undefined && labelFontSize !== undefined && next <= labelFontSize)) break;
+      labelFontSize = next;
+    }
+    if (!fit) return null;
     get().dispatch((d) => {
       const next: DiagramFile = {
         ...d,

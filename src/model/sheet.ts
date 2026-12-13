@@ -238,10 +238,21 @@ export function fitScale(
 }
 
 /**
+ * Clear paper (mm) "Fit drawing to sheet" keeps between the drawing's ink —
+ * labels included — and the edge of the drawing area, so the outermost
+ * busbar or label never touches the inner frame line or the title block.
+ */
+export const FIT_MARGIN_MM = 3;
+
+/**
  * The exact enlargement at which a box of `w × h` world units fills this
  * paper's drawing area — the larger of the two ratios, rounded UP to 1/100
  * so the box still fits. Below 1 when the drawing is smaller than the paper
  * (it then prints enlarged), clamped to SHEET_SCALE_MIN…MAX.
+ *
+ * `marginMm` is clear paper kept on every side of the box. It is paper, not
+ * drawing units, so in world units it grows with the enlargement; the scale
+ * is solved with it directly: `w + 2·m·k·s ≤ W·k·s` ⇔ `s ≥ w / ((W − 2m)·k)`.
  *
  * Unlike `fitScale` there is no rounding to a nice step: on a schematic the
  * enlargement is a plot factor nobody reads off the sheet (it is not written
@@ -253,11 +264,15 @@ export function fillScale(
   h: number,
   paper: PaperId,
   orientation: SheetOrientation,
+  marginMm = 0,
 ): number {
   if (!(w > 0) && !(h > 0)) return 1;
   const probe: Sheet = { id: '', paper, orientation, at: [0, 0], scale: 1 };
   const a = sheetContentArea(probe);
-  const need = Math.max((w > 0 ? w : 0) / a.w, (h > 0 ? h : 0) / a.h);
+  const m = 2 * Math.max(0, marginMm) * UNITS_PER_MM;
+  const aw = Math.max(1, a.w - m);
+  const ah = Math.max(1, a.h - m);
+  const need = Math.max((w > 0 ? w : 0) / aw, (h > 0 ? h : 0) / ah);
   return clampSheetScale(Math.ceil(need * 100 - 1e-6) / 100);
 }
 
@@ -270,25 +285,30 @@ export interface SheetFit {
 
 /**
  * Fit a drawing (world `box`) to a sheet of `paper`: the enlargement that
- * makes it fill the drawing area (`fillScale`) and the corner that centres it
- * there. `orientation: 'auto'` takes whichever of landscape / portrait lets
- * the drawing print larger (a tie keeps `prefer`). The drawing never moves —
- * only the frame does.
+ * makes it fill the drawing area less `marginMm` of clear paper on every
+ * side (`fillScale`), and the corner that centres it there. `orientation:
+ * 'auto'` takes whichever of landscape / portrait lets the drawing print
+ * larger (a tie keeps `prefer`). The drawing never moves — only the frame
+ * does. `box` should be the drawing's ink, labels included.
  */
 export function fitBoxToSheet(
   box: { minX: number; minY: number; maxX: number; maxY: number },
   paper: PaperId,
   orientation: SheetOrientation | 'auto',
   prefer: SheetOrientation = 'landscape',
+  marginMm: number = FIT_MARGIN_MM,
 ): SheetFit {
-  const w = box.maxX - box.minX;
-  const h = box.maxY - box.minY;
+  // +1 unit: `sheetAroundBox` rounds the corner to whole units, which can
+  // push the box up to half a unit towards one edge and eat into the margin.
+  const pad = marginMm > 0 ? 1 : 0;
+  const w = box.maxX - box.minX + pad;
+  const h = box.maxY - box.minY + pad;
   let o: SheetOrientation = orientation === 'auto' ? prefer : orientation;
   if (orientation === 'auto') {
     const other: SheetOrientation = prefer === 'landscape' ? 'portrait' : 'landscape';
-    if (fillScale(w, h, paper, other) < fillScale(w, h, paper, prefer)) o = other;
+    if (fillScale(w, h, paper, other, marginMm) < fillScale(w, h, paper, prefer, marginMm)) o = other;
   }
-  const scale = fillScale(w, h, paper, o);
+  const scale = fillScale(w, h, paper, o, marginMm);
   return { orientation: o, scale, at: sheetAroundBox(box, paper, o, scale) };
 }
 
