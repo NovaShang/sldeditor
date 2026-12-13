@@ -127,7 +127,7 @@ export const ui: UiTable = {
   'sheet.landscape': 'Paysage',
   'sheet.portrait': 'Portrait',
   'sheet.frameScale': 'Échelle du cadre',
-  'sheet.fit': 'Agrandir le cadre pour contenir le schéma',
+  'sheet.fit': 'Ajuster le schéma à la feuille',
   'sheet.overflow': 'Une partie du schéma dépasse du cadre',
   'sheet.textHeight': 'Les libellés s\'impriment à environ {mm} mm',
   'sheet.textSmall': 'Peut être difficile à lire sur papier ; {target} mm ou plus est recommandé.',

@@ -127,7 +127,7 @@ export const ui: UiTable = {
   'sheet.landscape': 'Quer',
   'sheet.portrait': 'Hoch',
   'sheet.frameScale': 'Rahmenmaßstab',
-  'sheet.fit': 'Rahmen an Zeichnung anpassen',
+  'sheet.fit': 'Zeichnung an Blatt anpassen',
   'sheet.overflow': 'Ein Teil der Zeichnung ragt über den Rahmen',
   'sheet.textHeight': 'Beschriftung im Druck ca. {mm} mm',
   'sheet.textSmall': 'Auf Papier evtl. schwer lesbar; empfohlen sind mindestens {target} mm.',

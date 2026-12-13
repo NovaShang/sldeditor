@@ -121,7 +121,7 @@ export const ui: UiTable = {
   'sheet.landscape': 'לרוחב',
   'sheet.portrait': 'לאורך',
   'sheet.frameScale': 'הגדלת מסגרת',
-  'sheet.fit': 'הגדל את המסגרת כדי שהשרטוט ייכנס',
+  'sheet.fit': 'התאם את השרטוט לגיליון',
   'sheet.overflow': 'חלק מהשרטוט חורג מהמסגרת',
   'sheet.textHeight': 'גובה התוויות בהדפסה כ-{mm} מ"מ',
   'sheet.textSmall': 'ייתכן שיהיה קשה לקרוא על נייר; מומלץ {target} מ"מ לפחות.',

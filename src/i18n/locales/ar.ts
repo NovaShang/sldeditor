@@ -127,7 +127,7 @@ export const ui: UiTable = {
   'sheet.landscape': 'أفقي',
   'sheet.portrait': 'عمودي',
   'sheet.frameScale': 'مقياس الإطار',
-  'sheet.fit': 'تكبير الإطار ليتسع للمخطط',
+  'sheet.fit': 'ملاءمة المخطط للورقة',
   'sheet.overflow': 'جزء من المخطط يتجاوز الإطار',
   'sheet.textHeight': 'ارتفاع النص المطبوع نحو {mm} mm',
   'sheet.textSmall': 'قد يصعب قراءته على الورق؛ يُنصح بـ {target} mm أو أكثر.',

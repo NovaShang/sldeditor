@@ -121,7 +121,7 @@ export const ui: UiTable = {
   'sheet.landscape': 'Альбомная',
   'sheet.portrait': 'Книжная',
   'sheet.frameScale': 'Масштаб рамки',
-  'sheet.fit': 'Увеличить рамку под схему',
+  'sheet.fit': 'Вписать схему в лист',
   'sheet.overflow': 'Часть схемы выходит за рамку',
   'sheet.textHeight': 'Подписи при печати ≈ {mm} мм',
   'sheet.textSmall': 'На бумаге может читаться плохо; рекомендуется от {target} мм.',

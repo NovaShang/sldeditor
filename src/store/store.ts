@@ -69,9 +69,12 @@ import { isCircuitDiagram } from '../model/diagram-type';
 import {
   SHEET_GAP_MM,
   UNITS_PER_MM,
+  DEFAULT_LABEL_FONT,
   clampSheetScale,
+  fitBoxToSheet,
   fitScale,
   labelFontForPrint,
+  legibleLabelFont,
   migrateLegacyFrame,
   nextSheetId,
   normalizeTitleBlockFields,
@@ -80,6 +83,7 @@ import {
   type PaperId,
   type Sheet,
   type SheetOrientation,
+  type SheetFit,
   type TitleBlockShared,
 } from '../model/sheet';
 import { computeContentBbox } from '../lib/export-image';
@@ -399,6 +403,24 @@ export interface EditorState {
   /** Enlarge the frame (nice scale steps) so everything inside or overlapping
    *  it fits the drawing area; keeps the content where it is. */
   fitSheet: (id: string) => void;
+  /**
+   * Fit the drawing to the sheet: size and place the frame so what the sheet
+   * holds fills its drawing area as fully as the paper allows — enlarged when
+   * the drawing is bigger than the paper, shrunk below paper size (so it
+   * prints larger) when it is smaller. The drawing itself never moves.
+   * With a single sheet "what it holds" is the whole drawing, so things
+   * left outside the frame are pulled in.
+   *
+   * `paper` switches the paper first; `orientation: 'auto'` picks the one the
+   * drawing prints larger on (default: keep the sheet's); `labels` also
+   * raises `meta.labelFontSize` when labels would print under
+   * PRINT_TEXT_MIN_MM (never lowers it). One undo entry. Returns what it
+   * settled on, or null when the sheet is missing or holds nothing.
+   */
+  fitDrawingToSheet: (
+    id: string,
+    opts?: { paper?: PaperId; orientation?: SheetOrientation | 'auto'; labels?: boolean },
+  ) => (SheetFit & { paper: PaperId; labelFontSize?: number }) | null;
   /** Set the document label size so labels print at the target size on
    *  this sheet. */
   enlargeLabelsForPrint: (id: string) => void;
@@ -585,15 +607,16 @@ function drawingBox(
   return Number.isFinite(b.minX) && b.maxX > b.minX ? b : null;
 }
 
-/** Bounds of what a sheet holds (inside or overlapping it), for fitting. */
+/** Bounds of what a sheet holds (inside or overlapping it), for fitting;
+ *  `null` sheet = everything on the canvas. */
 function sheetContentBox(
   d: DiagramFile,
   internal: InternalModel,
-  sheet: Sheet,
+  sheet: Sheet | null,
 ): { minX: number; minY: number; maxX: number; maxY: number } | null {
-  const r = sheetRect(sheet);
+  const r = sheet ? sheetRect(sheet) : null;
   const overlaps = (b: { minX: number; minY: number; maxX: number; maxY: number }) =>
-    b.maxX >= r.x && b.minX <= r.x + r.w && b.maxY >= r.y && b.minY <= r.y + r.h;
+    !r || (b.maxX >= r.x && b.minX <= r.x + r.w && b.maxY >= r.y && b.minY <= r.y + r.h);
   let box: { minX: number; minY: number; maxX: number; maxY: number } | null = null;
   const add = (b: { minX: number; minY: number; maxX: number; maxY: number }) => {
     box = box
@@ -1775,6 +1798,33 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     const scale = fitScale(box.maxX - box.minX, box.maxY - box.minY, sheet.paper, sheet.orientation);
     const at = sheetAroundBox(box, sheet.paper, sheet.orientation, scale);
     get().updateSheet(id, { scale, at });
+  },
+
+  fitDrawingToSheet: (id, opts) => {
+    const { diagram, internal } = get();
+    const sheets = diagram.sheets ?? [];
+    const sheet = sheets.find((sh) => sh.id === id);
+    if (!sheet) return null;
+    const box = sheetContentBox(diagram, internal, sheets.length === 1 ? null : sheet);
+    if (!box || (box.maxX <= box.minX && box.maxY <= box.minY)) return null;
+    const paper = opts?.paper ?? sheet.paper;
+    const fit = fitBoxToSheet(box, paper, opts?.orientation ?? sheet.orientation, sheet.orientation);
+    const current = diagram.meta?.labelFontSize ?? DEFAULT_LABEL_FONT;
+    const labelFontSize = opts?.labels ? legibleLabelFont(current, fit.scale) : undefined;
+    get().dispatch((d) => {
+      const next: DiagramFile = {
+        ...d,
+        sheets: (d.sheets ?? []).map((sh) => {
+          if (sh.id !== id) return sh;
+          const out: Sheet = { ...sh, paper, orientation: fit.orientation, at: fit.at, scale: fit.scale };
+          if (out.scale === 1) delete out.scale;
+          return out;
+        }),
+      };
+      if (labelFontSize !== undefined) next.meta = { ...d.meta, labelFontSize };
+      return next;
+    });
+    return { ...fit, paper, ...(labelFontSize !== undefined ? { labelFontSize } : {}) };
   },
 
   enlargeLabelsForPrint: (id) => {

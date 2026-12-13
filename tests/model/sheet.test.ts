@@ -4,8 +4,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  fillScale,
+  fitBoxToSheet,
   fitScale,
+  formatSheetScale,
   labelFontForPrint,
+  legibleLabelFont,
   migrateLegacyFrame,
   printedMm,
   sheetContentArea,
@@ -39,7 +43,55 @@ describe('fitting', () => {
   });
 });
 
+describe('fill fitting', () => {
+  const a = sheetContentArea({ id: '', paper: 'a4', orientation: 'landscape', at: [0, 0] });
+
+  it('is the exact ratio, rounded up to 1/100 so the drawing still fits', () => {
+    expect(fillScale(a.w * 2.05, 10, 'a4', 'landscape')).toBe(2.05);
+    expect(fillScale(a.w * 2.051, 10, 'a4', 'landscape')).toBe(2.06);
+    // fitScale would have jumped to 2.5 — 18 % smaller on paper.
+    expect(fitScale(a.w * 2.05, 10, 'a4', 'landscape')).toBe(2.5);
+  });
+
+  it('goes below 1 for a small drawing, down to the minimum', () => {
+    expect(fillScale(a.w * 0.6, a.h * 0.3, 'a4', 'landscape')).toBe(0.6);
+    expect(fillScale(10, 10, 'a4', 'landscape')).toBe(0.5);
+    expect(fillScale(0, 0, 'a4', 'landscape')).toBe(1);
+  });
+
+  it("'auto' takes the orientation the drawing prints larger on", () => {
+    const wide = { minX: 0, minY: 0, maxX: 3000, maxY: 300 };
+    expect(fitBoxToSheet(wide, 'a4', 'auto', 'portrait').orientation).toBe('landscape');
+    const tall = { minX: 0, minY: 0, maxX: 300, maxY: 3000 };
+    expect(fitBoxToSheet(tall, 'a4', 'auto').orientation).toBe('portrait');
+    expect(fitBoxToSheet(wide, 'a4', 'portrait').orientation).toBe('portrait');
+  });
+
+  it('centres the drawing in the drawing area', () => {
+    const box = { minX: 100, minY: 200, maxX: 2100, maxY: 900 };
+    const f = fitBoxToSheet(box, 'a3', 'landscape');
+    const area = sheetContentArea({ id: '', paper: 'a3', orientation: 'landscape', at: f.at, scale: f.scale });
+    expect(area.x + area.w / 2).toBeCloseTo(1100, 0);
+    expect(area.y + area.h / 2).toBeCloseTo(550, 0);
+    expect(area.w).toBeGreaterThanOrEqual(2000);
+  });
+
+  it('formats a shrunk frame as N : 1', () => {
+    expect(formatSheetScale(0.5)).toBe('2 : 1');
+    expect(formatSheetScale(2.37)).toBe('1 : 2.37');
+  });
+});
+
 describe('legibility', () => {
+  it('raises labels only when they would print under the minimum, never lowers them', () => {
+    expect(legibleLabelFont(7, 1)).toBeUndefined();
+    expect(legibleLabelFont(7, 2)).toBe(labelFontForPrint(2));
+    expect(legibleLabelFont(24, 2)).toBeUndefined();
+    // Past what 32 can rescue it still returns the cap.
+    expect(legibleLabelFont(7, 8)).toBe(32);
+    expect(legibleLabelFont(32, 8)).toBeUndefined();
+  });
+
   it('default labels print at ~1.85 mm on a 1:1 sheet and shrink with the frame', () => {
     expect(printedMm(7, 1)).toBeCloseTo(1.85, 2);
     expect(printedMm(7, 2)).toBeCloseTo(0.93, 2);

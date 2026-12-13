@@ -121,7 +121,7 @@ export const ui: UiTable = {
   'sheet.landscape': 'Paisagem',
   'sheet.portrait': 'Retrato',
   'sheet.frameScale': 'Escala da moldura',
-  'sheet.fit': 'Ampliar a moldura para caber o diagrama',
+  'sheet.fit': 'Ajustar o diagrama à folha',
   'sheet.overflow': 'Parte do diagrama passa da moldura',
   'sheet.textHeight': 'Os rótulos saem impressos com cerca de {mm} mm',
   'sheet.textSmall': 'Pode ficar difícil de ler no papel; recomenda-se {target} mm ou mais.',
