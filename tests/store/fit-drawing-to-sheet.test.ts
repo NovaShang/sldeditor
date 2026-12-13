@@ -31,7 +31,8 @@ vi.hoisted(() => {
 });
 
 import { useEditorStore } from '../../src/store';
-import { sheetContentArea, type DiagramFile, type Sheet } from '../../src/model';
+import { FIT_MARGIN_MM, UNITS_PER_MM, sheetContentArea, type DiagramFile, type Sheet } from '../../src/model';
+import { elementLabelBoxes } from '../../src/lib/element-labels';
 
 /** A row of breakers `n` wide, 150 units apart. */
 function row(n: number, sheets: Sheet[]): DiagramFile {
@@ -132,5 +133,98 @@ describe('fitDrawingToSheet', () => {
     expect(store().fitDrawingToSheet('nope')).toBeNull();
     store().setDiagram({ version: '1', elements: [], sheets: [A4L] });
     expect(store().fitDrawingToSheet('S1')).toBeNull();
+  });
+});
+
+/**
+ * A one-line: an incomer on a busbar and `n` named feeders below it, 150
+ * units apart. The feeder names reach well past their symbols, so the
+ * right-most label sticks out beyond everything else.
+ */
+function oneLine(n: number, sheets: Sheet[]): DiagramFile {
+  const span = (n - 1) * 150 + 100;
+  const cx = ((n - 1) * 150) / 2;
+  const feeders = Array.from({ length: n }, (_, i) => ({
+    id: `QF${i + 1}`,
+    kind: 'breaker',
+    name: `Feeder ${i + 1} pump`,
+  }));
+  return {
+    version: '1',
+    elements: [{ id: 'QF0', kind: 'breaker', name: 'Incomer main' }, ...feeders],
+    buses: [{ id: 'B1', name: 'MAIN BUS', layout: { at: [cx, 200], span } }],
+    layout: {
+      QF0: { at: [cx, 60] },
+      ...Object.fromEntries(feeders.map((e, i) => [e.id, { at: [i * 150, 340] as [number, number] }])),
+    },
+    wires: [
+      { id: 'w0', ends: ['QF0.t2', 'B1'] },
+      ...feeders.map((e) => ({ id: `w_${e.id}`, ends: ['B1', `${e.id}.t1`] as [string, string] })),
+    ],
+    sheets,
+  };
+}
+
+/** Clear paper (mm) between the drawing's labels / bus and each edge of the drawing area. */
+function clearanceMm(id = 'S1') {
+  const sh = sheet(id);
+  const a = sheetContentArea(sh);
+  const { internal, diagram } = store();
+  const k = UNITS_PER_MM * (sh.scale ?? 1);
+  const labels = elementLabelBoxes(internal, {
+    labelMode: diagram.meta?.labelMode,
+    labelFontSize: diagram.meta?.labelFontSize,
+    sheets: diagram.sheets,
+  });
+  let left = Infinity;
+  let right = Infinity;
+  let top = Infinity;
+  let bottom = Infinity;
+  const take = (x1: number, y1: number, x2: number, y2: number) => {
+    left = Math.min(left, (x1 - a.x) / k);
+    right = Math.min(right, (a.x + a.w - x2) / k);
+    top = Math.min(top, (y1 - a.y) / k);
+    bottom = Math.min(bottom, (a.y + a.h - y2) / k);
+  };
+  for (const l of labels.values()) take(l.x1, l.y1, l.x2, l.y2);
+  const bus = internal.buses.get('B1')!.geometry;
+  take(bus.at[0] - bus.span / 2, bus.at[1], bus.at[0] + bus.span / 2, bus.at[1]);
+  const rightLabel = Math.max(...[...labels.values()].map((l) => l.x2));
+  return {
+    sides: [left, right, top, bottom],
+    rightLabelMm: (a.x + a.w - rightLabel) / k,
+    busEndMm: (a.x + a.w - (bus.at[0] + bus.span / 2)) / k,
+  };
+}
+
+describe('fitDrawingToSheet keeps a paper margin around the ink', () => {
+  const eps = 1e-6;
+
+  it('a wide 60-feeder one-line: right-most label and bus end stay 3 mm inside', () => {
+    expect(FIT_MARGIN_MM).toBe(3);
+    store().setDiagram(oneLine(60, [A4L]));
+    const r = store().fitDrawingToSheet('S1', { labels: true })!;
+    // The label is wider than the bus overhang — the case that crossed the frame.
+    expect(r.labelFontSize).toBeGreaterThan(7);
+    expect(store().diagram.meta?.labelFontSize).toBe(r.labelFontSize);
+    const c = clearanceMm();
+    expect(c.rightLabelMm).toBeGreaterThanOrEqual(FIT_MARGIN_MM - eps);
+    expect(c.busEndMm).toBeGreaterThanOrEqual(FIT_MARGIN_MM - eps);
+    for (const side of c.sides) expect(side).toBeGreaterThanOrEqual(FIT_MARGIN_MM - eps);
+    // Still a fill, not a loose fit: the binding side is close to 3 mm.
+    expect(Math.min(...c.sides)).toBeLessThan(FIT_MARGIN_MM + 1);
+  });
+
+  it('a small drawing that prints enlarged: still 3 mm on paper', () => {
+    store().setDiagram(oneLine(5, [A4L]));
+    const r = store().fitDrawingToSheet('S1')!;
+    expect(r.scale).toBeLessThan(1);
+    const c = clearanceMm();
+    expect(c.rightLabelMm).toBeGreaterThanOrEqual(FIT_MARGIN_MM - eps);
+    expect(c.busEndMm).toBeGreaterThanOrEqual(FIT_MARGIN_MM - eps);
+    for (const side of c.sides) expect(side).toBeGreaterThanOrEqual(FIT_MARGIN_MM - eps);
+    // Rounding the scale up to 1/100 is a coarser step below 1× (~1.2 % here,
+    // ~1.7 mm a side on A4), so allow that much slack.
+    expect(Math.min(...c.sides)).toBeLessThan(FIT_MARGIN_MM + 2.5);
   });
 });

@@ -113,6 +113,7 @@ export {
   printedMm,
   labelFontForPrint,
   fitScale,
+  FIT_MARGIN_MM,
   fillScale,
   fitBoxToSheet,
   legibleLabelFont,
