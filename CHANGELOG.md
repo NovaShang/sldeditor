@@ -1,5 +1,11 @@
 # sldeditor
 
+## 0.46.1
+
+### Patch Changes
+
+- [#94](https://github.com/NovaShang/sldeditor/pull/94) [`f199830`](https://github.com/NovaShang/sldeditor/commit/f199830fd64f9091f8c12a5834ce6bea65af60ed) Thanks [@NovaShang](https://github.com/NovaShang)! - Fit drawing to sheet now frames the drawing's full ink — device labels at the label size the fit settles on, wires, wire labels and annotations — and keeps a 3 mm paper margin (`FIT_MARGIN_MM`) inside the drawing area, so the outermost busbar or label no longer touches or crosses the frame. `fillScale` and `fitBoxToSheet` take an optional margin in mm.
+
 ## 0.46.0
 
 ### Minor Changes
