@@ -157,7 +157,7 @@ export function SheetInspector({ sheetId }: { sheetId: string }) {
         </select>
       </Field>
       {overflow && <Note tone="warn">{t('sheet.overflow')}</Note>}
-      <ActionButton emphasis={overflow} onClick={() => st().fitSheet(sheet.id)}>
+      <ActionButton emphasis={overflow} onClick={() => st().fitDrawingToSheet(sheet.id)}>
         {t('sheet.fit')}
       </ActionButton>
 

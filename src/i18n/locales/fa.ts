@@ -127,7 +127,7 @@ export const ui: UiTable = {
   'sheet.landscape': 'افقی',
   'sheet.portrait': 'عمودی',
   'sheet.frameScale': 'بزرگ‌نمایی قاب',
-  'sheet.fit': 'بزرگ کردن قاب تا نقشه جا شود',
+  'sheet.fit': 'جا دادن نقشه در برگه',
   'sheet.overflow': 'بخشی از نقشه بیرون از قاب است',
   'sheet.textHeight': 'ارتفاع برچسب‌ها در چاپ حدود {mm} mm',
   'sheet.textSmall': 'ممکن است روی کاغذ سخت خوانده شود؛ دست‌کم {target} mm توصیه می‌شود.',

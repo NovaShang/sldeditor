@@ -131,7 +131,13 @@ export const SHEET_MARGIN_MM = 10;
 /** Gap between sheets placed side by side, mm (times the sheet's scale). */
 export const SHEET_GAP_MM = 20;
 
-export const SHEET_SCALE_MIN = 1;
+/**
+ * Below 1 the frame is drawn smaller than the paper and the export blows the
+ * page back up: a small drawing then prints large instead of sitting in a
+ * corner of an A4. Only "fit drawing to sheet" goes there — adding a sheet
+ * or "nice" fitting never shrinks a frame below paper size.
+ */
+export const SHEET_SCALE_MIN = 0.5;
 export const SHEET_SCALE_MAX = 20;
 /** Enlargements offered when fitting a frame to a drawing, so the user sees
  *  "1 : 1.5", not "1 : 1.4373". */
@@ -155,10 +161,11 @@ export function sheetRect(sheet: Sheet): { x: number; y: number; w: number; h: n
   return { x: sheet.at[0], y: sheet.at[1], w: wmm * UNITS_PER_MM * s, h: hmm * UNITS_PER_MM * s };
 }
 
-/** "1 : 1.5" style. */
+/** "1 : 1.5" style; a frame smaller than the paper reads "2 : 1". */
 export function formatSheetScale(scale: number | undefined): string {
   const s = clampSheetScale(scale);
-  return `1 : ${Number.isInteger(s) ? s : String(Math.round(s * 100) / 100)}`;
+  const fmt = (v: number) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100));
+  return s < 1 ? `${fmt(1 / s)} : 1` : `1 : ${fmt(s)}`;
 }
 
 // ── title block geometry (mm at scale 1, bottom-right of the inner border) ──
@@ -228,6 +235,74 @@ export function fitScale(
   const need = Math.max(w / a.w, h / a.h, 1);
   const nice = NICE_SCALES.find((s) => s >= need - 1e-9);
   return clampSheetScale(nice ?? Math.ceil(need));
+}
+
+/**
+ * The exact enlargement at which a box of `w × h` world units fills this
+ * paper's drawing area — the larger of the two ratios, rounded UP to 1/100
+ * so the box still fits. Below 1 when the drawing is smaller than the paper
+ * (it then prints enlarged), clamped to SHEET_SCALE_MIN…MAX.
+ *
+ * Unlike `fitScale` there is no rounding to a nice step: on a schematic the
+ * enlargement is a plot factor nobody reads off the sheet (it is not written
+ * into the title block), and rounding 2.05 up to 2.5 would print everything
+ * 18 % smaller than the paper allows.
+ */
+export function fillScale(
+  w: number,
+  h: number,
+  paper: PaperId,
+  orientation: SheetOrientation,
+): number {
+  if (!(w > 0) && !(h > 0)) return 1;
+  const probe: Sheet = { id: '', paper, orientation, at: [0, 0], scale: 1 };
+  const a = sheetContentArea(probe);
+  const need = Math.max((w > 0 ? w : 0) / a.w, (h > 0 ? h : 0) / a.h);
+  return clampSheetScale(Math.ceil(need * 100 - 1e-6) / 100);
+}
+
+/** What `fitDrawingToSheet` settles on for one sheet. */
+export interface SheetFit {
+  orientation: SheetOrientation;
+  scale: number;
+  at: [number, number];
+}
+
+/**
+ * Fit a drawing (world `box`) to a sheet of `paper`: the enlargement that
+ * makes it fill the drawing area (`fillScale`) and the corner that centres it
+ * there. `orientation: 'auto'` takes whichever of landscape / portrait lets
+ * the drawing print larger (a tie keeps `prefer`). The drawing never moves —
+ * only the frame does.
+ */
+export function fitBoxToSheet(
+  box: { minX: number; minY: number; maxX: number; maxY: number },
+  paper: PaperId,
+  orientation: SheetOrientation | 'auto',
+  prefer: SheetOrientation = 'landscape',
+): SheetFit {
+  const w = box.maxX - box.minX;
+  const h = box.maxY - box.minY;
+  let o: SheetOrientation = orientation === 'auto' ? prefer : orientation;
+  if (orientation === 'auto') {
+    const other: SheetOrientation = prefer === 'landscape' ? 'portrait' : 'landscape';
+    if (fillScale(w, h, paper, other) < fillScale(w, h, paper, prefer)) o = other;
+  }
+  const scale = fillScale(w, h, paper, o);
+  return { orientation: o, scale, at: sheetAroundBox(box, paper, o, scale) };
+}
+
+/**
+ * The document label size (units) that keeps labels legible on a sheet at
+ * `scale`, or `undefined` when `current` already prints at
+ * PRINT_TEXT_MIN_MM or more. Never lower than `current`, capped at 32 (the
+ * editor's largest label size) — past that, the paper is too small for the
+ * drawing and no label size can help.
+ */
+export function legibleLabelFont(current: number, scale: number | undefined): number | undefined {
+  if (printedMm(current, scale) >= PRINT_TEXT_MIN_MM) return undefined;
+  const size = Math.min(32, Math.max(5, labelFontForPrint(scale)));
+  return size > current ? size : undefined;
 }
 
 /**

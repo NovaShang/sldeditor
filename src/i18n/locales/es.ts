@@ -121,7 +121,7 @@ export const ui: UiTable = {
   'sheet.landscape': 'Horizontal',
   'sheet.portrait': 'Vertical',
   'sheet.frameScale': 'Escala del marco',
-  'sheet.fit': 'Ampliar el marco para que quepa el esquema',
+  'sheet.fit': 'Ajustar el esquema a la hoja',
   'sheet.overflow': 'Parte del esquema sale del marco',
   'sheet.textHeight': 'Las etiquetas se imprimen a unos {mm} mm',
   'sheet.textSmall': 'Puede leerse mal en papel; se recomiendan {target} mm o más.',

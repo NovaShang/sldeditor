@@ -127,7 +127,7 @@ export const ui: UiTable = {
   'sheet.landscape': '横',
   'sheet.portrait': '縦',
   'sheet.frameScale': '枠の拡大',
-  'sheet.fit': '図面が収まるよう枠を拡大',
+  'sheet.fit': '図面を用紙に合わせる',
   'sheet.overflow': '図面の一部が枠からはみ出しています',
   'sheet.textHeight': '印刷時の文字高さ 約 {mm} mm',
   'sheet.textSmall': '紙では読みにくいかもしれません。{target} mm 以上を推奨します。',
