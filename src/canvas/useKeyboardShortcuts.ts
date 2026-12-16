@@ -6,7 +6,7 @@
  */
 
 import { useEffect } from 'react';
-import { useEditorStore } from '../store';
+import { useEditorStore, type ToolId } from '../store';
 import { isTypingKeyEvent } from '../lib/text-entry';
 import { openQuickInsertAtPointer } from '../components/quick-insert-state';
 
@@ -65,6 +65,26 @@ export function exitDrawingState(): void {
   }
 }
 
+
+/**
+ * Tool hotkeys (lower-case key → tool). B is the Busbar tool, which a circuit
+ * diagram calls the Rail tool. F (frame) draws a rectangle — R is taken by
+ * rotate, G by the grid toggle.
+ */
+const TOOL_KEYS: Readonly<Partial<Record<string, ToolId>>> = {
+  v: 'select',
+  h: 'pan',
+  w: 'wire',
+  b: 'busbar',
+  j: 'junction',
+  p: 'place',
+  t: 'text',
+  f: 'rect',
+  o: 'ellipse',
+  e: 'enclosure',
+  l: 'line',
+  d: 'table',
+};
 
 export function useKeyboardShortcuts(): void {
   useEffect(() => {
@@ -129,58 +149,22 @@ export function useKeyboardShortcuts(): void {
       }
       if (mod) return; // ignore other modified keys
 
+      // Single-letter tools. Each one that acts also cancels the browser's
+      // default: Firefox's "search for text when you start typing" (and its
+      // quick-find bar) otherwise opens on the same keystroke and takes the
+      // focus, so the next letter types into the find bar instead.
+      // Alt+letter is left to the browser (menu access keys).
+      const tool =
+        e.altKey || e.key.length !== 1 || !Object.hasOwn(TOOL_KEYS, e.key.toLowerCase())
+          ? undefined
+          : TOOL_KEYS[e.key.toLowerCase()];
+      if (tool) {
+        e.preventDefault();
+        store.setActiveTool(tool);
+        return;
+      }
+
       switch (e.key) {
-        case 'v':
-        case 'V':
-          store.setActiveTool('select');
-          return;
-        case 'h':
-        case 'H':
-          store.setActiveTool('pan');
-          return;
-        case 'w':
-        case 'W':
-          store.setActiveTool('wire');
-          return;
-        case 'b':
-        case 'B':
-          // The Busbar tool; on a circuit diagram the same tool is the Rail tool.
-          store.setActiveTool('busbar');
-          return;
-        case 'j':
-        case 'J':
-          store.setActiveTool('junction');
-          return;
-        case 'p':
-        case 'P':
-          store.setActiveTool('place');
-          return;
-        case 't':
-        case 'T':
-          store.setActiveTool('text');
-          return;
-        // Annotation drawing tools. F (frame) — R is taken by rotate,
-        // G by the grid toggle.
-        case 'f':
-        case 'F':
-          store.setActiveTool('rect');
-          return;
-        case 'o':
-        case 'O':
-          store.setActiveTool('ellipse');
-          return;
-        case 'e':
-        case 'E':
-          store.setActiveTool('enclosure');
-          return;
-        case 'l':
-        case 'L':
-          store.setActiveTool('line');
-          return;
-        case 'd':
-        case 'D':
-          store.setActiveTool('table');
-          return;
         case 'r':
         case 'R':
           if (store.selection.length > 0) {

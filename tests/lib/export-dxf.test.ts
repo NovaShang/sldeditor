@@ -188,6 +188,61 @@ describe('DXF text survives a non-English drawing', () => {
     expect(texts).toContain('Protecci\\U+00F3n diferencial I\\U+0394n 30 mA');
   });
 
+  it('escapes the multiplication sign and superscripts of a cable spec', () => {
+    const texts = pairs(dxfFor(twoBreakers, [{ id: 'c', type: 'text', at: [0, 0], text: '3×95 mm² + 1×50 mm²' }]))
+      .filter(([c]) => c === 1)
+      .map(([, v]) => v);
+    expect(texts).toContain('3\\U+00D795 mm\\U+00B2 + 1\\U+00D750 mm\\U+00B2');
+  });
+
+  it('escapes accented Latin, Hebrew and Arabic too', () => {
+    const texts = pairs(
+      dxfFor(twoBreakers, [
+        { id: 'a', type: 'text', at: [0, 0], text: 'Départ ü' },
+        { id: 'b', type: 'text', at: [0, 40], text: 'לוח' },
+        { id: 'c', type: 'text', at: [0, 80], text: 'لوحة' },
+      ]),
+    )
+      .filter(([c]) => c === 1)
+      .map(([, v]) => v);
+    expect(texts).toContain('D\\U+00E9part \\U+00FC');
+    expect(texts).toContain('\\U+05DC\\U+05D5\\U+05D7');
+    expect(texts).toContain('\\U+0644\\U+0648\\U+062D\\U+0629');
+  });
+
+  // With no STYLE table a reader draws text in STANDARD on txt.shx, which has
+  // no glyph for ×, ², Cyrillic or Greek: the escapes arrive and still show "?".
+  it('declares STANDARD on a TrueType font, so escaped glyphs have a font to draw from', () => {
+    const ps = pairs(dxfFor(twoBreakers, labels));
+    const i = ps.findIndex(([c, v], k) => c === 0 && v === 'STYLE' && ps[k + 1]?.[1] === 'STANDARD');
+    expect(i).toBeGreaterThan(-1);
+    const entry = ps.slice(i + 1, ps.findIndex(([c], k) => k > i && c === 0));
+    expect(entry).toContainEqual([3, 'arial.ttf']);
+    expect(entry).toContainEqual([4, '']);
+    // The STYLE table sits inside TABLES, before ENTITIES.
+    expect(i).toBeLessThan(ps.findIndex(([c, v]) => c === 2 && v === 'ENTITIES'));
+  });
+
+  it('puts Chinese and Japanese text on a CJK font, and leaves other text on STANDARD', () => {
+    const ps = pairs(
+      dxfFor(twoBreakers, [
+        { id: 'z', type: 'text', at: [0, 0], text: '总配电箱 AP1' },
+        { id: 'j', type: 'text', at: [0, 40], text: '分電盤' },
+        { id: 'r', type: 'text', at: [0, 80], text: 'Щит ВРУ-1' },
+      ]),
+    );
+    const styleOf = (escaped: string) => {
+      const k = ps.findIndex(([c, v]) => c === 1 && v === escaped);
+      expect(k).toBeGreaterThan(-1);
+      const end = ps.findIndex(([c], j) => j > k && c === 0);
+      return ps.slice(k, end).find(([c]) => c === 7)?.[1];
+    };
+    expect(styleOf('\\U+603B\\U+914D\\U+7535\\U+7BB1 AP1')).toBe('SLD_CJK');
+    expect(styleOf('\\U+5206\\U+96FB\\U+76E4')).toBe('SLD_CJK');
+    expect(styleOf('\\U+0429\\U+0438\\U+0442 \\U+0412\\U+0420\\U+0423-1')).toBeUndefined();
+    expect(ps).toContainEqual([2, 'SLD_CJK']);
+  });
+
   it('keeps plain ASCII labels exactly as typed', () => {
     const texts = pairs(dxfFor(twoBreakers, [{ id: 'a', type: 'text', at: [0, 0], text: 'QF1 63A' }]))
       .filter(([c]) => c === 1)
