@@ -246,6 +246,18 @@ interface Graph {
   busNode: Map<string, string>;
 }
 
+/**
+ * A name that marks protective earth / earthing: "PE", "PE bar", "C1 cabin
+ * PE", "MET", "Earth bar", "Tierra", "Земля", "接地排". Matched as a whole
+ * word, so "PEN" counts but "PEDESTAL" or "open" do not.
+ */
+const EARTH_WORD =
+  /(?<![\p{L}\p{N}])(pe|pen|met|meb|cpc|earth\w*|ground\w*|gnd|terra|tierra|terre|erde|erdung|aterramento|puesta a tierra|mise à la terre|земл\p{L}*|заземл\p{L}*|пэ|אדמה|הארקה|ارت|زمین|أرضي|تأريض)(?![\p{L}\p{N}])|接地|地线|地排|保护地|等电位|アース/iu;
+
+function isEarthName(name: string | undefined): boolean {
+  return !!name && EARTH_WORD.test(name);
+}
+
 function buildGraph(m: InternalModel): Graph {
   const devNodes = new Map<string, (string | undefined)[]>();
   const nodeDevs = new Map<string, string[]>();
@@ -444,30 +456,13 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
   }
 
   // 3. Unsupplied islands (only meaningful when a supply exists).
+  //    Flood every unreached component once, through unreached nodes.
+  type Island = { members: string[]; nodes: Set<string> };
+  const islands: Island[] = [];
   if (hasOrigin && !circuit) {
-    const eligible = [...m.elements.keys()].filter(
-      (id) => !offSupply(id) && !unwired.has(id) && !ORIGIN_KINDS.has(kindOf(id)),
-    );
-    const unreached = eligible.filter((id) => !reachedDev.has(id));
-    if (unreached.length > 0 && unreached.length * 2 > eligible.length) {
-      // Most of the drawing is cut off: the supply symbol is the thing that
-      // is not connected (or is wired only to earth). One issue, on it.
-      issues.push({
-        id: `supply-disconnected:${origins.slice().sort()[0]}`,
-        code: 'supply-disconnected',
-        severity: 'warning',
-        targets: origins.slice().sort(),
-        data: { count: unreached.length, total: eligible.length },
-      });
-    }
-  }
-  if (circuit) {
-    // Supply rules are single-line only (see SINGLE_LINE_ONLY).
-  } else if (hasOrigin && !issues.some((i) => i.code === 'supply-disconnected')) {
     const seen = new Set<string>();
     for (const [id] of m.elements) {
       if (seen.has(id) || reachedDev.has(id) || unwired.has(id) || offSupply(id)) continue;
-      // Flood the unreached component through unreached nodes.
       const members: string[] = [];
       const nodes = new Set<string>();
       const stack = [id];
@@ -488,8 +483,51 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
           }
         }
       }
+      if (members.length > 0) islands.push({ members, nodes });
+    }
+  }
+  // A protective-earth network (PE bar, PE continuations, terminals, an
+  // equipotential bond) is never energised and must not be: an island that
+  // reaches an earth electrode, or is named as earth, is an earth network.
+  // Only what cannot belong on one — a load, a device sitting in a
+  // conductor — is still reported there.
+  const earthExempt = new Set<string>();
+  for (const isl of islands) {
+    const earthed =
+      [...isl.nodes].some((n) => (g.nodeDevs.get(n) ?? []).some((d) => kindOf(d) === 'earth')) ||
+      [...g.busNode].some(([b, n]) => isl.nodes.has(n) && isEarthName(m.buses.get(b)?.bus.name)) ||
+      isl.members.some((d) => isEarthName(m.elements.get(d)?.element.name));
+    if (!earthed) continue;
+    for (const d of isl.members) {
+      if (!LOAD_KINDS.has(kindOf(d)) && !SERIES_PINS[kindOf(d)]) earthExempt.add(d);
+    }
+  }
+  if (hasOrigin && !circuit) {
+    const eligible = [...m.elements.keys()].filter(
+      (id) => !offSupply(id) && !unwired.has(id) && !earthExempt.has(id) && !ORIGIN_KINDS.has(kindOf(id)),
+    );
+    const unreached = eligible.filter((id) => !reachedDev.has(id));
+    if (unreached.length > 0 && unreached.length * 2 > eligible.length) {
+      // Most of the drawing is cut off: the supply symbol is the thing that
+      // is not connected (or is wired only to earth). One issue, on it.
+      issues.push({
+        id: `supply-disconnected:${origins.slice().sort()[0]}`,
+        code: 'supply-disconnected',
+        severity: 'warning',
+        targets: origins.slice().sort(),
+        data: { count: unreached.length, total: eligible.length },
+      });
+    }
+  }
+  if (circuit) {
+    // Supply rules are single-line only (see SINGLE_LINE_ONLY).
+  } else if (hasOrigin && !issues.some((i) => i.code === 'supply-disconnected')) {
+    for (const isl of islands) {
+      const members = isl.members.filter((d) => !earthExempt.has(d));
       if (members.length === 0) continue;
-      const buses = [...g.busNode].filter(([, n]) => nodes.has(n)).map(([b]) => b);
+      const buses = [...g.busNode]
+        .filter(([b, n]) => isl.nodes.has(n) && !isEarthName(m.buses.get(b)?.bus.name))
+        .map(([b]) => b);
       const targets = [...members.sort(), ...buses.sort()];
       issues.push({
         id: `unsupplied:${targets[0]}`,

@@ -1006,6 +1006,29 @@ class DxfWriter {
       this.g(6, 'CONTINUOUS');
     }
     this.g(0, 'ENDTAB');
+    // Text styles. With no STYLE table a reader falls back to STANDARD on
+    // AutoCAD's `txt.shx`, a stroke font with almost nothing past ASCII: a
+    // correctly escaped "3×95 mm²", Cyrillic or Greek label then shows as
+    // "3?95 mm?". STANDARD on a TrueType font draws the Latin, Greek,
+    // Cyrillic, Hebrew and Arabic every locale needs; Han and kana are not
+    // in Arial, so text that carries them names a second style on a CJK font
+    // (see `text()`).
+    this.g(0, 'TABLE');
+    this.g(2, 'STYLE');
+    this.g(70, TEXT_STYLES.length);
+    for (const st of TEXT_STYLES) {
+      this.g(0, 'STYLE');
+      this.g(2, st.name);
+      this.g(70, 0);
+      this.g(40, 0);
+      this.g(41, 1);
+      this.g(50, 0);
+      this.g(71, 0);
+      this.g(42, 2.5);
+      this.g(3, st.font);
+      this.g(4, '');
+    }
+    this.g(0, 'ENDTAB');
     this.g(0, 'ENDSEC');
   }
 
@@ -1160,6 +1183,7 @@ class DxfWriter {
     this.g(30, 0);
     this.g(40, height);
     this.g(1, sanitizeText(text));
+    if (CJK.test(text)) this.g(7, STYLE_CJK);
     this.track(p[0], p[1]);
     this.track(p[0], valign === 'top' ? p[1] - height : p[1] + height);
     if (rotationDeg !== 0) this.g(50, rotationDeg);
@@ -1177,6 +1201,15 @@ class DxfWriter {
     }
   }
 }
+
+const STYLE_CJK = 'SLD_CJK';
+/** STANDARD first: every TEXT without a group 7 uses it. */
+const TEXT_STYLES = [
+  { name: 'STANDARD', font: 'arial.ttf' },
+  { name: STYLE_CJK, font: 'simsun.ttc' },
+] as const;
+/** Han, kana, Hangul, CJK punctuation and full-width forms. */
+const CJK = /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/;
 
 function sanitizeText(s: string): string {
   // DXF group code 1 fields are line-delimited; strip newlines so a multi-line

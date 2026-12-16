@@ -137,6 +137,58 @@ describe('supply', () => {
     expect(codes(d, 'warning')).toEqual(['supply-disconnected:G']);
   });
 
+  it('does not call a protective-earth network tied to an earth electrode unsupplied', () => {
+    // PE bar fed from a PE continuation, bonded to an electrode: never energised.
+    const d = radial();
+    d.elements.push(
+      { id: 'E1', kind: 'earth' },
+      { id: 'X1', kind: 'continuation-in', name: 'PE' },
+      { id: 'X2', kind: 'continuation-out', name: 'PE' },
+      { id: 'X3', kind: 'terminal' },
+    );
+    d.buses!.push({ id: 'BPE', name: 'PE bar' });
+    d.wires!.push(
+      { id: 'p1', ends: ['X1.t1', 'BPE'] },
+      { id: 'p2', ends: ['BPE', 'E1.t1'] },
+      { id: 'p3', ends: ['BPE', 'X2.t1'] },
+      { id: 'p4', ends: ['BPE', 'X3.t_top'] },
+    );
+    expect(codes(d, 'warning')).toEqual([]);
+  });
+
+  it('treats an earth-named network as earth even without an electrode symbol', () => {
+    const d = radial();
+    d.elements.push(
+      { id: 'X1', kind: 'continuation-in', name: 'cabin PE' },
+      { id: 'X2', kind: 'continuation-out', name: 'cabin PE' },
+    );
+    d.buses!.push({ id: 'BPE', name: 'Main earthing terminal' });
+    d.wires!.push({ id: 'p1', ends: ['X1.t1', 'BPE'] }, { id: 'p2', ends: ['BPE', 'X2.t1'] });
+    expect(codes(d, 'warning')).toEqual([]);
+  });
+
+  it('still flags a load whose only connection is the earth network', () => {
+    const d = radial();
+    d.elements.push({ id: 'E1', kind: 'earth' }, { id: 'L9', kind: 'load' });
+    d.buses!.push({ id: 'BPE', name: 'PE' });
+    d.wires!.push({ id: 'p1', ends: ['BPE', 'E1.t1'] }, { id: 'p2', ends: ['BPE', 'L9.t_top'] });
+    const r = run(d).issues.filter((i) => i.code === 'unsupplied');
+    expect(r).toHaveLength(1);
+    expect(r[0].targets).toEqual(['L9']);
+  });
+
+  it('a large earth network does not read as a disconnected supply', () => {
+    const d = radial();
+    d.elements.push({ id: 'E1', kind: 'earth' });
+    d.buses!.push({ id: 'BPE', name: 'PE' });
+    d.wires!.push({ id: 'p0', ends: ['BPE', 'E1.t1'] });
+    for (let i = 0; i < 8; i++) {
+      d.elements.push({ id: `X${i}`, kind: 'continuation-out', name: `PE-${i}` });
+      d.wires!.push({ id: `px${i}`, ends: ['BPE', `X${i}.t1`] });
+    }
+    expect(codes(d, 'warning')).toEqual([]);
+  });
+
   it('without any supply symbol, gives one note and no island warnings', () => {
     const d = radial();
     d.elements = d.elements.filter((e) => e.id !== 'G');
