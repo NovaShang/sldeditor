@@ -45,18 +45,25 @@ describe('every named colour resolves in every medium', () => {
     expect(dxfColor(c)).toBeTypeOf('number');
   });
 
-  it('covers the whole DiagramColor union in the picker order, except the phase colours', () => {
-    // brown / green-yellow are IEC 60445 conductor presets (L1, PE) offered by
-    // the wire inspector on circuit diagrams, not general-purpose inks.
-    const phaseOnly: DiagramColor[] = ['brown', 'green-yellow'];
-    expect([...COLOR_ORDER, ...phaseOnly].sort()).toEqual(
-      (Object.keys(NAMED_COLORS) as DiagramColor[]).sort(),
-    );
+  it('offers the whole DiagramColor union in the picker', () => {
+    // Every value a document can carry is pickable — including the IEC 60445
+    // conductor colours (brown, green-yellow), on every diagram type. A value
+    // only the AI could write is how users were told it does not exist.
+    expect([...COLOR_ORDER].sort()).toEqual((Object.keys(NAMED_COLORS) as DiagramColor[]).sort());
   });
 
-  it('gives each colour a distinct ACI index', () => {
-    const acis = COLOR_ORDER.map((c) => NAMED_COLORS[c].aci);
+  it('includes violet and the PE green-yellow', () => {
+    expect(COLOR_ORDER).toContain('violet');
+    expect(COLOR_ORDER).toContain('green-yellow');
+  });
+
+  it('gives each colour a distinct ACI index, except green-yellow', () => {
+    // green-yellow is green (ACI 3) plus explicit yellow stripe geometry in
+    // the DXF; it is told apart by those entities, not by its own index.
+    const solid = COLOR_ORDER.filter((c) => c !== 'green-yellow');
+    const acis = solid.map((c) => NAMED_COLORS[c].aci);
     expect(new Set(acis).size).toBe(acis.length);
+    expect(NAMED_COLORS['green-yellow'].aci).toBe(NAMED_COLORS.green.aci);
   });
 
   it('has a distinct light and dark value for each name', () => {

@@ -34,6 +34,8 @@ const COLOR_LABEL: Record<DiagramColor, LocaleKey> = {
   green: 'ctx.colorGreen',
   blue: 'ctx.colorBlue',
   gray: 'ctx.colorGray',
+  violet: 'ctx.colorViolet',
+  pink: 'ctx.colorPink',
   brown: 'ctx.colorBrown',
   'green-yellow': 'ctx.colorGreenYellow',
 };
@@ -272,7 +274,9 @@ export function ContextualToolbar() {
           <div
             role="group"
             aria-label={t('ctx.color')}
-            className="flex items-center gap-0.5"
+            // Two rows of five: ten 28px swatches in one row would make the
+            // toolbar wider than a phone screen.
+            className="grid grid-flow-col grid-rows-2 gap-px"
           >
             {COLOR_ORDER.map((c) => (
               <Tooltip key={c} content={t(COLOR_LABEL[c])}>
@@ -280,7 +284,7 @@ export function ContextualToolbar() {
                   type="button"
                   onClick={() => setColor(c)}
                   aria-label={t(COLOR_LABEL[c])}
-                  className="ole-swatch flex size-7 items-center justify-center rounded-md transition-colors hover:bg-accent"
+                  className="ole-swatch flex size-5 items-center justify-center rounded-md transition-colors hover:bg-accent"
                 >
                   {/* The dot must show what the canvas will actually do, and
                       the canvas themes by a `.dark` CLASS, not color-scheme —
@@ -291,7 +295,9 @@ export function ContextualToolbar() {
                       exactly what an uncoloured object does. */}
                   <span
                     aria-hidden
-                    className={`size-3.5 rounded-full border border-border bg-current ${inkClass(c) ?? ''}`}
+                    className={`size-3 rounded-full border border-border ${
+                      c === 'green-yellow' ? 'ole-pe-swatch' : `bg-current ${inkClass(c) ?? ''}`
+                    }`}
                   />
                 </button>
               </Tooltip>
