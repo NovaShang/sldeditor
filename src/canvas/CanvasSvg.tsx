@@ -57,6 +57,7 @@ import { exitDrawingState } from './useKeyboardShortcuts';
 import { useHoverHighlight } from './useHoverHighlight';
 import { useTools } from './useTools';
 import { useViewport } from './useViewport';
+import { isInTextEntry } from '../lib/text-entry';
 
 const IS_MAC =
   typeof navigator !== 'undefined' && /Mac|iP(ad|hone|od)/.test(navigator.platform);
@@ -300,6 +301,9 @@ export function CanvasSvg() {
     const onDown = (e: PointerEvent) => {
       if (e.pointerType !== 'touch') return;
       cancel();
+      // Long-press inside an open text editor is the platform's own text
+      // selection / paste gesture, not the canvas menu.
+      if (isInTextEntry(e.target)) return;
       data = {
         pointerId: e.pointerId,
         x: e.clientX,
@@ -357,6 +361,8 @@ export function CanvasSvg() {
   };
 
   const onContextMenu = (e: React.MouseEvent) => {
+    // Right-click in an open text editor keeps the native menu (paste…).
+    if (isInTextEntry(e.target)) return;
     e.preventDefault();
     openContextMenuAt(e.clientX, e.clientY, e.target);
   };

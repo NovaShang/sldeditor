@@ -46,6 +46,7 @@ import {
   tableSize,
 } from '../lib/annotation-geom';
 import { inkClass } from '../lib/colors';
+import { placeEditCaret } from './text-caret';
 
 const DEFAULT_FONT_SIZE = ANNOTATION_FONT_SIZE;
 const LINE_HEIGHT = 1.25;
@@ -583,14 +584,9 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.focus();
-    // Place caret at end and select-all so users can immediately type to
-    // replace placeholder content (matches Figma / Keynote text-tool flow).
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const sel = window.getSelection();
-    sel?.removeAllRanges();
-    sel?.addRange(range);
+    // Caret under the click that opened the editor, else at the end — never
+    // select-all, which made the first keystroke wipe the whole note.
+    placeEditCaret(el, ann.id);
   }, [ann.id]);
 
   function commit(): void {
@@ -608,6 +604,10 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>): void {
+    // Keep every key — Delete, Backspace, tool letters… — away from the
+    // canvas hotkeys behind the editor.
+    e.stopPropagation();
+    if (e.nativeEvent.isComposing) return; // Enter picking an IME candidate
     if (e.key === 'Escape') {
       e.preventDefault();
       // Cancel = discard: restore the original text so the commit is a no-op
@@ -619,11 +619,7 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       commit();
-      return;
     }
-    // Keep typing keys from leaking to global hotkeys (e.g. Delete deleting
-    // the selection while the user is editing text).
-    e.stopPropagation();
   }
 
   // foreignObject must be sized in canvas units; pick a generous box so the
@@ -645,9 +641,8 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
         suppressContentEditableWarning
         onBlur={commit}
         onKeyDown={onKeyDown}
-        // The pointer events handler in useTools captures pointerdown on the
-        // host before this; stop it here so clicks inside the editor don't
-        // commit and re-enter unexpectedly.
+        // useTools already ignores presses in here (they place the caret);
+        // stopping them also keeps React-level canvas handlers out.
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
         style={{

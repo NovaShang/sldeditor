@@ -46,6 +46,7 @@ import {
 import { placeWireLabels } from '../lib/wire-labels';
 import { inkClass } from '../lib/colors';
 import { useRuntime } from '../runtime/runtime-context';
+import { placeEditCaret } from './text-caret';
 
 export function AnnotationLayer() {
   const elements = useCanvasStore((s) => s.internal.elements);
@@ -257,12 +258,9 @@ function NameEditor({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.focus();
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const sel = window.getSelection();
-    sel?.removeAllRanges();
-    sel?.addRange(range);
+    // Caret under the double-click when it landed on the label, else at the
+    // end; select-all made the first keystroke replace the whole name.
+    placeEditCaret(el, elementId);
   }, [elementId]);
 
   /** Write the typed text to the element; the editor stays as it is. */

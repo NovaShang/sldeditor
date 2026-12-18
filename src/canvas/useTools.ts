@@ -10,6 +10,7 @@ import { useEditorStore } from '../store';
 import { TOOLS } from './tools';
 import type { ToolContext } from './tools';
 import type { ViewportApi } from './useViewport';
+import { isInTextEntry } from '../lib/text-entry';
 
 export function useTools(
   hostRef: RefObject<HTMLDivElement | null>,
@@ -35,7 +36,15 @@ export function useTools(
     tool.onActivate?.(ctx);
     if (tool.cursor) host.style.cursor = tool.cursor;
 
-    const onDown = (e: PointerEvent) => tool.onPointerDown?.(e, ctx);
+    // A press or double-click inside an open text editor (annotation note,
+    // element name, table cell) belongs to the editor: it places the caret,
+    // selects a word, drags out a selection. Every tool preventDefaults its
+    // pointerdown, which would cancel exactly that. Moves and releases still
+    // reach the tool so a gesture that started outside finishes normally.
+    const onDown = (e: PointerEvent) => {
+      if (isInTextEntry(e.target)) return;
+      tool.onPointerDown?.(e, ctx);
+    };
     const onMove = (e: PointerEvent) => tool.onPointerMove?.(e, ctx);
     const onUp = (e: PointerEvent) => tool.onPointerUp?.(e, ctx);
     // Pointercancel: if the tool defines its own cancel hook, use it (so it
@@ -44,7 +53,10 @@ export function useTools(
     const onCancel = (e: PointerEvent) =>
       tool.onPointerCancel ? tool.onPointerCancel(e, ctx) : tool.onPointerUp?.(e, ctx);
     const onLeave = (e: PointerEvent) => tool.onPointerLeave?.(e, ctx);
-    const onDbl = (e: MouseEvent) => tool.onDoubleClick?.(e, ctx);
+    const onDbl = (e: MouseEvent) => {
+      if (isInTextEntry(e.target)) return;
+      tool.onDoubleClick?.(e, ctx);
+    };
 
     host.addEventListener('pointerdown', onDown);
     host.addEventListener('pointermove', onMove);

@@ -195,6 +195,16 @@
   user-select: none;
   -webkit-user-select: none;
 }
+/* …except the in-canvas text editors (annotation note, element name, table
+   cell). They inherit the `none` above, and iOS Safari then refuses to place
+   a caret or select inside a contenteditable — a tap could not touch up part
+   of a note. */
+.ole-canvas-root [contenteditable='true'],
+.ole-canvas-root input,
+.ole-canvas-root textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
 
 /* Glass panel — used by floating chrome (top bar, toolbars, side panels).
    Chrome text is not selectable to keep drags/clicks crisp; inputs and
