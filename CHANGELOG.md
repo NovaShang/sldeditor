@@ -1,5 +1,13 @@
 # sldeditor
 
+## 0.47.0
+
+### Minor Changes
+
+- [#99](https://github.com/NovaShang/sldeditor/pull/99) [`7d40b04`](https://github.com/NovaShang/sldeditor/commit/7d40b041c4e9e0df31fa9f429e9659de116fd502) Thanks [@NovaShang](https://github.com/NovaShang)! - Colour palette: add `violet` and `pink`, and offer the IEC 60445 conductor colours `brown` and `green-yellow` in the colour pickers on every diagram type (they were only reachable through the circuit-diagram conductor presets). A green-yellow wire or rail is drawn green with yellow stripes on the canvas and in SVG/PNG/PDF export, and as a green polyline plus yellow (ACI 2) dash lines in DXF; green-yellow symbols, annotations and text are plain green. The picker swatches show green-yellow as green and yellow halves, and the floating toolbar lays the ten swatches out in two rows.
+
+- [#98](https://github.com/NovaShang/sldeditor/pull/98) [`296a008`](https://github.com/NovaShang/sldeditor/commit/296a008a6ed8fd1bf6cdf949a941adf461ac2825) Thanks [@NovaShang](https://github.com/NovaShang)! - PE and N connection points on the symbols where earthing and the neutral get wired: inverter, bidirectional converter (PCS), distribution board, EV charger, generic load, UPS, generator and genset get `t_pe` + `t_n`; PV module, MPPT, DC combiner and socket outlet get `t_pe`; energy meter and two-winding transformer (LV star point) get `t_n`. They live in a new `LibraryEntry.auxTerminals` list (each with `role: 'pe' | 'n'` and a `PE` / `N` designation), sit on the symbol's own outline — PE on the right facing east, N on the left facing west — draw nothing, and only appear once wired, so existing drawings are unchanged. Auto-layout ignores PE/N nets; the drawing check keeps them out of the supply walk, voltage zones and load totals (a board wired only by its N is still "not connected"); SVG/PDF/DXF export them as ordinary wires; circuit diagrams print the designation once the pin is wired. New exports `allTerminals(entry)` and `terminalRole(entry, pin)`; `TerminalGeometry.role` marks the pins in the compiled model.
+
 ## 0.46.2
 
 ### Patch Changes

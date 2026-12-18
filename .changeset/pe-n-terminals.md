@@ -1,5 +1,0 @@
----
-'sldeditor': minor
----
-
-PE and N connection points on the symbols where earthing and the neutral get wired: inverter, bidirectional converter (PCS), distribution board, EV charger, generic load, UPS, generator and genset get `t_pe` + `t_n`; PV module, MPPT, DC combiner and socket outlet get `t_pe`; energy meter and two-winding transformer (LV star point) get `t_n`. They live in a new `LibraryEntry.auxTerminals` list (each with `role: 'pe' | 'n'` and a `PE` / `N` designation), sit on the symbol's own outline — PE on the right facing east, N on the left facing west — draw nothing, and only appear once wired, so existing drawings are unchanged. Auto-layout ignores PE/N nets; the drawing check keeps them out of the supply walk, voltage zones and load totals (a board wired only by its N is still "not connected"); SVG/PDF/DXF export them as ordinary wires; circuit diagrams print the designation once the pin is wired. New exports `allTerminals(entry)` and `terminalRole(entry, pin)`; `TerminalGeometry.role` marks the pins in the compiled model.
