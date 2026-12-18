@@ -30,3 +30,18 @@ export function isTypingKeyEvent(e: KeyboardEvent): boolean {
   if (isTextEntry(e.target)) return true;
   return typeof document !== 'undefined' && isTextEntry(document.activeElement);
 }
+
+/**
+ * True when a pointer event lands inside a text editor — an input, textarea
+ * or contenteditable, or anything nested in one. The canvas tools and the
+ * touch long-press menu must leave such presses alone: they preventDefault
+ * their pointerdown, which is what lets a press place the caret, drag out a
+ * selection, or double-click a word. Without this guard a click into an
+ * open annotation editor was read as "grab the annotation", the caret never
+ * moved, and the first keystroke replaced the whole text.
+ */
+export function isInTextEntry(target: EventTarget | null | undefined): boolean {
+  if (isTextEntry(target)) return true;
+  if (typeof Element === 'undefined' || !(target instanceof Element)) return false;
+  return target.closest('[contenteditable]:not([contenteditable="false"])') !== null;
+}

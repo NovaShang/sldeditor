@@ -64,6 +64,7 @@ import {
 import { endOwner } from '../../store/group-move';
 import { isCircuitDiagram } from '../../model/diagram-type';
 import type { Tool, ToolContext } from './types';
+import { armEditCaret } from '../text-caret';
 
 const MARQUEE_THRESHOLD = 3;
 /** Screen px a rail press must travel before it pulls a wire, not a click. */
@@ -662,7 +663,10 @@ export const SelectTool: Tool = {
         // Click again on an already-selected annotation → edit in place.
         const store = useEditorStore.getState();
         const ann = store.diagram.annotations?.find((a) => a.id === annDrag!.id);
-        if (ann) enterAnnotationEdit(store, ann, cur);
+        if (ann) {
+          armEditCaret(ann.id, e.clientX, e.clientY);
+          enterAnnotationEdit(store, ann, cur);
+        }
       }
       annDrag = null;
       return;
@@ -931,15 +935,20 @@ export const SelectTool: Tool = {
       const ann = store.diagram.annotations?.find((a) => a.id === annId);
       if (!ann) return;
       store.setSelectedAnnotation(annId);
+      armEditCaret(annId, e.clientX, e.clientY);
       enterAnnotationEdit(store, ann, ctx.viewport.screenToSvg(e.clientX, e.clientY));
       return;
     }
     // Double-clicking the label itself is the same request as
     // double-clicking the device: rename it.
-    const id = hitElementLabel(e.target) ?? hitElement(e.target);
+    const labelId = hitElementLabel(e.target);
+    const id = labelId ?? hitElement(e.target);
     if (id) {
       e.preventDefault();
       e.stopPropagation();
+      // On the label the caret goes under the pointer; from the device body
+      // there is no text under it, so the caret goes to the end.
+      if (labelId) armEditCaret(labelId, e.clientX, e.clientY);
       store.setEditingElement(id);
     }
   },
