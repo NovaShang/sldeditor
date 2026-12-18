@@ -28,6 +28,7 @@ import type {
   WireEnd,
 } from '../model';
 import { normalizePath } from '../model/wire-path';
+import { allTerminals, type LibraryAuxTerminal } from '../model/library';
 import { autoLayout } from './auto-layout';
 import { gridLayout } from './grid-layout';
 import { diagramTypeOf, isCircuitDiagram } from '../model/diagram-type';
@@ -172,8 +173,8 @@ export function compile(diagram: DiagramFile): InternalModel {
       return false;
     }
     if (!re.libraryDef) return false;
-    if (!re.libraryDef.terminals.find((term) => term.id === pin)) {
-      const avail = re.libraryDef.terminals.map((term) => term.id).join(', ');
+    if (!allTerminals(re.libraryDef).find((term) => term.id === pin)) {
+      const avail = allTerminals(re.libraryDef).map((term) => term.id).join(', ');
       m.diagnostics.push({
         code: 'E003',
         severity: 'error',
@@ -250,16 +251,20 @@ export function compile(diagram: DiagramFile): InternalModel {
     const place = m.layout.get(re.element.id);
     if (!place) continue;
     const refs: TerminalRef[] = [];
-    for (const lt of re.libraryDef.terminals) {
+    // Main terminals first, then the PE / N ones: `elementToTerminals` keeps
+    // that order, so index i < terminals.length is still main pin i.
+    for (const lt of allTerminals(re.libraryDef)) {
       const ref = `${re.element.id}.${lt.id}` as TerminalRef;
       const world = transformPoint([lt.x, lt.y], place);
       const orientation = transformOrientation(lt.orientation, place);
+      const role = 'role' in lt ? (lt as LibraryAuxTerminal).role : undefined;
       m.terminals.set(ref, {
         ref,
         elementId: re.element.id,
         pin: lt.id,
         world,
         orientation,
+        ...(role ? { role } : {}),
       });
       refs.push(ref);
     }

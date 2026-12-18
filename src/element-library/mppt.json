@@ -21,6 +21,16 @@
       "orientation": "s"
     }
   ],
+  "auxTerminals": [
+    {
+      "id": "t_pe",
+      "x": 0,
+      "y": -20,
+      "orientation": "e",
+      "label": "PE",
+      "role": "pe"
+    }
+  ],
   "params": [
     {
       "name": "I",

@@ -39,6 +39,16 @@
       "orientation": "s"
     }
   ],
+  "auxTerminals": [
+    {
+      "id": "t_pe",
+      "x": 25,
+      "y": 0,
+      "orientation": "e",
+      "label": "PE",
+      "role": "pe"
+    }
+  ],
   "source": {
     "kind": "inline"
   }

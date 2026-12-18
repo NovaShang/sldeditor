@@ -317,6 +317,7 @@ const MANIFEST = [
   // ---- 变压器 ----
   {
     id: 'transformer-2w',
+    auxTerminals: { n: [0, -50] },
     name: '双绕组变压器',
     category: 'transformer',
     source: { kind: 'elmt', path: '91_en_60617/en_60617_06/en_60617_06_09/en_60617_06_09_01.elmt' },
@@ -385,6 +386,7 @@ const MANIFEST = [
   // ---- 电源 ----
   {
     id: 'generator',
+    auxTerminals: { pe: [0, -20], n: [-40, -20] },
     name: '发电机 (G)',
     category: 'source',
     source: { kind: 'elmt', path: '91_en_60617/en_60617_06/en_60617_06_16/en_60617_06_16_01.elmt' },
@@ -486,6 +488,7 @@ const MANIFEST = [
   },
   {
     id: 'load',
+    auxTerminals: { pe: [6, 10], n: [-6, 10] },
     name: '负荷',
     category: 'load',
     description: '抽象负荷（电流流出箭头）',
@@ -606,6 +609,7 @@ const MANIFEST = [
 
   {
     id: 'panelboard',
+    auxTerminals: { pe: [0, -30], n: [-50, -30] },
     name: '配电箱',
     category: 'load',
     description: '配电箱 / 负荷中心（IEC 60617 分配中心符号）：顶部进线，底部分路示意',
@@ -636,6 +640,7 @@ const MANIFEST = [
   // ---- 新能源 / 电力电子 ----
   {
     id: 'pv',
+    auxTerminals: { pe: [50, 10] },
     name: '光伏组件',
     category: 'renewable',
     source: { kind: 'elmt', path: '91_en_60617/en_60617_06/en_60617_06_18/en_60617_06_18_06.elmt' },
@@ -681,6 +686,7 @@ const MANIFEST = [
   },
   {
     id: 'inverter',
+    auxTerminals: { pe: [0, -20], n: [-40, -20] },
     name: '逆变器 (DC→AC)',
     category: 'renewable',
     source: { kind: 'elmt', path: '91_en_60617/en_60617_06/en_60617_06_14/en_60617_06_14_05.elmt' },
@@ -702,6 +708,7 @@ const MANIFEST = [
   },
   {
     id: 'converter-bidir',
+    auxTerminals: { pe: [0, -20], n: [-40, -20] },
     name: '双向变流器 (PCS)',
     category: 'renewable',
     description: '储能变流器：双向 AC ↔ DC',
@@ -727,6 +734,7 @@ const MANIFEST = [
   },
   {
     id: 'mppt',
+    auxTerminals: { pe: [0, -20] },
     name: 'MPPT 控制器',
     category: 'renewable',
     // No dedicated IEC/QET symbol for an MPPT charge controller — the accepted
@@ -801,6 +809,7 @@ const MANIFEST = [
   // ---- 计量 / 测量 ----
   {
     id: 'energy-meter',
+    auxTerminals: { n: [-20, 10] },
     name: '电能表 (Wh)',
     category: 'measurement',
     description: '有功电能表 (kWh) — 服务入口 / 子表。',
@@ -989,6 +998,7 @@ const MANIFEST = [
   },
   {
     id: 'dc-combiner',
+    auxTerminals: { pe: [25, 0] },
     name: '直流汇流箱',
     category: 'renewable',
     description: '光伏组串汇流箱 (4 路输入示例)。',
@@ -1017,6 +1027,7 @@ const MANIFEST = [
   // ---- 充电 ----
   {
     id: 'ev-charger',
+    auxTerminals: { pe: [15, 0], n: [-15, 0] },
     name: 'EV 充电桩',
     category: 'load',
     description: '电动汽车充电站 / 充电桩。',
@@ -1273,6 +1284,7 @@ const MANIFEST = [
   // ---- 负荷 (补充) ----
   {
     id: 'socket-outlet',
+    auxTerminals: { pe: [3, 13] },
     name: '插座 / 连接器',
     category: 'load',
     description: '电源插座 / 多极连接器。',
@@ -1477,6 +1489,7 @@ const MANIFEST = [
   },
   {
     id: 'ups',
+    auxTerminals: { pe: [24, 0], n: [-24, 0] },
     name: '不间断电源 (UPS)',
     category: 'source',
     description: '在线 / 后备式不间断电源。',
@@ -1521,6 +1534,7 @@ const MANIFEST = [
   },
   {
     id: 'genset',
+    auxTerminals: { pe: [26, 0], n: [-26, 0] },
     name: '发电机组 (G)',
     category: 'source',
     description: '柴油 / 燃气发电机组。',
@@ -2616,6 +2630,8 @@ function finalize(entry, { svgBody, terminalLabelsSvg, bbox, terminals, sourceMe
     );
   }
 
+  const auxTerminals = buildAuxTerminals(entry, terminals, vb);
+
   // Drop optional fields when absent so JSON keys stay stable across builds.
   const out = {
     id: entry.id,
@@ -2630,14 +2646,48 @@ function finalize(entry, { svgBody, terminalLabelsSvg, bbox, terminals, sourceMe
   out.svg = svgBody;
   if (terminalLabelsSvg) out.terminalLabelsSvg = terminalLabelsSvg;
   out.terminals = terminals;
+  if (auxTerminals) out.auxTerminals = auxTerminals;
   if (entry.stretchable) out.stretchable = entry.stretchable;
   if (SERIES_KINDS.has(entry.id)) out.series = true;
   if (entry.state) out.state = entry.state;
   if (entry.params) out.params = entry.params;
   if (entry.label) out.label = entry.label;
-  if (entry.ansi) out.variants = { ansi: buildVariant(entry, entry.ansi, terminals) };
+  if (entry.ansi) out.variants = { ansi: buildVariant(entry, entry.ansi, [...terminals, ...(auxTerminals ?? [])]) };
   if (entry.diagramTypes) out.diagramTypes = entry.diagramTypes;
   out.source = sourceMeta;
+  return out;
+}
+
+/**
+ * PE / N connection points (`LibraryEntry.auxTerminals`). The spec gives
+ * `pe: [x, y]` and/or `n: [x, y]` in the FINAL frame (after `transform`),
+ * each a point on the symbol's own outline; the side follows the library
+ * convention — PE on the right facing east, N on the left facing west — and
+ * is checked, not chosen. They add no artwork and are not unioned into the
+ * frame: a point outside the existing viewBox is an error, so giving a
+ * symbol its PE/N pins can never move or resize it.
+ */
+const AUX_ROLES = {
+  pe: { id: 't_pe', label: 'PE', orientation: 'e' },
+  n: { id: 't_n', label: 'N', orientation: 'w' },
+};
+function buildAuxTerminals(entry, terminals, vb) {
+  if (!entry.auxTerminals) return undefined;
+  const out = [];
+  for (const [role, at] of Object.entries(entry.auxTerminals)) {
+    const def = AUX_ROLES[role];
+    if (!def) throw new Error(`${entry.id}: auxTerminals role ${role} (supported: pe, n)`);
+    const [x, y] = at;
+    if (terminals.some((t) => t.id === def.id)) throw new Error(`${entry.id}: ${def.id} is already a main terminal`);
+    if (x < vb.x || x > vb.x + vb.w || y < vb.y || y > vb.y + vb.h) {
+      throw new Error(`${entry.id}: ${def.id} (${x}, ${y}) lies outside the viewBox — it would resize the symbol`);
+    }
+    out.push({ id: def.id, x, y, orientation: def.orientation, label: def.label, role });
+  }
+  // PE right of N: the convention the AI and the docs describe.
+  const pe = out.find((t) => t.role === 'pe');
+  const n = out.find((t) => t.role === 'n');
+  if (pe && n && !(pe.x > n.x)) throw new Error(`${entry.id}: PE must sit right of N`);
   return out;
 }
 
@@ -2767,7 +2817,10 @@ function main() {
       JSON.stringify(built, null, 2) + '\n',
     );
     count++;
-    console.log(`✓ ${entry.id.padEnd(22)} ${built.viewBox.padEnd(20)} terminals=${built.terminals.length}`);
+    console.log(
+      `✓ ${entry.id.padEnd(22)} ${built.viewBox.padEnd(20)} terminals=${built.terminals.length}` +
+        (built.auxTerminals ? ` +${built.auxTerminals.map((t) => t.label).join('/')}` : ''),
+    );
   }
 
   for (const id of Object.keys(SEARCH_KEYWORDS)) {

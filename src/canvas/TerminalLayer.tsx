@@ -4,6 +4,8 @@
  * In select mode, terminals on currently-selected elements are also revealed
  * so the user can grab one to drag-connect without switching tools.
  * `data-connected` distinguishes solid (connected) from hollow (dangling).
+ * PE / N pins (`data-role`) are drawn a size smaller: they sit on the body
+ * outline, secondary to the main terminals at the ends of the leads.
  *
  * Selected stretchable elements (e.g. busbar) get their terminals suppressed
  * here because `BusHandles` already draws a larger grip at the same world
@@ -32,12 +34,13 @@ export function TerminalLayer() {
             key={t.ref}
             cx={t.world[0]}
             cy={t.world[1]}
-            r={3}
+            r={t.role ? 2.25 : 3}
             data-element-id={t.elementId}
             data-terminal-id={t.ref}
             data-node-id={nodeId}
             data-connected={connected ? 'true' : 'false'}
             data-active={isOrigin ? 'true' : undefined}
+            data-role={t.role}
             data-on-selected={onSelected ? 'true' : undefined}
             className="ole-terminal"
           />

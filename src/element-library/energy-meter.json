@@ -21,6 +21,16 @@
       "orientation": "s"
     }
   ],
+  "auxTerminals": [
+    {
+      "id": "t_n",
+      "x": -20,
+      "y": 10,
+      "orientation": "w",
+      "label": "N",
+      "role": "n"
+    }
+  ],
   "source": {
     "kind": "elmt",
     "path": "11_singlepole/500_home_installation/40_meters/wattheuremetre_08-04-03_en60617.elmt",

@@ -14,6 +14,16 @@
       "orientation": "s"
     }
   ],
+  "auxTerminals": [
+    {
+      "id": "t_pe",
+      "x": 50,
+      "y": 10,
+      "orientation": "e",
+      "label": "PE",
+      "role": "pe"
+    }
+  ],
   "source": {
     "kind": "elmt",
     "path": "91_en_60617/en_60617_06/en_60617_06_18/en_60617_06_18_06.elmt",

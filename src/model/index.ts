@@ -51,6 +51,8 @@ export {
 export type {
   LibraryEntry,
   LibraryTerminal,
+  LibraryAuxTerminal,
+  TerminalRole,
   LibraryStretchable,
   LibraryStateField,
   LibraryParamField,
@@ -74,6 +76,7 @@ export type {
 } from './binding';
 
 export { normalizePath } from './wire-path';
+export { allTerminals, terminalRole } from './library';
 
 export type {
   Sheet,

@@ -53,6 +53,8 @@ export type {
   LibraryStateField,
   LibraryStretchable,
   LibraryTerminal,
+  LibraryAuxTerminal,
+  TerminalRole,
   LineAnnotation,
   LineArrow,
   Mapping,
@@ -129,6 +131,8 @@ export {
   isCircuitDiagram,
   entryFitsDiagramType,
   pinLabelOf,
+  allTerminals,
+  terminalRole,
   numberWiresByPotential,
   isWireNumber,
 } from './model';

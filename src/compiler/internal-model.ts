@@ -16,6 +16,7 @@ import type {
   Orientation,
   Placement,
   TerminalRef,
+  TerminalRole,
   WireEnd,
 } from '../model';
 import { clampSymbolScale } from '../model';
@@ -73,6 +74,8 @@ export interface TerminalGeometry {
   world: [number, number];
   /** Cardinal direction the terminal exits in canvas frame. */
   orientation: Orientation;
+  /** Set on a PE / N auxiliary pin (`LibraryEntry.auxTerminals`). */
+  role?: TerminalRole;
 }
 
 export interface ConnectivityNode {

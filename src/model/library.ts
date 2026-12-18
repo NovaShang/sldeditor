@@ -32,6 +32,21 @@ export interface LibraryTerminal {
   label?: string;
 }
 
+/**
+ * What an auxiliary connection point is for: `pe` = protective earth (the
+ * enclosure / frame earthing), `n` = the neutral conductor.
+ */
+export type TerminalRole = 'pe' | 'n';
+
+/**
+ * A protective-earth or neutral connection point of a device — see
+ * `LibraryEntry.auxTerminals`. Addressed exactly like a main terminal
+ * (`<elementId>.t_pe`), its `label` is the designation ("PE" / "N").
+ */
+export interface LibraryAuxTerminal extends LibraryTerminal {
+  role: TerminalRole;
+}
+
 /** Stretch behavior, e.g. for busbar segments. */
 export interface LibraryStretchable {
   axis: 'x' | 'y';
@@ -160,6 +175,25 @@ export interface LibraryEntry {
    */
   terminalLabelsSvg?: string;
   terminals: LibraryTerminal[];
+  /**
+   * Protective-earth (PE) and neutral (N) connection points, kept apart from
+   * `terminals` on purpose.
+   *
+   * On a single-line diagram PE and N are implied, so these pins are
+   * unobtrusive by construction: they sit on the symbol's own outline (inside
+   * its frame, so adding them changed no viewBox), draw nothing, and only
+   * show up once a wire is attached to them. Every heuristic that reads
+   * `terminals` — auto-layout's pin counts, drop-on-bus, insert-on-wire,
+   * series deletion — therefore never sees them, and a document that does
+   * not wire them renders exactly as before. What does see them: the
+   * compiler (wire ends resolve, `TerminalGeometry.role` is set), the wire
+   * and place tools, the exports (the wire is an ordinary wire), and the
+   * health check, which keeps PE/N nets out of the supply walk.
+   *
+   * Convention: PE on the right of the body facing east, N on the left facing
+   * west. Use `allTerminals(entry)` to iterate main and auxiliary pins alike.
+   */
+  auxTerminals?: LibraryAuxTerminal[];
   stretchable?: LibraryStretchable;
   /**
    * The device sits IN a conductor: every pole is a switching or protective
@@ -202,4 +236,19 @@ export interface LibraryEntry {
    */
   diagramTypes?: DiagramType[];
   source: LibrarySource;
+}
+
+/** Main terminals followed by the PE / N auxiliary ones (see `auxTerminals`). */
+export function allTerminals(
+  entry: Pick<LibraryEntry, 'terminals' | 'auxTerminals'>,
+): readonly LibraryTerminal[] {
+  return entry.auxTerminals?.length ? [...entry.terminals, ...entry.auxTerminals] : entry.terminals;
+}
+
+/** The PE / N role of a pin, or undefined for a main terminal / unknown pin. */
+export function terminalRole(
+  entry: Pick<LibraryEntry, 'auxTerminals'> | undefined,
+  pin: string,
+): TerminalRole | undefined {
+  return entry?.auxTerminals?.find((t) => t.id === pin)?.role;
 }
