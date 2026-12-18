@@ -15,6 +15,24 @@
       "orientation": "n"
     }
   ],
+  "auxTerminals": [
+    {
+      "id": "t_pe",
+      "x": 15,
+      "y": 0,
+      "orientation": "e",
+      "label": "PE",
+      "role": "pe"
+    },
+    {
+      "id": "t_n",
+      "x": -15,
+      "y": 0,
+      "orientation": "w",
+      "label": "N",
+      "role": "n"
+    }
+  ],
   "params": [
     {
       "name": "P",

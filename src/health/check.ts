@@ -262,7 +262,13 @@ function buildGraph(m: InternalModel): Graph {
   const devNodes = new Map<string, (string | undefined)[]>();
   const nodeDevs = new Map<string, string[]>();
   for (const [id] of m.elements) {
-    const refs = m.elementToTerminals.get(id) ?? [];
+    // PE / N pins (`auxTerminals`) are left out of the graph: a PE net is
+    // never a supply path, and the neutral bar every circuit shares would
+    // otherwise join all of them into one supply and one voltage zone (an
+    // outgoing feeder "supplied" through its N, two transformers' LV sides
+    // "mixed" through a common earth). A device whose only wire is its PE is,
+    // for every rule here, not wired.
+    const refs = (m.elementToTerminals.get(id) ?? []).filter((r) => !m.terminals.get(r)?.role);
     const nodes = refs.map((r) => m.terminalToNode.get(r));
     devNodes.set(id, nodes);
     for (const n of nodes) {
@@ -357,11 +363,15 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
    *  walkthrough was a breaker pushed onto a bus, which reads as connected. */
   const touching = (id: string): string | undefined => {
     for (const ref of m.elementToTerminals.get(id) ?? []) {
-      const p = m.terminals.get(ref)?.world;
-      if (!p) continue;
+      const own = m.terminals.get(ref);
+      // PE / N pins sit on the body outline: one under a neighbour's pin is
+      // symbols drawn close together, not a missed connection.
+      if (!own || own.role) continue;
+      const p = own.world;
       const bus = busUnder(p);
       if (bus) return bus;
       for (const t of m.terminals.values()) {
+        if (t.role) continue;
         const owner = t.ref.slice(0, t.ref.indexOf('.'));
         if (owner !== id && near(t.world, p)) return owner;
       }

@@ -100,6 +100,17 @@ export function placePinLabels(
       if (!term) continue;
       out.push({ ref, text, ...placePinLabel(term.world, term.orientation, fs) });
     }
+    // PE / N pins print their designation only once wired: unwired, they are
+    // not on the drawing at all (see `LibraryEntry.auxTerminals`).
+    for (const at of lib.auxTerminals ?? []) {
+      const ref = `${re.element.id}.${at.id}` as TerminalRef;
+      if (!model.terminalToNode.has(ref)) continue;
+      const own = re.element.pinLabels?.[at.id];
+      const text = (own !== undefined ? own : at.label ?? '').trim();
+      const term = model.terminals.get(ref);
+      if (!text || !term) continue;
+      out.push({ ref, text, ...placePinLabel(term.world, term.orientation, fs) });
+    }
   }
   return out;
 }

@@ -140,8 +140,35 @@ interface LinkerInfo {
   orientation: 'vertical' | 'horizontal';
 }
 
+/**
+ * The wires auto-layout reasons about: every wire except those of a PE / N
+ * net (a node that reaches a device's `auxTerminals` pin). Earthing and the
+ * neutral are drawn on top of the power topology, not part of it — a PE bar
+ * every device is bonded to would otherwise read as one hub every feeder
+ * hangs off, and pull the whole drawing into it.
+ */
+export function layoutWires(
+  wires: readonly Wire[],
+  elements: readonly Element[],
+  library: ReadonlyMap<string, LibraryEntry>,
+): Wire[] {
+  const aux = new Set<WireEnd>();
+  for (const el of elements) {
+    for (const t of library.get(el.kind)?.auxTerminals ?? []) aux.add(`${el.id}.${t.id}` as TerminalRef);
+  }
+  if (aux.size === 0 || !wires.some((w) => aux.has(w.ends[0]) || aux.has(w.ends[1]))) return [...wires];
+  const uf = new UnionFind<WireEnd>();
+  for (const w of wires) uf.union(w.ends[0], w.ends[1]);
+  const auxRoots = new Set<WireEnd>();
+  for (const w of wires) {
+    for (const e of w.ends) if (aux.has(e)) auxRoots.add(uf.find(e));
+  }
+  return wires.filter((w) => !auxRoots.has(uf.find(w.ends[0])));
+}
+
 export function autoLayout(input: AutoLayoutInput): AutoLayoutOutput {
-  const { elements, buses: busList, junctions: junctionList, wires, library, userLayout, userBusLayout } = input;
+  const { elements, buses: busList, junctions: junctionList, library, userLayout, userBusLayout } = input;
+  const wires = layoutWires(input.wires, elements, library);
 
   const layout = new Map<ElementId, ResolvedPlacement>(userLayout);
   const busLayout = new Map<BusId, BusGeometry>(userBusLayout);

@@ -20,6 +20,16 @@
       "orientation": "s"
     }
   ],
+  "auxTerminals": [
+    {
+      "id": "t_n",
+      "x": 0,
+      "y": -50,
+      "orientation": "w",
+      "label": "N",
+      "role": "n"
+    }
+  ],
   "params": [
     {
       "name": "S",
