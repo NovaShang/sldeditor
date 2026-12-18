@@ -520,6 +520,12 @@
 .ole-ink-gray {
   color: #6b7280;
 }
+.ole-ink-violet {
+  color: #7c3aed;
+}
+.ole-ink-pink {
+  color: #db2777;
+}
 .dark .ole-ink-red,
 .ole-root.dark .ole-ink-red {
   color: #ff6b6b;
@@ -540,7 +546,16 @@
 .ole-root.dark .ole-ink-gray {
   color: #9ca3af;
 }
-/* Phase colours (IEC 60445) — conductor presets for circuit diagrams. A
+.dark .ole-ink-violet,
+.ole-root.dark .ole-ink-violet {
+  color: #a78bfa;
+}
+.dark .ole-ink-pink,
+.ole-root.dark .ole-ink-pink {
+  color: #f472b6;
+}
+/* Phase colours (IEC 60445) — in the general palette and the circuit
+   conductor presets. A
    green-yellow object is green; a green-yellow WIRE also gets yellow stripes
    (`.ole-pe-stripe`, values from PE_STRIPE in lib/colors.ts). */
 .ole-ink-brown {
@@ -566,7 +581,8 @@
 .ole-root.dark .ole-pe-stripe {
   stroke: #fde047;
 }
-/* PE chip swatch in the wire inspector: green and yellow halves. */
+/* Green-yellow (PE) swatch in the colour pickers and the conductor chips:
+   green and yellow halves. */
 .ole-pe-swatch {
   background: linear-gradient(90deg, #197d3f 50%, #e6b800 50%);
 }

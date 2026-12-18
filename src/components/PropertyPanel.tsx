@@ -609,7 +609,7 @@ function resizeTableCols(
 
 /** Segmented single-choice control (2–3 options). */
 /**
- * Six swatches — the whole palette, always visible.
+ * The whole palette as swatches, always visible.
  *
  * A row of swatches rather than a dropdown because colour is a glanceable
  * property: the user is looking at the drawing, not reading a list, and one
@@ -629,7 +629,8 @@ function ColorRow({
   const current = value ?? 'default';
   return (
     <Field label={label}>
-      <div className="flex gap-1">
+      {/* Wraps: ten swatches do not fit one row of the panel. */}
+      <div className="flex flex-wrap gap-1">
         {COLOR_ORDER.map((c) => (
           <button
             key={c}
@@ -638,7 +639,7 @@ function ColorRow({
             aria-label={t(`props.color.${c}` as Parameters<typeof t>[0])}
             title={t(`props.color.${c}` as Parameters<typeof t>[0])}
             onClick={() => onChange(c)}
-            // Finger: the six share the row at full touch height instead of
+            // Finger: the swatches share the row at full touch height instead of
             // 24px squares (squeezed to 12px wide in the narrow panel).
             className={cn(
               'size-6 rounded-md border transition-shadow pointer-coarse:h-11 pointer-coarse:w-0 pointer-coarse:flex-1',
@@ -647,11 +648,18 @@ function ColorRow({
                 : 'border-border/60 hover:border-border',
             )}
           >
+            {/* Green-yellow shows both halves (as the conductor chip does);
+                an inline background would override that class. */}
             <span
-              className={cn('block size-full rounded-[3px]', inkClass(c))}
-              style={{
-                backgroundColor: c === 'default' ? 'var(--foreground)' : 'currentColor',
-              }}
+              className={cn(
+                'block size-full rounded-[3px]',
+                c === 'green-yellow' ? 'ole-pe-swatch' : inkClass(c),
+              )}
+              style={
+                c === 'green-yellow'
+                  ? undefined
+                  : { backgroundColor: c === 'default' ? 'var(--foreground)' : 'currentColor' }
+              }
             />
           </button>
         ))}

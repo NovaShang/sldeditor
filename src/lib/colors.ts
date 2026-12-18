@@ -8,9 +8,15 @@
  * hand. Names carry intent — "this feeder is red" — and each renderer resolves
  * intent to whatever reads correctly in its own medium.
  *
- * Palette size is deliberately small. Six choices keep a drawing coherent
- * (a diagram with forty hand-picked hexes reads as noise), and they map
- * one-to-one onto ACI indices, which is what CAD tools actually colour by.
+ * Palette size is deliberately small. Ten choices keep a drawing coherent
+ * (a diagram with forty hand-picked hexes reads as noise), and they map onto
+ * ACI indices, which is what CAD tools actually colour by. The one shared
+ * index is `green-yellow`, which is `green` (ACI 3) plus explicit yellow
+ * (ACI 2) stripe geometry on wires and rails — see `export-dxf.ts`.
+ *
+ * Deliberately absent: `white` (invisible on paper and on the light canvas)
+ * and `black` (that is `default`, which also stays legible on the dark
+ * canvas). `amber` is the orange.
  */
 
 import type { DiagramColor } from '../model';
@@ -38,19 +44,29 @@ export const NAMED_COLORS: Record<DiagramColor, ColorSpec> = {
   green: { light: '#197D3F', dark: '#4ADE80', aci: 3 },
   amber: { light: '#B45309', dark: '#FBBF24', aci: 30 },
   gray: { light: '#6B7280', dark: '#9CA3AF', aci: 8 },
-  // Phase colours (IEC 60445) for circuit diagrams. Not in `COLOR_ORDER`:
-  // they are offered as conductor presets (L1 brown / N blue / PE green-
-  // yellow), not as general-purpose inks.
+  // Violet is common for control / DC / ELV circuits; ACI 190 is the violet
+  // hue step (index 10 + 1.5° per index → 270°).
+  violet: { light: '#7C3AED', dark: '#A78BFA', aci: 190 },
+  pink: { light: '#DB2777', dark: '#F472B6', aci: 230 },
+  // Phase colours (IEC 60445): L1 brown / N blue / PE green-yellow. Offered
+  // in the general picker and, on circuit diagrams, as conductor presets
+  // that set colour and designation together (`lib/conductors.ts`).
   brown: { light: '#8B4513', dark: '#C9814B', aci: 34 },
-  // Base ink of the PE conductor; wire renderers overlay yellow stripes
-  // (`PE_STRIPE`) so the green-yellow reads as such on paper.
+  // Base ink of the PE conductor; wire and rail renderers (canvas, SVG/PNG/
+  // PDF export, DXF) overlay yellow stripes (`PE_STRIPE`) so the green-
+  // yellow reads as such on paper. Symbols, annotations and text in
+  // green-yellow are plain green: a striped glyph is unreadable.
   'green-yellow': { light: '#197D3F', dark: '#4ADE80', aci: 3 },
 };
 
 /** Stripe colour drawn over a `green-yellow` wire (IEC 60445 PE). */
 export const PE_STRIPE = { light: '#E6B800', dark: '#FDE047' } as const;
 
-/** Palette order for pickers — `default` first, then warm → cool → neutral. */
+/**
+ * Palette order for pickers — `default` first, then the original six in their
+ * old places (muscle memory), then the later additions, ending with the
+ * IEC 60445 conductor colours.
+ */
 export const COLOR_ORDER: DiagramColor[] = [
   'default',
   'red',
@@ -58,6 +74,10 @@ export const COLOR_ORDER: DiagramColor[] = [
   'green',
   'blue',
   'gray',
+  'violet',
+  'pink',
+  'brown',
+  'green-yellow',
 ];
 
 function isNamed(c: string | undefined): c is DiagramColor {

@@ -324,9 +324,12 @@ export type DiagramColor =
   | 'green'
   | 'amber'
   | 'gray'
+  | 'violet'
+  | 'pink'
   /** IEC 60445 L1. */
   | 'brown'
-  /** IEC 60445 PE — rendered as green with yellow stripes on wires. */
+  /** IEC 60445 PE — rendered as green with yellow stripes on wires and
+   *  rails (every output: canvas, SVG/PNG/PDF, DXF); plain green elsewhere. */
   | 'green-yellow';
 
 /** Stroke style shared by rect / ellipse / line annotations. */
