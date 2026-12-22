@@ -25,6 +25,7 @@
 import type { DiagramFile, ParamValue } from '../model';
 import { isCircuitDiagram } from '../model/diagram-type';
 import type { InternalModel } from '../compiler/internal-model';
+import { findMisreadWires } from '../compiler/wire-clearance';
 import {
   CURRENT_RATED_KINDS,
   isActuatedTag,
@@ -52,6 +53,9 @@ export type HealthCode =
    *  terminal, a busbar) without being joined to it: it looks connected on
    *  the drawing and is not. The CAD failure this check exists for. */
   | 'looks-joined'
+  /** A wire drawn through a symbol, or over a pin it is not joined to: by
+   *  hand, or because the router found no way round. */
+  | 'wire-crosses'
   /** The supply is drawn but feeds (almost) nothing: most of the drawing
    *  has no path to it. Reported once, on the supply, instead of as dozens
    *  of separate islands. */
@@ -108,6 +112,9 @@ export interface HealthIssue {
   severity: HealthSeverity;
   /** Element / bus ids the issue is about (first = where the marker goes). */
   targets: string[];
+  /** The wire the issue is about, and the spot on it: the marker goes there
+   *  and a click selects the wire. */
+  wire?: { id: string; at: [number, number] };
   /** Values for the message template. */
   data?: Record<string, string | number>;
   /** The user marked this as intentional (`meta.healthDismissed`). */
@@ -471,6 +478,18 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
         // drawn that way on purpose).
         : { id: `dangling-wire:${id}`, code: 'dangling-wire', severity: 'info', targets: [id] },
     );
+  }
+
+  // Wires drawn over symbols they do not belong to there.
+  for (const x of findMisreadWires(diagram.wires, m)) {
+    issues.push({
+      id: `wire-crosses:${x.wireId}:${x.elementId}`,
+      code: 'wire-crosses',
+      severity: 'warning',
+      targets: [x.elementId],
+      wire: { id: x.wireId, at: x.at },
+      ...(x.own ? { data: { own: 1 } } : {}),
+    });
   }
 
   // 3. Unsupplied islands (only meaningful when a supply exists).

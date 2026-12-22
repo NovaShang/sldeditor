@@ -260,6 +260,7 @@ export function toWireTarget(t: DragTarget): WireTarget {
     ref: t.ref,
     world: t.world,
     isBus: t.isBus,
+    spec: t.spec,
     ...(t.create ? { create: 'junction' as const } : {}),
   };
 }

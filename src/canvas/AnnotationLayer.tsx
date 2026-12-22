@@ -46,12 +46,12 @@ import {
 import { placeWireLabels } from '../lib/wire-labels';
 import { inkClass } from '../lib/colors';
 import { useRuntime } from '../runtime/runtime-context';
+import { useWireRenders } from './live-routes';
 import { placeEditCaret } from './text-caret';
 
 export function AnnotationLayer() {
   const elements = useCanvasStore((s) => s.internal.elements);
   const layout = useCanvasStore((s) => s.internal.layout);
-  const wireRenders = useCanvasStore((s) => s.internal.wireRenders);
   const mode: LabelMode = useCanvasStore(
     (s) => s.diagram.meta?.labelMode ?? 'all',
   );
@@ -63,11 +63,6 @@ export function AnnotationLayer() {
   const sheetRefs = useMemo(
     () => continuationSheetRefs(elements.values(), layout, sheets),
     [elements, layout, sheets],
-  );
-  // Wire labels, wrapped where a long one would reach the next feeder.
-  const wireLabels = useMemo(
-    () => placeWireLabels(wireRenders, fontSize),
-    [wireRenders, fontSize],
   );
   // Live data (viewer only): a `label.text` binding replaces the whole block,
   // a hidden element takes its label with it.
@@ -157,46 +152,61 @@ export function AnnotationLayer() {
           </g>
         );
       })}
-      {mode !== 'off' &&
-        Array.from(wireRenders.values()).map((r) => {
-          const placed = wireLabels.get(r.wireId);
-          if (!placed) return null;
-          return (
-            <text
-              key={`wire-${r.wireId}`}
-              data-wire-label={r.wireId}
-              x={placed.world[0]}
-              y={placed.world[1]}
-              textAnchor={placed.textAnchor}
-              // A wire label takes its wire's ink; an element's structural
-              // label deliberately does not. The two look alike but say
-              // different things. An element label is the device's IDENTITY
-              // (QF1, 630 A), orthogonal to whatever the colour is coding —
-              // which is why electrical CAD (EPLAN, SEE) keeps device tags
-              // neutral while the conductors carry the voltage/potential
-              // colours. A wire label is a phase designation (L1/L2/L3/N/PE),
-              // and phase colour-coding is the canonical reason to colour a
-              // conductor at all: here the text IS what the colour is saying,
-              // so a black "L1" beside a brown conductor reads as a mistake.
-              className={[inkClass(r.color), 'ole-annotation-text']
-                .filter(Boolean)
-                .join(' ')}
-            >
-              {placed.lines.length === 1
-                ? placed.lines[0]
-                : placed.lines.map((line, i) => (
-                    <tspan
-                      key={i}
-                      x={placed.world[0]}
-                      y={placed.world[1] + i * placed.lineHeight}
-                    >
-                      {line}
-                    </tspan>
-                  ))}
-            </text>
-          );
-        })}
+      {mode !== 'off' && <WireLabels fontSize={fontSize} />}
     </g>
+  );
+}
+
+/** Wire labels, wrapped where a long one would reach the next feeder. On its
+ *  own because it redraws at every step of a drag, and the device labels need
+ *  not. */
+function WireLabels({ fontSize }: { fontSize: number }) {
+  const wireRenders = useWireRenders();
+  const wireLabels = useMemo(
+    () => placeWireLabels(wireRenders, fontSize),
+    [wireRenders, fontSize],
+  );
+  return (
+    <>
+      {Array.from(wireRenders.values()).map((r) => {
+        const placed = wireLabels.get(r.wireId);
+        if (!placed) return null;
+        return (
+          <text
+            key={`wire-${r.wireId}`}
+            data-wire-label={r.wireId}
+            x={placed.world[0]}
+            y={placed.world[1]}
+            textAnchor={placed.textAnchor}
+            // A wire label takes its wire's ink; an element's structural
+            // label deliberately does not. The two look alike but say
+            // different things. An element label is the device's IDENTITY
+            // (QF1, 630 A), orthogonal to whatever the colour is coding —
+            // which is why electrical CAD (EPLAN, SEE) keeps device tags
+            // neutral while the conductors carry the voltage/potential
+            // colours. A wire label is a phase designation (L1/L2/L3/N/PE),
+            // and phase colour-coding is the canonical reason to colour a
+            // conductor at all: here the text IS what the colour is saying,
+            // so a black "L1" beside a brown conductor reads as a mistake.
+            className={[inkClass(r.color), 'ole-annotation-text']
+              .filter(Boolean)
+              .join(' ')}
+          >
+            {placed.lines.length === 1
+              ? placed.lines[0]
+              : placed.lines.map((line, i) => (
+                  <tspan
+                    key={i}
+                    x={placed.world[0]}
+                    y={placed.world[1] + i * placed.lineHeight}
+                  >
+                    {line}
+                  </tspan>
+                ))}
+          </text>
+        );
+      })}
+    </>
   );
 }
 

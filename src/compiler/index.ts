@@ -1,4 +1,4 @@
-export { compile } from './compile';
+export { compile, wiresWhenMoved } from './compile';
 export {
   LIBRARY,
   getLibraryEntry,

@@ -778,6 +778,9 @@
   fill: none;
   vector-effect: non-scaling-stroke;
 }
+.ole-wire-preview-line[data-misread='true'] {
+  stroke: #d97706;
+}
 .ole-wire-preview-anchor {
   fill: var(--selection);
   stroke: none;

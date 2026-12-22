@@ -253,11 +253,12 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
     const target = issue.targets[0];
     if (!target) return;
     const st = useEditorStore.getState();
-    if (st.internal.elements.has(target) || st.internal.buses.has(target) || st.internal.junctions.has(target)) {
+    if (issue.wire) st.setSelectedWire(issue.wire.id);
+    else if (st.internal.elements.has(target) || st.internal.buses.has(target) || st.internal.junctions.has(target)) {
       st.setSelection([target]);
     }
     usePanels.getState().setHealthOpen(true, issue.id);
-    const at = centerPoint(st.internal, target);
+    const at = issue.wire?.at ?? centerPoint(st.internal, target);
     if (at) centerOnWorld(at);
     useHostActions.getState().onHealthEvent?.({ type: 'open', issueId: issue.id, code: issue.code });
   };

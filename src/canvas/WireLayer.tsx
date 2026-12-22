@@ -21,6 +21,7 @@
 
 import { useMemo } from 'react';
 import { useCanvasStore } from '../store';
+import { useWireRenders } from './live-routes';
 import { findWireCrossings } from '../lib/wire-hops';
 import type { WireRender } from '../compiler';
 import { inkClass } from '../lib/colors';
@@ -102,7 +103,7 @@ function gapCuts(
 }
 
 export function WireLayer() {
-  const wireRenders = useCanvasStore((s) => s.internal.wireRenders);
+  const wireRenders = useWireRenders();
   const terminalToNode = useCanvasStore((s) => s.internal.terminalToNode);
   const wires = useCanvasStore((s) => s.diagram.wires);
   const selectedWire = useCanvasStore((s) => s.selectedWire);

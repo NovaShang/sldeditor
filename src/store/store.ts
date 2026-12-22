@@ -90,6 +90,7 @@ import { libraryById } from '../element-library';
 import { familyOf } from '../lib/kind-families';
 import { endOwner, translateManualWirePaths } from './group-move';
 import { planSheetFit, sheetContentBox, type PrintPlan } from '../lib/print-check';
+import { mergeWires, withNewWire, type WireEndSpec } from './connect-wire';
 import { connectTouchingPins } from './touching-pins';
 import { pruneOrphanedJunctions } from './prune-junctions';
 import { pruneStaleLayout } from '../model/stale-layout';
@@ -176,15 +177,7 @@ export type NewAnnotation =
   | Omit<LineAnnotation, 'id'>
   | Omit<TableAnnotation, 'id'>;
 
-/**
- * How one end of a freshly-drawn wire should resolve at commit time. The wire
- * tool can land on an existing connectable, on empty space (→ mint a junction),
- * or on an existing wire body (→ split it and mint a junction at the tap).
- */
-export type WireEndSpec =
-  | { end: WireEnd }
-  | { junctionAt: [number, number] }
-  | { onWire: WireId; at: [number, number] };
+export type { WireEndSpec } from './connect-wire';
 
 /** Live state of an in-progress wire drag (origin). */
 /** See `EditorState.placeTemplate`. */
@@ -548,7 +541,7 @@ export interface EditorState {
  * body of `moveElements`, shared with `moveSheet` so a sheet and its contents
  * move in one undo entry).
  */
-function applyMoves(
+export function applyMoves(
   d: DiagramFile,
   internal: InternalModel,
   deltas: Map<ElementId, [number, number]>,
@@ -1939,66 +1932,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   },
 
   connectWire: (from, to, opts) => {
-    get().dispatch((d) => {
-      let working = d;
-      const usedIds = new Set<string>([
-        ...working.elements.map((e) => e.id),
-        ...(working.buses ?? []).map((b) => b.id),
-        ...(working.junctions ?? []).map((j) => j.id),
-      ]);
-      const mintJunctionId = (): JunctionId => {
-        let n = 1;
-        while (usedIds.has(`J${n}`)) n++;
-        const id = `J${n}`;
-        usedIds.add(id);
-        return id;
-      };
-      const addJunctionAt = (at: [number, number]): JunctionId => {
-        const id = mintJunctionId();
-        working = {
-          ...working,
-          junctions: [...(working.junctions ?? []), { id, layout: { at } }],
-        };
-        return id;
-      };
-      // Resolve a spec to a concrete WireEnd, performing any junction mint /
-      // wire split as a side effect on `working`.
-      const resolve = (spec: WireEndSpec): WireEnd | null => {
-        if ('end' in spec) return spec.end;
-        if ('junctionAt' in spec) return addJunctionAt(spec.junctionAt);
-        // onWire: split the host wire at the tap point.
-        const host = (working.wires ?? []).find((w) => w.id === spec.onWire);
-        const jid = addJunctionAt(spec.at);
-        if (!host) return jid;
-        const rest = (working.wires ?? []).filter((w) => w.id !== spec.onWire);
-        // Both halves stay the same conductor, so each keeps the host's label.
-        const half = (a: WireEnd, b: WireEnd): Wire => ({
-          id: wireIdFromEnds(a, b),
-          ends: [a, b],
-          ...(host.label ? { label: host.label } : {}),
-        });
-        working = {
-          ...working,
-          wires: mergeWires(rest, [
-            half(host.ends[0], jid),
-            half(jid, host.ends[1]),
-          ]),
-        };
-        return jid;
-      };
-      const a = resolve(from);
-      const b = resolve(to);
-      if (a === null || b === null || a === b) return working;
-      const id = wireIdFromEnds(a, b);
-      const existing = working.wires ?? [];
-      // By its ends too: a wire from a host or an old file has an id of its own.
-      const same = (w: Wire) =>
-        (w.ends[0] === a && w.ends[1] === b) || (w.ends[0] === b && w.ends[1] === a);
-      if (existing.some((w) => w.id === id || same(w))) return working;
-      const path = opts?.path && opts.path.length >= 2 ? normalizePath(opts.path) : null;
-      const wire: Wire = { id, ends: [a, b], ...(path && path.length > 2 ? { path } : {}) };
-      return { ...working, wires: [...existing, wire] };
-    });
+    get().dispatch((d) => withNewWire(d, from, to, opts).diagram);
   },
 
   updateWirePath: (id, path) => {
@@ -2389,18 +2323,6 @@ export function soleSelectedAnnotation(s: EditorState): AnnotationId | null {
 
 function dedupe<T>(arr: T[]): T[] {
   return Array.from(new Set(arr));
-}
-
-/** Concatenate two wire lists, dropping duplicates (by content-hash id). */
-function mergeWires(a: Wire[], b: Wire[]): Wire[] {
-  const seen = new Set<WireId>(a.map((w) => w.id));
-  const out = a.slice();
-  for (const w of b) {
-    if (seen.has(w.id)) continue;
-    seen.add(w.id);
-    out.push(w);
-  }
-  return out;
 }
 
 /**

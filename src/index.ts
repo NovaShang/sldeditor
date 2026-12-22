@@ -288,6 +288,11 @@ export { checkHealth, parseRatio, sameVoltageLevel } from './health';
 export type { HealthCode, HealthIssue, HealthReport, HealthSeverity, LoadSummary } from './health';
 export type { HealthEvent } from './hooks/use-host-actions';
 export type { GestureId, ToolUseEvent } from './hooks/use-tool-use';
+// Wires drawn through a symbol or over a pin they are not joined to: the test
+// behind the `wire-crosses` issue, with the symbol, the pins and the spot, for
+// hosts that have to say what to do about it (an AI agent's layout check).
+export { findMisreadWires } from './compiler/wire-clearance';
+export type { MisreadWire } from './compiler/wire-clearance';
 // Will it read on paper: label height and collisions for a sheet or for an
 // export without sheets, and the paper that solves both (`applyPrintPlan` on
 // the store puts it in place).

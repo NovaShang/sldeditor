@@ -41,14 +41,14 @@ export function HealthLayer() {
   const t = useT();
   if (!on || readOnly || !report.hasModel) return null;
 
-  const markers: { key: string; at: [number, number]; severity: string; issueId: string; code: string; title: string }[] = [];
+  const markers: { key: string; at: [number, number]; severity: string; issue: HealthIssue; title: string }[] = [];
   for (const issue of report.issues) {
     if (issue.dismissed || (issue.severity === 'info' && !panelOpen)) continue;
     const title = issueText(t, internal, issue);
     for (const target of issue.targets.slice(0, 24)) {
       if (markers.length >= MAX_MARKERS) break;
-      const at = markerPoint(internal, target);
-      if (at) markers.push({ key: `${issue.id}|${target}`, at, severity: issue.severity, issueId: issue.id, code: issue.code, title });
+      const at = issue.wire?.at ?? markerPoint(internal, target);
+      if (at) markers.push({ key: `${issue.id}|${target}`, at, severity: issue.severity, issue, title });
     }
   }
 
@@ -100,9 +100,10 @@ export function HealthLayer() {
     return [{ key: id, x: b.minX - pad, y: b.minY - pad, w: b.maxX - b.minX + pad * 2, h: b.maxY - b.minY + pad * 2 }];
   });
 
-  const open = (issueId: string, code: string, target: string) => {
+  const open = ({ id: issueId, code, wire }: HealthIssue, target: string) => {
     const st = useEditorStore.getState();
-    if (st.internal.elements.has(target) || st.internal.buses.has(target) || st.internal.junctions.has(target)) {
+    if (wire) st.setSelectedWire(wire.id);
+    else if (st.internal.elements.has(target) || st.internal.buses.has(target) || st.internal.junctions.has(target)) {
       st.setSelection([target]);
     }
     usePanels.getState().setHealthOpen(true, issueId);
@@ -135,7 +136,7 @@ export function HealthLayer() {
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.stopPropagation();
-            open(m.issueId, m.code, m.key.split('|')[1]);
+            open(m.issue, m.key.split('|')[1]);
           }}
         >
           <title>{m.title}</title>

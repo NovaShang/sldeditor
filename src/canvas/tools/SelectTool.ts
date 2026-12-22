@@ -63,6 +63,7 @@ import {
   type InsertPlan,
 } from '../insert-on-wire';
 import { dropMoved, previewJoins } from '../join-feedback';
+import { previewMoved, previewNewWire } from '../live-routes';
 import { planTouchingPins } from '../../store/touching-pins';
 import { endOwner } from '../../store/group-move';
 import { isCircuitDiagram } from '../../model/diagram-type';
@@ -108,6 +109,13 @@ function inLinePlan(
   return planInsertOnWire(lib, cursor, insertTol(), scale ? { scale } : {});
 }
 
+/** The offset of everything a drag carries that wires can hang on. */
+function deltasOf(d: DragState, dx: number, dy: number): Map<ElementId, [number, number]> {
+  return new Map(
+    [...d.originals.keys(), ...d.busOriginals.keys(), ...d.junctionOriginals.keys()].map((id) => [id, [dx, dy]]),
+  );
+}
+
 /** Where the dragged devices' pins would connect if dropped at this offset. */
 function joinPoints(d: DragState, dx: number, dy: number): [number, number][] {
   if (d.originals.size === 0) return [];
@@ -126,16 +134,22 @@ function joinPoints(d: DragState, dx: number, dy: number): [number, number][] {
  *  landing pin's facing looked up. Preview and release both call this. */
 function branchRoute(
   rail: NonNullable<WireDragState['railPress']>,
+  fromRef: WireEnd,
   to: DragTarget,
 ): [number, number][] | undefined {
   const pin = to.ref && to.ref.includes('.')
     ? useEditorStore.getState().internal.terminals.get(to.ref as `${string}.${string}`)
     : undefined;
-  return railBranchPath(rail.world, rail.axis, {
+  const path = railBranchPath(rail.world, rail.axis, {
     world: to.world,
     isBus: to.isBus,
     orientation: pin?.orientation,
   });
+  if (!path) return path;
+  // Something stands in the way of the tap at the pressed point: leave the
+  // route, tap included, to the router.
+  const as = previewNewWire(useEditorStore.getState().diagram, { spec: { end: fromRef }, world: rail.world, ref: fromRef }, to.spec, path);
+  return as?.misread ? undefined : path;
 }
 
 /**
@@ -576,7 +590,7 @@ export const SelectTool: Tool = {
       if (sameLanding(fromTarget, to)) publishWireTarget(null);
       else {
         // A rail branch previews the route its release will store.
-        const path = wireDrag.railPress ? branchRoute(wireDrag.railPress, to) : undefined;
+        const path = wireDrag.railPress ? branchRoute(wireDrag.railPress, wireDrag.fromRef, to) : undefined;
         publishWireTarget({ ...toWireTarget(to), ...(path ? { path } : {}) });
       }
       return;
@@ -640,6 +654,7 @@ export const SelectTool: Tool = {
         const inLine = inLinePlan(drag, cur);
         publishInsertPreview(inLine);
         previewJoins(inLine || drag.sheetId ? [] : joinPoints(drag, dx, dy));
+        previewMoved(inLine ? null : deltasOf(drag, dx, dy));
       }
       return;
     }
@@ -747,7 +762,7 @@ export const SelectTool: Tool = {
         }
         const before = store.diagram;
         store.connectWire({ end: from }, to.spec, {
-          path: branchRoute(rail, to),
+          path: branchRoute(rail, from, to),
         });
         if (useEditorStore.getState().diagram !== before) emitGesture('rail_branch');
         return;
@@ -816,16 +831,14 @@ export const SelectTool: Tool = {
             if (node && p) node.setAttribute('transform', transformAttr(p));
           }
         } else if (dx !== 0 || dy !== 0) {
-          const deltas = new Map<ElementId, [number, number]>();
-          for (const id of drag.originals.keys()) deltas.set(id, [dx, dy]);
-          for (const id of drag.busOriginals.keys()) deltas.set(id, [dx, dy]);
-          for (const id of drag.junctionOriginals.keys()) deltas.set(id, [dx, dy]);
+          const deltas = deltasOf(drag, dx, dy);
           const annDeltas = new Map<AnnotationId, [number, number]>();
           for (const id of drag.annotationOriginals.keys()) {
             annDeltas.set(id, [dx, dy]);
           }
           dropMoved(deltas, annDeltas);
         }
+        previewMoved(null);
         // Clear bus / junction preview transforms — the store update repaints.
         for (const id of drag.busOriginals.keys()) {
           const node = ctx.hostEl.querySelector<SVGGElement>(
@@ -910,6 +923,7 @@ export const SelectTool: Tool = {
     if (drag && e.pointerId === drag.pointerId) {
       publishInsertPreview(null);
       previewJoins([]);
+      previewMoved(null);
       // Reset the live preview transforms so the elements snap back to
       // their pre-drag placements (the store wasn't mutated yet).
       for (const [id, orig] of drag.originals) {
@@ -1001,7 +1015,10 @@ export const SelectTool: Tool = {
   },
 
   onDeactivate(ctx) {
-    if (drag) previewJoins([]);
+    if (drag) {
+      previewJoins([]);
+      previewMoved(null);
+    }
     drag = null;
     marquee = null;
     annDrag = null;

@@ -10,7 +10,8 @@
  *   6. Union-find on wires → ConnectivityNode set with deterministic ids
  *      (sorted endpoints hashed) so `routes[nodeId]` keys stay stable
  *      across saves
- *   7. Auto-route each ConnectivityNode unless the user supplied a path
+ *   7. Auto-route each wire around what is in its way, unless the user
+ *      supplied a path
  */
 
 import { t } from '../i18n';
@@ -33,7 +34,7 @@ import { autoLayout } from './auto-layout';
 import { gridLayout } from './grid-layout';
 import { diagramTypeOf, isCircuitDiagram } from '../model/diagram-type';
 import { computeWireHops, hoppedPath } from '../lib/wire-hops';
-import { routeWire, wireEndWorld } from './auto-route';
+import { routeWires, wireEndWorld } from './auto-route';
 import { applySymbolStandard, mergeCustomKinds } from './library-index';
 import {
   emptyInternalModel,
@@ -426,7 +427,19 @@ export function compile(diagram: DiagramFile): InternalModel {
     }
   }
 
-  // ---- 7. Per-wire rendering (Wire.path override; otherwise routeWire) ---
+  // ---- 7. Per-wire rendering (Wire.path override; otherwise routeWires) --
+  drawWires(validWires, m);
+
+  // ---- 8. Wire-crossing hops (document setting; absent = off) ------------
+  if (diagram.meta?.wireHops === true) applyWireHops(m);
+
+  return m;
+}
+
+/** Fill `m.wireRenders`: where each of `wires` runs, from the geometry in `m`. */
+function drawWires(validWires: Wire[], m: InternalModel): void {
+  const manual = new Map<string, [number, number][]>();
+  const automatic: Wire[] = [];
   for (const w of validWires) {
     if (w.path && w.path.length >= 2) {
       // Rebase endpoints to current terminal / bus positions so the wire
@@ -445,32 +458,73 @@ export function compile(diagram: DiagramFile): InternalModel {
         ];
         const cleaned = normalizePath(rebased);
         if (cleaned.length >= 2) {
-          m.wireRenders.set(w.id, {
-            wireId: w.id,
-            path: cleaned,
-            userEdited: true,
-            ...(w.label ? { label: w.label } : {}),
-            ...(w.color ? { color: w.color } : {}),
-          });
+          manual.set(w.id, cleaned);
           continue;
         }
       }
       // Endpoint resolution failed; fall back to auto-route below.
     }
-    const r = routeWire(w, m);
-    if (r) {
-      m.wireRenders.set(w.id, {
-        ...r,
-        ...(w.label ? { label: w.label } : {}),
-        ...(w.color ? { color: w.color } : {}),
-      });
-    }
+    automatic.push(w);
   }
+  const settled = validWires.flatMap((wire) => {
+    const path = manual.get(wire.id);
+    return path ? [{ wire, path }] : [];
+  });
+  const routed = routeWires(automatic, settled, m);
+  // One pass in document order: it is the drawing order.
+  for (const w of validWires) {
+    const path = manual.get(w.id) ?? routed.get(w.id);
+    if (!path) continue;
+    m.wireRenders.set(w.id, {
+      wireId: w.id,
+      path,
+      ...(manual.has(w.id) ? { userEdited: true } : {}),
+      ...(w.label ? { label: w.label } : {}),
+      ...(w.color ? { color: w.color } : {}),
+    });
+  }
+}
 
-  // ---- 8. Wire-crossing hops (document setting; absent = off) ------------
+/**
+ * The wires as `compile` would draw them after `deltas` move some elements,
+ * buses and junctions: the same routing on shifted geometry, without the rest
+ * of the pipeline. For a drag, which asks at every grid step. Null when a
+ * position is not explicit, since auto-layout would then have a say.
+ */
+export function wiresWhenMoved(
+  diagram: DiagramFile,
+  model: InternalModel,
+  deltas: ReadonlyMap<string, readonly [number, number]>,
+): InternalModel['wireRenders'] | null {
+  if (diagram.elements.some((e) => !diagram.layout?.[e.id])) return null;
+  if (diagram.buses?.some((b) => !b.layout) || diagram.junctions?.some((j) => !j.layout?.at)) return null;
+  const shift = (p: readonly [number, number], [dx, dy]: readonly [number, number]): [number, number] => [
+    p[0] + dx,
+    p[1] + dy,
+  ];
+  const m: InternalModel = {
+    ...model,
+    layout: new Map(model.layout),
+    terminals: new Map(model.terminals),
+    buses: new Map(model.buses),
+    junctions: new Map(model.junctions),
+    wireRenders: new Map(),
+  };
+  for (const [id, by] of deltas) {
+    const place = m.layout.get(id);
+    if (place) m.layout.set(id, { ...place, at: shift(place.at, by) });
+    for (const ref of m.elementToTerminals.get(id) ?? []) {
+      const t = m.terminals.get(ref)!;
+      m.terminals.set(ref, { ...t, world: shift(t.world, by) });
+    }
+    const bus = m.buses.get(id);
+    if (bus) m.buses.set(id, { ...bus, geometry: { ...bus.geometry, at: shift(bus.geometry.at, by) } });
+    const joint = m.junctions.get(id);
+    if (joint) m.junctions.set(id, { ...joint, world: shift(joint.world, by) });
+  }
+  drawWires((diagram.wires ?? []).filter((w) => model.wireRenders.has(w.id)), m);
   if (diagram.meta?.wireHops === true) applyWireHops(m);
-
-  return m;
+  return m.wireRenders;
 }
 
 /** Give every hopping wire its `drawn` polyline (see `lib/wire-hops`). */
