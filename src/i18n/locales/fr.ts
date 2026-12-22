@@ -356,7 +356,8 @@ export const ui: UiTable = {
   'mode.annTableSel': 'Cliquez sur une cellule pour la remplir · glissez pour déplacer · Suppr pour retirer',
   'mode.annShapeSel': 'Glissez pour déplacer · glissez les poignées pour redimensionner · modifiez le style dans le panneau · Suppr pour retirer',
   'mode.annEnclosureSel': 'Glisser déplace le cadre seul · Alt (⌥)+glisser le déplace avec son contenu · poignées pour redimensionner · Suppr pour supprimer',
-  'mode.annEditing': 'Saisissez · Entrée pour valider · Échap pour annuler · ou les boutons ✓ / ✕',
+  'mode.annEditing': 'Saisissez · Entrée pour une nouvelle ligne · Échap ou Ctrl+Entrée pour terminer',
+  'mode.cellEditing': 'Saisissez · Entrée ou Tab pour la cellule suivante · Échap pour terminer',
   'mode.escSelect': 'Échap efface la sélection',
   'mode.escOther': 'Clic droit / Échap pour annuler',
 

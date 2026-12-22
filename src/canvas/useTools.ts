@@ -11,6 +11,8 @@ import { TOOLS } from './tools';
 import type { ToolContext } from './tools';
 import type { ViewportApi } from './useViewport';
 import { isInTextEntry } from '../lib/text-entry';
+import { cancelGesture, isGesturePointer, trackGesture } from './gesture';
+import { releasedOffCanvas } from './touch';
 
 export function useTools(
   hostRef: RefObject<HTMLDivElement | null>,
@@ -39,20 +41,34 @@ export function useTools(
     // A press or double-click inside an open text editor (annotation note,
     // element name, table cell) belongs to the editor: it places the caret,
     // selects a word, drags out a selection. Every tool preventDefaults its
-    // pointerdown, which would cancel exactly that. Moves and releases still
-    // reach the tool so a gesture that started outside finishes normally.
+    // pointerdown, which would cancel exactly that.
     const onDown = (e: PointerEvent) => {
       if (isInTextEntry(e.target)) return;
       tool.onPointerDown?.(e, ctx);
+      if (e.button !== 0) return;
+      // From here to the release the pointer is followed wherever it goes;
+      // `gesture.ts` also owns everything that can cancel it.
+      trackGesture(e, host, {
+        move: (ev) => tool.onPointerMove?.(ev, ctx),
+        up: (ev) => {
+          const off = releasedOffCanvas(ev, ctx);
+          // A connection needs something to land on; under a toolbar or a
+          // panel nobody can see what that would be.
+          const { wireDragFrom, placeFromTerminal } = useEditorStore.getState();
+          if (off && (wireDragFrom || placeFromTerminal)) tool.onPointerCancel?.(ev, ctx);
+          else tool.onPointerUp?.(ev, ctx);
+          if (off) tool.onPointerLeave?.(ev, ctx);
+        },
+        cancel: () => tool.onPointerCancel?.(new PointerEvent('pointercancel', { pointerId: e.pointerId }), ctx),
+      });
     };
-    const onMove = (e: PointerEvent) => tool.onPointerMove?.(e, ctx);
-    const onUp = (e: PointerEvent) => tool.onPointerUp?.(e, ctx);
-    // Pointercancel: if the tool defines its own cancel hook, use it (so it
-    // can roll back without committing the gesture). Otherwise treat it as
-    // a normal pointerup — the existing tools already handle that case.
-    const onCancel = (e: PointerEvent) =>
-      tool.onPointerCancel ? tool.onPointerCancel(e, ctx) : tool.onPointerUp?.(e, ctx);
-    const onLeave = (e: PointerEvent) => tool.onPointerLeave?.(e, ctx);
+    // Between gestures: the ghost of the place tool, the bus tool's cursor.
+    const onMove = (e: PointerEvent) => {
+      if (!isGesturePointer(e)) tool.onPointerMove?.(e, ctx);
+    };
+    const onLeave = (e: PointerEvent) => {
+      if (!isGesturePointer(e)) tool.onPointerLeave?.(e, ctx);
+    };
     const onDbl = (e: MouseEvent) => {
       if (isInTextEntry(e.target)) return;
       tool.onDoubleClick?.(e, ctx);
@@ -60,18 +76,16 @@ export function useTools(
 
     host.addEventListener('pointerdown', onDown);
     host.addEventListener('pointermove', onMove);
-    host.addEventListener('pointerup', onUp);
-    host.addEventListener('pointercancel', onCancel);
     host.addEventListener('pointerleave', onLeave);
     host.addEventListener('dblclick', onDbl);
 
     return () => {
       host.removeEventListener('pointerdown', onDown);
       host.removeEventListener('pointermove', onMove);
-      host.removeEventListener('pointerup', onUp);
-      host.removeEventListener('pointercancel', onCancel);
       host.removeEventListener('pointerleave', onLeave);
       host.removeEventListener('dblclick', onDbl);
+      // Leaving the tool mid-gesture leaves nothing half done behind.
+      cancelGesture();
       tool.onDeactivate?.(ctx);
       host.style.cursor = '';
       delete host.dataset.tool;

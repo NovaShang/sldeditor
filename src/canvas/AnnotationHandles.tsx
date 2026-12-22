@@ -7,14 +7,13 @@
  *     neighbor);
  *   - text: none (font size lives in the property panel).
  *
- * Handles capture their own pointer events (SelectTool ignores
- * `.ole-annotation-handle` targets). During a drag the new geometry is
+ * Handles run their own gesture (SelectTool ignores `.ole-annotation-handle`
+ * targets). During a drag the new geometry is
  * published as `annotationPreview` — a store-ephemeral override the
  * annotation layer renders instead of the model — and committed as a single
  * `updateAnnotation` on release, so one drag = one undo entry.
  */
 
-import { useRef } from 'react';
 import { soleSelectedAnnotation, useEditorStore } from '../store';
 import {
   annotationKind,
@@ -33,6 +32,7 @@ import {
   tableRowEdges,
   tableSize,
 } from '../lib/annotation-geom';
+import { trackGrip } from './gesture';
 import { getViewportApi } from './viewport-bus';
 import { snap } from './grid';
 
@@ -72,14 +72,8 @@ export function AnnotationHandles() {
 // Shared drag plumbing
 // ---------------------------------------------------------------------------
 
-interface DragCtx<T extends Annotation> {
-  pointerId: number;
-  startSvg: [number, number];
-  orig: T;
-}
-
 /**
- * Wires the pointer handlers for one grip. `onDelta` maps the drag vector to
+ * Wires the pointer handling for one grip. `onDelta` maps the drag vector to
  * a preview annotation; commit patches the model once on release.
  */
 function useGripDrag<T extends Annotation>(
@@ -87,56 +81,33 @@ function useGripDrag<T extends Annotation>(
   onDelta: (orig: T, dx: number, dy: number, e: PointerEvent) => T,
   commitFields: (final: T) => Record<string, unknown>,
 ) {
-  const dragRef = useRef<DragCtx<T> | null>(null);
-
   const onPointerDown = (e: React.PointerEvent<SVGElement>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
     const viewport = getViewportApi();
     if (!viewport) return;
-    dragRef.current = {
-      pointerId: e.pointerId,
-      startSvg: viewport.screenToSvg(e.clientX, e.clientY),
-      orig: structuredClone(model) as T,
-    };
-    (e.target as SVGElement).setPointerCapture(e.pointerId);
+    const startSvg = viewport.screenToSvg(e.clientX, e.clientY);
+    const orig = structuredClone(model) as T;
+    const { setAnnotationPreview, updateAnnotation } = useEditorStore.getState();
+
+    trackGrip(e, e.currentTarget.style.cursor, {
+      move(ev) {
+        const cur = viewport.screenToSvg(ev.clientX, ev.clientY);
+        const dx = snap(cur[0] - startSvg[0]);
+        const dy = snap(cur[1] - startSvg[1]);
+        setAnnotationPreview(onDelta(orig, dx, dy, ev));
+      },
+      up() {
+        const final = useEditorStore.getState().annotationPreview;
+        setAnnotationPreview(null);
+        if (final?.id === model.id) updateAnnotation(model.id, commitFields(final as T));
+      },
+      cancel: () => setAnnotationPreview(null),
+    });
   };
 
-  const onPointerMove = (e: React.PointerEvent<SVGElement>) => {
-    const drag = dragRef.current;
-    const viewport = getViewportApi();
-    if (!drag || e.pointerId !== drag.pointerId || !viewport) return;
-    const cur = viewport.screenToSvg(e.clientX, e.clientY);
-    const dx = snap(cur[0] - drag.startSvg[0]);
-    const dy = snap(cur[1] - drag.startSvg[1]);
-    useEditorStore
-      .getState()
-      .setAnnotationPreview(onDelta(drag.orig, dx, dy, e.nativeEvent));
-  };
-
-  const onPointerUp = (e: React.PointerEvent<SVGElement>) => {
-    const drag = dragRef.current;
-    if (!drag || e.pointerId !== drag.pointerId) return;
-    dragRef.current = null;
-    const el = e.target as SVGElement;
-    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-    const store = useEditorStore.getState();
-    const finalPreview = store.annotationPreview;
-    store.setAnnotationPreview(null);
-    if (finalPreview && finalPreview.id === model.id) {
-      store.updateAnnotation(model.id, commitFields(finalPreview as T));
-    }
-  };
-
-  const onPointerCancel = (e: React.PointerEvent<SVGElement>) => {
-    const drag = dragRef.current;
-    if (!drag || e.pointerId !== drag.pointerId) return;
-    dragRef.current = null;
-    useEditorStore.getState().setAnnotationPreview(null);
-  };
-
-  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel };
+  return { onPointerDown };
 }
 
 /** Resize a bounding box from one of 8 grips, clamped to a minimum size. */
@@ -205,9 +176,6 @@ function Grip({
       height={HANDLE_SIZE}
       style={{ cursor }}
       onPointerDown={handlers.onPointerDown}
-      onPointerMove={handlers.onPointerMove}
-      onPointerUp={handlers.onPointerUp}
-      onPointerCancel={handlers.onPointerCancel}
     />
   );
 }
@@ -384,9 +352,6 @@ function ColStrip({
       height={h}
       style={{ cursor: 'col-resize' }}
       onPointerDown={handlers.onPointerDown}
-      onPointerMove={handlers.onPointerMove}
-      onPointerUp={handlers.onPointerUp}
-      onPointerCancel={handlers.onPointerCancel}
     />
   );
 }
@@ -422,9 +387,6 @@ function RowStrip({
       height={STRIP_HALF * 2}
       style={{ cursor: 'row-resize' }}
       onPointerDown={handlers.onPointerDown}
-      onPointerMove={handlers.onPointerMove}
-      onPointerUp={handlers.onPointerUp}
-      onPointerCancel={handlers.onPointerCancel}
     />
   );
 }
@@ -486,9 +448,6 @@ function VertexGrip({
       r={4.5}
       style={{ cursor: 'move' }}
       onPointerDown={handlers.onPointerDown}
-      onPointerMove={handlers.onPointerMove}
-      onPointerUp={handlers.onPointerUp}
-      onPointerCancel={handlers.onPointerCancel}
     />
   );
 }

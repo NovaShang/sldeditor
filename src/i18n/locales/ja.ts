@@ -356,7 +356,8 @@ export const ui: UiTable = {
   'mode.annTableSel': 'セルをクリックして入力 · ドラッグで移動 · Delで削除',
   'mode.annShapeSel': 'ドラッグで移動 · ハンドルをドラッグしてサイズ変更 · パネルでスタイルを変更 · Delで削除',
   'mode.annEnclosureSel': 'ドラッグで枠だけ移動 · Alt (⌥) ドラッグで中の機器ごと移動 · ハンドルでサイズ変更 · Del で削除',
-  'mode.annEditing': '入力 · Enterで確定 · Escでキャンセル · または ✓ / ✕ ボタン',
+  'mode.annEditing': '入力 · Enterで改行 · EscまたはCtrl+Enterで完了',
+  'mode.cellEditing': '入力 · EnterまたはTabで次のセル · Escで完了',
   'mode.escSelect': 'Escで選択を解除',
   'mode.escOther': '右クリック／Escでキャンセル',
 

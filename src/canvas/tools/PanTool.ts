@@ -277,14 +277,6 @@ export const PanTool: Tool = {
     pan = null;
   },
 
-  onPointerLeave(_e, ctx) {
-    // Only the wire lets go of the pointer's capture; everything else keeps
-    // following the finger over the toolbars.
-    if (!pan?.wiring) return;
-    dropPinWire(ctx);
-    pan = null;
-  },
-
   onPointerCancel(_e, ctx) {
     if (pan?.wiring) dropPinWire(ctx);
     if (pan?.elementDrag) {
@@ -304,6 +296,7 @@ export const PanTool: Tool = {
     }
     endMarquee();
     pan = null;
+    ctx.hostEl.style.cursor = 'grab';
   },
 
   onDeactivate(ctx) {

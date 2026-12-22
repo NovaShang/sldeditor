@@ -51,6 +51,7 @@ import { InsertPreview } from './InsertPreview';
 import { JoinLayer } from './JoinLayer';
 import { SelectionOverlay } from './SelectionOverlay';
 import { SheetLayer } from './SheetLayer';
+import { cancelGesture, isDragging } from './gesture';
 import { hitSheet } from './sheet-hit';
 import { ElementScaleHandles } from './ElementScaleHandles';
 import { HealthLayer } from './HealthLayer';
@@ -396,6 +397,11 @@ export function CanvasSvg() {
     // Right-click in an open text editor keeps the native menu (paste…).
     if (isInTextEntry(e.target)) return;
     e.preventDefault();
+    // The other button during a drag means "stop", as in any drawing program.
+    if (isDragging()) {
+      cancelGesture();
+      return;
+    }
     openContextMenuAt(e.clientX, e.clientY, e.target);
   };
 

@@ -186,7 +186,7 @@ describe('property panel Name field', () => {
     expect(nameOf('KA2')).toBeUndefined();
   });
 
-  it('Enter commits; Shift+Enter is a line break; Escape reverts', async () => {
+  it('Enter commits; Shift+Enter is a line break; Escape keeps', async () => {
     await select('KA1');
     const box = nameBox();
     await typeInto(box, '-KA9');
@@ -197,9 +197,10 @@ describe('property panel Name field', () => {
     expect(nameOf('KA1')).toBe('-KA9');
     expect(document.activeElement).not.toBe(box);
 
-    await typeInto(nameBox(), 'oops');
+    await typeInto(nameBox(), '-KA10');
     await key(nameBox(), 'Escape');
-    expect(nameOf('KA1')).toBe('-KA9');
+    expect(nameOf('KA1')).toBe('-KA10');
+    await act(async () => store().undo());
     expect(nameBox().value).toBe('-KA9');
   });
 
@@ -240,17 +241,21 @@ describe('in-canvas name editor', () => {
     expect(nameOf('S1')).toBe('-S1');
   });
 
-  it('Enter commits, Escape cancels', async () => {
+  it('Enter and Escape commit; keys typed on are no hotkeys', async () => {
     await act(async () => store().setEditingElement('S1'));
     await typeOnCanvas('-KM7');
     await key(editor()!, 'Escape');
     expect(editor()).toBeNull();
-    expect(nameOf('S1')).toBe('-S1');
+    expect(nameOf('S1')).toBe('-KM7');
 
     await act(async () => store().setEditingElement('S1'));
     await typeOnCanvas('-KM8');
     await key(editor()!, 'Enter');
     expect(editor()).toBeNull();
+    expect(nameOf('S1')).toBe('-KM8');
+    await key(window, 'w');
+    await key(window, 'Backspace');
+    expect(store().activeTool).toBe('select');
     expect(nameOf('S1')).toBe('-KM8');
   });
 

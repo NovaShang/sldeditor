@@ -356,7 +356,8 @@ export const ui: UiTable = {
   'mode.annTableSel': 'برای پر کردن روی یک سلول کلیک کنید · برای جابجایی بکشید · Del برای حذف',
   'mode.annShapeSel': 'برای جابجایی بکشید · برای تغییر اندازه دستگیره‌ها را بکشید · سبک را در پنل تغییر دهید · Del برای حذف',
   'mode.annEnclosureSel': 'کشیدن فقط کادر را جابه‌جا می‌کند · با Alt (⌥) همراه با محتوا · دستگیره‌ها برای تغییر اندازه · Del برای حذف',
-  'mode.annEditing': 'تایپ کنید · Enter برای تأیید · Esc برای لغو · یا دکمه‌های ✓ / ✕',
+  'mode.annEditing': 'تایپ کنید · Enter برای خط جدید · Esc یا Ctrl+Enter برای پایان',
+  'mode.cellEditing': 'تایپ کنید · Enter یا Tab برای خانهٔ بعدی · Esc برای پایان',
   'mode.escSelect': 'Esc انتخاب را پاک می‌کند',
   'mode.escOther': 'راست‌کلیک / Esc برای لغو',
 

@@ -62,6 +62,7 @@ import { sheetIndexAt } from '../model';
 import { pinLabelOf } from '../model/diagram-type';
 import { addContactItems } from './contact-actions';
 import { useContextMenu } from './ContextMenu';
+import { ESC_KEEPS_TEXT, isImeKey, markTypingEnded } from '../canvas/text-edit';
 
 export function PropertyPanel() {
   const t = useT();
@@ -1456,12 +1457,8 @@ function PinField({
       onFocus={draft.onFocus}
       onBlur={draft.onBlur}
       onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return;
-        if (e.key === 'Enter') ref.current?.blur();
-        if (e.key === 'Escape') {
-          draft.revert();
-          ref.current?.blur();
-        }
+        if (isImeKey(e.nativeEvent)) return;
+        if (e.key === 'Enter' || e.key === 'Escape') endFieldEdit(e.key, draft, ref.current);
       }}
       className="h-7 w-0 min-w-0 flex-1 rounded-md border border-border/60 bg-background/50 px-1 text-center font-mono text-[11px] placeholder:text-muted-foreground/60 focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
     />
@@ -1689,6 +1686,17 @@ function useDraft(value: string, commit: (text: string) => void) {
   };
 }
 
+/** Enter or Esc in a text field: both keep the text, as on the canvas. */
+function endFieldEdit(
+  key: string,
+  draft: { revert: () => void },
+  el: HTMLElement | null,
+): void {
+  if (key === 'Escape' && !ESC_KEEPS_TEXT) draft.revert();
+  markTypingEnded();
+  el?.blur();
+}
+
 /** Rows a `multiline` TextRow will grow to before it starts scrolling. */
 const TEXT_ROW_MAX_ROWS = 6;
 
@@ -1709,8 +1717,8 @@ export function TextRow({
    * Enter still commits — it is a name, and "type it, press Enter" is what
    * everyone does; with Enter as a newline, most users' first Enter became
    * a stray line break in the name instead of "done". A deliberate line
-   * break is Shift+Enter, the same as in a text annotation on the canvas.
-   * ⌘/Ctrl+Enter also commits; Escape reverts.
+   * break is Shift+Enter, the same as when renaming on the canvas.
+   * ⌘/Ctrl+Enter and Escape commit too.
    */
   multiline?: boolean;
   onCommit: (v: string) => void;
@@ -1745,13 +1753,9 @@ export function TextRow({
             )}
             onKeyDown={(e) => {
               // Shift+Enter falls through to the textarea: a line break.
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (!isImeKey(e.nativeEvent) && ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Escape')) {
                 e.preventDefault();
-                ref.current?.blur();
-              }
-              if (e.key === 'Escape') {
-                draft.revert();
-                ref.current?.blur();
+                endFieldEdit(e.key, draft, ref.current);
               }
               // Everything else belongs to the box — but must not reach the
               // canvas hotkeys behind it.
@@ -1764,12 +1768,8 @@ export function TextRow({
             ref={ref}
             type="text"
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === 'Enter') ref.current?.blur();
-              if (e.key === 'Escape') {
-                draft.revert();
-                ref.current?.blur();
-              }
+              if (isImeKey(e.nativeEvent)) return;
+              if (e.key === 'Enter' || e.key === 'Escape') endFieldEdit(e.key, draft, ref.current);
             }}
             {...commonProps}
           />

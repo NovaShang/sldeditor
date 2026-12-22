@@ -34,6 +34,7 @@ vi.hoisted(() => {
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { editableText } from '../../src/canvas/text-edit';
 import { OneLineEditor } from '../../src/OneLineEditor';
 import { useEditorStore } from '../../src/store';
 import type { DiagramFile } from '../../src/model';
@@ -188,21 +189,65 @@ describe('editing part of a text note', () => {
     expect(store().editingAnnotation).toBe('N1');
   });
 
-  it('an edit is one undo entry; Escape discards', async () => {
+  async function type(text: string) {
+    await act(async () => {
+      editor()!.textContent = text;
+      editor()!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+
+  it('Enter is a new line, Ctrl+Enter finishes, one undo entry; Escape keeps', async () => {
     await act(async () => store().setEditingAnnotation('N1'));
     const before = store().past.length;
-    editor()!.textContent = 'Feeder B to MCC';
+    await type('Feeder B to MCC');
     await key(editor()!, 'Enter');
+    expect(store().editingAnnotation).toBe('N1');
+    await key(editor()!, 'Enter', { ctrlKey: true });
     expect(store().editingAnnotation).toBeNull();
     expect(note()).toMatchObject({ text: 'Feeder B to MCC' });
     expect(store().past.length).toBe(before + 1);
 
     await act(async () => store().setEditingAnnotation('N1'));
-    editor()!.textContent = 'oops';
+    await type('Feeder C');
     await key(editor()!, 'Escape');
     expect(store().editingAnnotation).toBeNull();
+    expect(note()).toMatchObject({ text: 'Feeder C' });
+    await act(async () => store().undo());
     expect(note()).toMatchObject({ text: 'Feeder B to MCC' });
-    expect(store().past.length).toBe(before + 1);
+  });
+
+  it('switching tools keeps the text and ends the edit', async () => {
+    await act(async () => store().setEditingAnnotation('N1'));
+    await type('Feeder D');
+    // Any press outside the editor; the button itself keeps the focus off.
+    const button = container.querySelector('.ole-glass button:not([data-text-edit-toolbar] button)')!;
+    await act(async () => {
+      ptr(button, 'pointerdown');
+      store().setActiveTool('wire');
+    });
+    expect(note()).toMatchObject({ text: 'Feeder D' });
+    expect(store().editingAnnotation).toBeNull();
+    expect(store().activeTool).toBe('wire');
+  });
+
+  it('text still being typed survives the editor going away', async () => {
+    await act(async () => store().setEditingAnnotation('N1'));
+    await type('Feeder E');
+    await act(async () => store().setEditingAnnotation(null));
+    expect(note()).toMatchObject({ text: 'Feeder E' });
+  });
+
+  it('a drawing opened over the edit does not receive its text', async () => {
+    await act(async () => store().setEditingAnnotation('N1'));
+    await type('Feeder F');
+    await act(async () => store().setDiagram(structuredClone(DIAGRAM)));
+    expect(note()).toMatchObject({ text: TEXT });
+  });
+
+  it('reads blank lines once', () => {
+    const el = document.createElement('div');
+    el.innerHTML = 'One<div>Two</div><div><br></div><div>Four<br>Five</div><div><br></div>';
+    expect(editableText(el)).toBe('One\nTwo\n\nFour\nFive\n');
   });
 
   it('the element name editor also opens with a caret, not a selection', async () => {

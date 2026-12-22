@@ -246,6 +246,7 @@ function ToolHint() {
     (s) => s.selection.length > 0 || s.selectedNode != null,
   );
   const editingAnnotation = useEditorStore((s) => s.editingAnnotation);
+  const editingCell = useEditorStore((s) => s.editingCell);
   const annSelKind = useEditorStore((s) => {
     // Only a solo annotation gets the "click again to edit" hint — a mixed
     // selection falls through to the generic selection hint.
@@ -255,12 +256,11 @@ function ToolHint() {
     return a ? annotationKind(a) : null;
   });
 
-  // Editing an annotation overrides the tool hint — point at the confirm /
-  // cancel affordances (keys + the floating ✓ / ✕ buttons).
+  // Editing an annotation overrides the tool hint: say which keys finish it.
   if (editingAnnotation) {
     return (
       <div className="ole-glass pointer-events-none flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground shadow-sm">
-        <span>{t('mode.annEditing')}</span>
+        <span>{tk(editingCell ? 'mode.cellEditing' : 'mode.annEditing')}</span>
       </div>
     );
   }

@@ -30,7 +30,7 @@
  * `continuationSheetRefs`.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useCanvasStore, useEditorStore } from '../store';
 import type { LabelMode } from '../model';
 import {
@@ -47,6 +47,7 @@ import { placeWireLabels } from '../lib/wire-labels';
 import { inkClass } from '../lib/colors';
 import { useRuntime } from '../runtime/runtime-context';
 import { placeEditCaret } from './text-caret';
+import { editableText, isImeKey, markTypingEnded, useTextEdit } from './text-edit';
 
 export function AnnotationLayer() {
   const elements = useCanvasStore((s) => s.internal.elements);
@@ -214,15 +215,10 @@ const EDITOR_FS = 9;
  * labels edits at the size it renders at.
  *
  * Enter commits, Shift+Enter inserts a line break — the same keys as the
- * panel's Name field and a text annotation. A device tag is routinely stacked
- * ("QF1" over "630A/25kA"), but Enter-as-newline turned the "done" key most
- * people press into a stray empty line, and the edit then sat open until the
- * next click. Clicking anywhere else and ⌘/Ctrl+Enter also commit; Escape
- * cancels, as it does in the panel's fields and in text annotations.
- *
- * The typed text is also saved if the editor unmounts without a blur (the
- * selection was cleared under it, another element went into edit) — a name
- * the user typed is never silently dropped. Only Escape discards.
+ * panel's Name field. A device tag is routinely stacked ("QF1" over
+ * "630A/25kA"), but Enter-as-newline turned the "done" key most people press
+ * into a stray empty line, and the edit then sat open until the next click.
+ * ⌘/Ctrl+Enter, Esc and a press anywhere else also commit (see `text-edit.ts`).
  */
 function NameEditor({
   elementId,
@@ -238,82 +234,54 @@ function NameEditor({
   fontSize: number;
 }) {
   const fs = Math.max(EDITOR_FS, fontSize);
-  const ref = useRef<HTMLDivElement | null>(null);
   // The foreignObject clips its content, so it has to grow with the text.
   // Tracked from the live content rather than sized once, or the second line
   // a user types would be typed into an invisible box.
   const [lineCount, setLineCount] = useState(() =>
     Math.max(1, currentName.split('\n').length),
   );
-  // Set once the edit is settled (saved or cancelled), so the blur that
-  // follows a commit, or the unmount that follows either, does nothing more.
-  const settled = useRef(false);
-  // What has been typed, mirrored on every input: null until the first
-  // keystroke, so opening and closing the editor without typing never
-  // rewrites the name (not even to its normalised form). Kept in a ref, not
-  // read from the DOM, because by the time an unmount cleanup runs React has
-  // already detached `ref`.
-  const typed = useRef<string | null>(null);
+  const find = () =>
+    useEditorStore.getState().diagram.elements.find((x) => x.id === elementId);
+  const edit = useTextEdit({
+    target: find,
+    save(raw) {
+      const el = find();
+      if (!el) return;
+      // Normalise through the same helper the label renderer uses, so what is
+      // stored is exactly what will be drawn: per-line trim, blank lines
+      // dropped (a stray trailing Enter is an accident, not a gap).
+      const text = nameLines(raw, '').join('\n');
+      // Empty text clears the override; the structural label falls back to ID.
+      const next = text === '' || text === elementId ? undefined : text;
+      if (next !== el.name) useEditorStore.getState().updateElement(elementId, { name: next });
+    },
+    close() {
+      // Only close our own session: by the time a late blur arrives another
+      // element may already be in edit.
+      const store = useEditorStore.getState();
+      if (store.editingElement === elementId) store.setEditingElement(null);
+    },
+  });
+  const { node } = edit;
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
     // Caret under the double-click when it landed on the label, else at the
     // end; select-all made the first keystroke replace the whole name.
-    placeEditCaret(el, elementId);
-  }, [elementId]);
-
-  /** Write the typed text to the element; the editor stays as it is. */
-  function save(): void {
-    if (settled.current || typed.current === null) return;
-    settled.current = true;
-    const store = useEditorStore.getState();
-    const el = store.diagram.elements.find((x) => x.id === elementId);
-    if (!el) return;
-    // Normalise through the same helper the label renderer uses, so what is
-    // stored is exactly what will be drawn: per-line trim, blank lines
-    // dropped (a stray trailing Enter is an accident, not a gap).
-    const raw = typed.current.replace(/\u00a0/g, ' ');
-    const text = nameLines(raw, '').join('\n');
-    // Empty text clears the override; the structural label falls back to ID.
-    const next = text === '' || text === elementId ? undefined : text;
-    if (next !== el.name) store.updateElement(elementId, { name: next });
-  }
-
-  function close(): void {
-    // Only close our own session: by the time a late blur arrives another
-    // element may already be in edit.
-    const store = useEditorStore.getState();
-    if (store.editingElement === elementId) store.setEditingElement(null);
-  }
-
-  function commit(): void {
-    save();
-    close();
-  }
-
-  // Unmounted without a blur: keep what was typed.
-  useEffect(() => {
-    return save;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- save reads refs/store only
-  }, []);
+    if (node.current) placeEditCaret(node.current, elementId);
+  }, [elementId, node]);
 
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>): void {
     // Keep every key — Enter, Backspace, M, R… — away from the canvas
     // hotkeys behind the editor.
     e.stopPropagation();
-    if (e.nativeEvent.isComposing) return; // Enter picking an IME candidate
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      settled.current = true;
-      close();
-      return;
-    }
+    if (isImeKey(e.nativeEvent)) return;
     // Shift+Enter falls through to the contentEditable: a line break.
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      commit();
-    }
+    const done = e.key === 'Enter' && !e.shiftKey;
+    if (!done && e.key !== 'Escape') return;
+    e.preventDefault();
+    markTypingEnded();
+    if (done) edit.finish();
+    else edit.onEscape();
   }
 
   // Position the foreignObject so the contentEditable's left edge matches
@@ -332,14 +300,15 @@ function NameEditor({
       className="ole-element-name-editor"
     >
       <div
-        ref={ref}
+        ref={node as React.RefObject<HTMLDivElement | null>}
         contentEditable
         suppressContentEditableWarning
-        onBlur={commit}
+        onBlur={edit.finish}
         onKeyDown={onKeyDown}
-        onInput={() => {
-          typed.current = ref.current?.innerText ?? '';
-          setLineCount(Math.max(1, typed.current.split('\n').length));
+        onInput={(e) => {
+          const text = editableText(e.currentTarget);
+          edit.typed(text);
+          setLineCount(Math.max(1, text.split('\n').length));
         }}
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}

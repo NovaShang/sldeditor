@@ -365,7 +365,8 @@ const base = {
     'mode.annTableSel': '单击单元格填写内容 · 拖动移动 · Del 删除',
     'mode.annShapeSel': '拖动移动 · 拖动手柄缩放 · 右侧面板改样式 · Del 删除',
     'mode.annEnclosureSel': '拖动只移动框 · 按住 Alt (⌥) 拖动连同框内设备一起移动 · 拖动手柄缩放 · Del 删除',
-    'mode.annEditing': '输入内容 · Enter 确认 · Esc 取消 · 或用 ✓ / ✕ 按钮',
+    'mode.annEditing': '输入内容 · 回车换行 · Esc 或 Ctrl+回车 完成',
+    'mode.cellEditing': '输入内容 · 回车或 Tab 到下一格 · Esc 完成',
     'mode.escSelect': 'Esc 清除选择',
     'mode.escOther': '右键 / Esc 取消',
 
@@ -854,7 +855,8 @@ const base = {
     'mode.annTableSel': 'Click a cell to fill it in · drag to move · Del to remove',
     'mode.annShapeSel': 'Drag to move · drag handles to resize · restyle in the panel · Del to remove',
     'mode.annEnclosureSel': 'Drag to move the frame only · Alt (⌥)-drag to move it with what is inside · drag handles to resize · Del to remove',
-    'mode.annEditing': 'Type · Enter to confirm · Esc to cancel · or the ✓ / ✕ buttons',
+    'mode.annEditing': 'Type · Enter for a new line · Esc or Ctrl+Enter to finish',
+    'mode.cellEditing': 'Type · Enter or Tab for the next cell · Esc to finish',
     'mode.escSelect': 'Esc clears selection',
     'mode.escOther': 'Right-click / Esc to cancel',
 

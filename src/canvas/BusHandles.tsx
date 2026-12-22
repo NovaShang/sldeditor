@@ -3,13 +3,13 @@
  * endpoints. Dragging a grip updates the bus's `span`, and — for the
  * trailing grip — shifts `at` so the opposite end stays fixed visually.
  *
- * Handles capture pointer events themselves; SelectTool sees the drag start
- * on a non-element target and won't try to also move the bus body.
+ * The grips run their own gesture (`trackGrip`); SelectTool ignores them, so
+ * the bus body does not move along. One drag is one undo entry.
  */
 
-import { useRef } from 'react';
 import { useEditorStore } from '../store';
 import type { BusId } from '../model';
+import { trackGrip } from './gesture';
 import { getViewportApi } from './viewport-bus';
 import { isSnapEnabled, GRID_SIZE } from './grid';
 
@@ -64,54 +64,32 @@ function Handle({
   side: 'start' | 'end';
   axis: 'x' | 'y';
 }) {
-  const viewport = getViewportApi();
-  const dragRef = useRef<{
-    pointerId: number;
-    startSpan: number;
-    startAt: [number, number];
-    startSvg: [number, number];
-  } | null>(null);
-
   const onPointerDown = (e: React.PointerEvent<SVGCircleElement>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
-    if (!viewport) return;
-    const rb = useEditorStore.getState().internal.buses.get(busId);
-    if (!rb) return;
-    dragRef.current = {
-      pointerId: e.pointerId,
-      startSpan: rb.geometry.span,
-      startAt: [...rb.geometry.at],
-      startSvg: viewport.screenToSvg(e.clientX, e.clientY),
-    };
-    (e.target as SVGCircleElement).setPointerCapture(e.pointerId);
-  };
+    const viewport = getViewportApi();
+    const store = useEditorStore.getState();
+    const rb = store.internal.buses.get(busId);
+    if (!viewport || !rb) return;
+    const { span: startSpan, at: startAt } = rb.geometry;
+    const startSvg = viewport.screenToSvg(e.clientX, e.clientY);
 
-  const onPointerMove = (e: React.PointerEvent<SVGCircleElement>) => {
-    const drag = dragRef.current;
-    if (!drag || e.pointerId !== drag.pointerId || !viewport) return;
-    const cur = viewport.screenToSvg(e.clientX, e.clientY);
-    const dRaw = axis === 'x' ? cur[0] - drag.startSvg[0] : cur[1] - drag.startSvg[1];
-    const d = isSnapEnabled() ? Math.round(dRaw / GRID_SIZE) * GRID_SIZE : dRaw;
-
-    const span = drag.startSpan + (side === 'end' ? d : -d);
-    if (span < MIN_SPAN) return;
-    const at: [number, number] =
-      axis === 'x'
-        ? [drag.startAt[0] + d / 2, drag.startAt[1]]
-        : [drag.startAt[0], drag.startAt[1] + d / 2];
-
-    useEditorStore.getState().updateBus(busId, { span, at });
-  };
-
-  const onPointerUp = (e: React.PointerEvent<SVGCircleElement>) => {
-    const drag = dragRef.current;
-    if (!drag || e.pointerId !== drag.pointerId) return;
-    if ((e.target as SVGCircleElement).hasPointerCapture(e.pointerId)) {
-      (e.target as SVGCircleElement).releasePointerCapture(e.pointerId);
-    }
-    dragRef.current = null;
+    trackGrip(e, axis === 'x' ? 'ew-resize' : 'ns-resize', {
+      move(ev) {
+        const cur = viewport.screenToSvg(ev.clientX, ev.clientY);
+        const dRaw = axis === 'x' ? cur[0] - startSvg[0] : cur[1] - startSvg[1];
+        const d = isSnapEnabled() ? Math.round(dRaw / GRID_SIZE) * GRID_SIZE : dRaw;
+        // Dragging one end past the other end is not a bus.
+        const span = startSpan + (side === 'end' ? d : -d);
+        if (span < MIN_SPAN) return;
+        const at: [number, number] =
+          axis === 'x' ? [startAt[0] + d / 2, startAt[1]] : [startAt[0], startAt[1] + d / 2];
+        store.previewBus(busId, { span, at });
+      },
+      up: () => store.endGesture(true),
+      cancel: () => store.endGesture(false),
+    });
   };
 
   return (
@@ -122,9 +100,6 @@ function Handle({
       r={5}
       data-handle={side}
       onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
     />
   );
 }

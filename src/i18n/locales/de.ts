@@ -356,7 +356,8 @@ export const ui: UiTable = {
   'mode.annTableSel': 'Zelle anklicken zum Ausfüllen · Ziehen zum Verschieben · Entf zum Entfernen',
   'mode.annShapeSel': 'Ziehen zum Verschieben · Anfasser ziehen zum Skalieren · Stil im Panel ändern · Entf zum Entfernen',
   'mode.annEnclosureSel': 'Ziehen verschiebt nur den Rahmen · mit Alt (⌥) ziehen samt Inhalt · Anfasser ziehen zum Skalieren · Entf zum Entfernen',
-  'mode.annEditing': 'Eingeben · Enter zum Bestätigen · Esc zum Abbrechen · oder die ✓ / ✕ Schaltflächen',
+  'mode.annEditing': 'Eingeben · Enter für neue Zeile · Esc oder Strg+Enter zum Beenden',
+  'mode.cellEditing': 'Eingeben · Enter oder Tab zur nächsten Zelle · Esc zum Beenden',
   'mode.escSelect': 'Esc hebt die Auswahl auf',
   'mode.escOther': 'Rechtsklick / Esc zum Abbrechen',
 

@@ -15,6 +15,7 @@ import { Button } from './ui/button';
 import { Tooltip } from './ui/tooltip';
 import { useCoarsePointer } from '../hooks/use-media-query';
 import { useT } from '../i18n';
+import { isDragging, subscribeDragging } from '../canvas/gesture';
 import { useEditorStore } from '../store';
 import { COLOR_ORDER, inkClass } from '../lib/colors';
 import type { DiagramColor } from '../model';
@@ -167,6 +168,18 @@ export function ContextualToolbar() {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [selection, selectedNode, selectedWire, activeTool, coarse]);
+
+  // Out of the way during any drag: it sits right above the selection, on the
+  // spot a wire pulled upwards wants to land. Set on the node, not through
+  // React, so it is gone before the very event that starts the drag is acted
+  // on.
+  useEffect(() => {
+    const sync = (dragging: boolean) => {
+      if (ref.current) ref.current.style.visibility = dragging ? 'hidden' : '';
+    };
+    sync(isDragging());
+    return subscribeDragging(sync);
+  }, []);
 
   const isWireMode = selection.length === 0 && selectedWire != null;
   const isNodeMode = selection.length === 0 && !isWireMode && selectedNode != null;

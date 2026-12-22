@@ -487,6 +487,8 @@ export interface EditorState {
   ) => void;
   /** Replace a wire's manual route. `null` clears it → back to auto-route. */
   updateWirePath: (id: WireId, path: [number, number][] | null) => void;
+  /** Live `updateWirePath` while a grip is dragged; settle with `endGesture`. */
+  previewWirePath: (id: WireId, path: [number, number][]) => void;
   /** Clear a wire's manual route (alias for `updateWirePath(id, null)`). */
   resetWirePath: (id: WireId) => void;
   /**
@@ -520,6 +522,8 @@ export interface EditorState {
   /** Document before the in-flight preview gesture, or null when idle. */
   gestureBase: DiagramFile | null;
   updateBus: (id: BusId, patch: Partial<BusLayout>) => void;
+  /** Live `updateBus` while a grip is dragged; settle with `endGesture`. */
+  previewBus: (id: BusId, patch: Partial<BusLayout>) => void;
   addAnnotation: (at: [number, number], text?: string) => AnnotationId;
   /** Append a fully-specified annotation (rect / line / table / text). */
   insertAnnotation: (ann: NewAnnotation) => AnnotationId;
@@ -2002,19 +2006,11 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   },
 
   updateWirePath: (id, path) => {
-    get().dispatch((d) => {
-      const wires = d.wires ?? [];
-      if (!wires.some((w) => w.id === id)) return d;
-      const cleaned = path && path.length >= 2 ? normalizePath(path) : null;
-      const valid = cleaned && cleaned.length >= 2 ? cleaned : null;
-      const nextWires = wires.map((w) => {
-        if (w.id !== id) return w;
-        if (valid) return { ...w, path: valid };
-        const { path: _drop, ...rest } = w;
-        return rest as Wire;
-      });
-      return { ...d, wires: nextWires };
-    });
+    get().dispatch(wirePathMutator(id, path));
+  },
+
+  previewWirePath: (id, path) => {
+    set(previewOf(get(), wirePathMutator(id, path)));
   },
 
   resetWirePath: (id) => {
@@ -2097,14 +2093,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   },
 
   previewPlacement: (id, patch) => {
-    const { diagram, gestureBase } = get();
-    const next = placementMutator(id, patch, () => get().internal)(diagram);
-    if (next === diagram) return;
-    set({
-      diagram: next,
-      internal: compile(next),
-      gestureBase: gestureBase ?? diagram,
-    });
+    set(previewOf(get(), placementMutator(id, patch, () => get().internal)));
   },
 
   endGesture: (commit) => {
@@ -2119,25 +2108,11 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   },
 
   updateBus: (id, patch) => {
-    get().dispatch((d) => {
-      const buses = (d.buses ?? []).map((b) => {
-        if (b.id !== id) return b;
-        const internal = get().internal;
-        const cur =
-          b.layout ?? (internal.buses.has(id)
-            ? compactBusLayout(internal.buses.get(id)!.geometry)
-            : { at: [0, 0] as [number, number], span: 320 });
-        const next: BusLayout = {
-          at: patch.at ?? cur.at,
-          span: patch.span ?? cur.span,
-          ...(patch.rot !== undefined
-            ? { rot: patch.rot }
-            : cur.rot ? { rot: cur.rot } : {}),
-        };
-        return { ...b, layout: next };
-      });
-      return { ...d, buses };
-    });
+    get().dispatch(busMutator(id, patch, () => get().internal));
+  },
+
+  previewBus: (id, patch) => {
+    set(previewOf(get(), busMutator(id, patch, () => get().internal)));
   },
 
   addAnnotation: (at, text = '') => {
@@ -2441,6 +2416,62 @@ function placementMutator(
       layout: { ...(d.layout ?? {}), [id]: nextPlacement },
     };
   };
+}
+
+/** Same for a bus's geometry. */
+function busMutator(
+  id: BusId,
+  patch: Partial<BusLayout>,
+  internal: () => InternalModel,
+): (d: DiagramFile) => DiagramFile {
+  return (d) => ({
+    ...d,
+    buses: (d.buses ?? []).map((b) => {
+      if (b.id !== id) return b;
+      const rb = internal().buses.get(id);
+      const cur = b.layout ?? (rb ? compactBusLayout(rb.geometry) : { at: [0, 0] as [number, number], span: 320 });
+      const rot = patch.rot !== undefined ? patch.rot : cur.rot || undefined;
+      const next: BusLayout = {
+        at: patch.at ?? cur.at,
+        span: patch.span ?? cur.span,
+        ...(rot !== undefined ? { rot } : {}),
+      };
+      return { ...b, layout: next };
+    }),
+  });
+}
+
+/** Same for a wire's hand-drawn route; null hands it back to the router. */
+function wirePathMutator(
+  id: WireId,
+  path: [number, number][] | null,
+): (d: DiagramFile) => DiagramFile {
+  return (d) => {
+    const wires = d.wires ?? [];
+    if (!wires.some((w) => w.id === id)) return d;
+    const cleaned = path && path.length >= 2 ? normalizePath(path) : null;
+    const valid = cleaned && cleaned.length >= 2 ? cleaned : null;
+    return {
+      ...d,
+      wires: wires.map((w) => {
+        if (w.id !== id) return w;
+        if (valid) return { ...w, path: valid };
+        const { path: _drop, ...rest } = w;
+        return rest as Wire;
+      }),
+    };
+  };
+}
+
+/** The state of a live drag preview: the document changes, the undo stack
+ *  waits for `endGesture`. */
+function previewOf(
+  s: EditorState,
+  mutator: (d: DiagramFile) => DiagramFile,
+): Partial<EditorState> {
+  const next = mutator(s.diagram);
+  if (next === s.diagram) return {};
+  return { diagram: next, internal: compile(next), gestureBase: s.gestureBase ?? s.diagram };
 }
 
 /** `{ scale }` for a non-default size, `{}` for 1/absent — the file omits it. */
