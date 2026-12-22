@@ -70,8 +70,53 @@ interface Moved {
 let moved: Moved | null = null;
 const listeners = new Set<() => void>();
 
+/**
+ * The device under the pointer comes first. Routing is only part of what a
+ * step costs (the browser repaints the wires as well), so the frames
+ * themselves are the measure: once `LIMIT` of them came late, the wires wait
+ * until the pointer rests, and the device keeps moving smoothly.
+ */
+const LATE_FRAME = 25; // ms between two frames; 60 Hz has 17
+const LIMIT = 2;
+const REST = 80; // ms
+let late = 0;
+let shown = false; // wires were redrawn since the last frame
+let frame: number | undefined;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+function watchFrames(): void {
+  if (frame !== undefined || typeof requestAnimationFrame === 'undefined') return;
+  let last: number | undefined;
+  const tick = (now: number) => {
+    if (last !== undefined && late < LIMIT) {
+      // A rare late frame is forgiven after a while.
+      if (shown && now - last > LATE_FRAME) late++;
+      else late = Math.max(0, late - 0.02);
+    }
+    shown = false;
+    last = now;
+    frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
+}
+
 /** Show the wires as they run with these things moved; null ends it. */
 export function previewMoved(deltas: Map<ElementId, Pt> | null): void {
+  clearTimeout(timer);
+  if (!deltas) {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = undefined;
+    // The next drag on a slow drawing gets one late frame, not `LIMIT`.
+    late = late >= LIMIT ? LIMIT - 1 : 0;
+    show(null);
+    return;
+  }
+  watchFrames();
+  if (late < LIMIT) show(deltas);
+  else timer = setTimeout(() => show(deltas), REST);
+}
+
+function show(deltas: Map<ElementId, Pt> | null): void {
   const { diagram, internal } = useEditorStore.getState();
   const still = !deltas || [...deltas.values()].every(([dx, dy]) => dx === 0 && dy === 0);
   if (still || !diagram.wires?.length) {
@@ -87,6 +132,7 @@ export function previewMoved(deltas: Map<ElementId, Pt> | null): void {
       renders: wiresWhenMoved(after, internal, deltas) ?? compile(after).wireRenders,
       key,
     };
+    shown = true;
   }
   for (const l of listeners) l();
 }

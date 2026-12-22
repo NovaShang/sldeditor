@@ -33,6 +33,7 @@ import { allTerminals, type LibraryAuxTerminal } from '../model/library';
 import { autoLayout } from './auto-layout';
 import { gridLayout } from './grid-layout';
 import { diagramTypeOf, isCircuitDiagram } from '../model/diagram-type';
+import { elementLabelBoxes } from '../lib/element-labels';
 import { computeWireHops, hoppedPath } from '../lib/wire-hops';
 import { routeWires, wireEndWorld } from './auto-route';
 import { applySymbolStandard, mergeCustomKinds } from './library-index';
@@ -428,7 +429,7 @@ export function compile(diagram: DiagramFile): InternalModel {
   }
 
   // ---- 7. Per-wire rendering (Wire.path override; otherwise routeWires) --
-  drawWires(validWires, m);
+  drawWires(validWires, m, diagram);
 
   // ---- 8. Wire-crossing hops (document setting; absent = off) ------------
   if (diagram.meta?.wireHops === true) applyWireHops(m);
@@ -437,7 +438,7 @@ export function compile(diagram: DiagramFile): InternalModel {
 }
 
 /** Fill `m.wireRenders`: where each of `wires` runs, from the geometry in `m`. */
-function drawWires(validWires: Wire[], m: InternalModel): void {
+function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile): void {
   const manual = new Map<string, [number, number][]>();
   const automatic: Wire[] = [];
   for (const w of validWires) {
@@ -470,7 +471,10 @@ function drawWires(validWires: Wire[], m: InternalModel): void {
     const path = manual.get(wire.id);
     return path ? [{ wire, path }] : [];
   });
-  const routed = routeWires(automatic, settled, m);
+  const routed = routeWires(automatic, settled, m, () => {
+    const { labelMode, labelFontSize } = diagram.meta ?? {};
+    return elementLabelBoxes(m, { labelMode, labelFontSize, sheets: diagram.sheets }).values();
+  });
   // One pass in document order: it is the drawing order.
   for (const w of validWires) {
     const path = manual.get(w.id) ?? routed.get(w.id);
@@ -522,7 +526,7 @@ export function wiresWhenMoved(
     const joint = m.junctions.get(id);
     if (joint) m.junctions.set(id, { ...joint, world: shift(joint.world, by) });
   }
-  drawWires((diagram.wires ?? []).filter((w) => model.wireRenders.has(w.id)), m);
+  drawWires((diagram.wires ?? []).filter((w) => model.wireRenders.has(w.id)), m, diagram);
   if (diagram.meta?.wireHops === true) applyWireHops(m);
   return m.wireRenders;
 }

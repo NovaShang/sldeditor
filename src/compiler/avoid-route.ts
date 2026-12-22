@@ -12,6 +12,7 @@
 
 import type { Orientation, WireEnd } from '../model';
 import {
+  AT_END,
   conflictCount,
   legRect,
   ON_LINE,
@@ -29,8 +30,8 @@ const GRID = 10;
 const STUB = 20;
 /** Least gap between a symbol's body and a lane beside it. */
 const GAP = 8;
-/** Width of the strip beside a symbol that its label usually takes. */
-const LABEL_W = 40;
+/** The same beside a label. */
+const LABEL_GAP = 3;
 /** How far around the two ends to look for a way, first try and second. */
 const REACH = [100, 400];
 /** Above this many symbols in reach, fewer spare lanes are tried. */
@@ -57,9 +58,11 @@ const COST = {
   crossingBus: 40,
   /** Per unit, hugging a symbol closer than a lane. */
   hug: 0.5,
-  /** Per unit right of a symbol, where its name and ratings stand. Not the
-   *  text itself: renaming a device must not move a wire. */
-  labelSide: 1,
+  /** Right across a device's name or ratings: worth the other side of the
+   *  symbol or a wider berth, never a run through anything. */
+  throughLabel: 100,
+  /** Per unit, close beside one: only ever breaks a tie. */
+  nearLabel: 0.1,
   /** Per unit off the middle: settles ties symmetrically. */
   offMiddle: 0.01,
 };
@@ -125,28 +128,36 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
     else ys.add(e.at[1] + DY[d] * STUB);
     return d;
   });
-  const bodies = [...scene.bodies.near(win)].filter((b) => overlaps(b.rect, win));
+  const bodies = scene.bodies.near(win).filter((b) => overlaps(b.rect, win));
   for (const { rect: r } of bodies) {
     xs.add(Math.floor((r.x1 - GAP) / GRID) * GRID);
     xs.add(Math.ceil((r.x2 + GAP) / GRID) * GRID);
     ys.add(Math.floor((r.y1 - GAP) / GRID) * GRID);
     ys.add(Math.ceil((r.y2 + GAP) / GRID) * GRID);
   }
-  const runs = [...scene.runs.near(win)].filter(
+  const labels = scene.labels().near(win).filter((r) => overlaps(r, win));
+  if (bodies.length <= CROWD) {
+    for (const r of labels) {
+      xs.add(Math.floor((r.x1 - LABEL_GAP) / GRID) * GRID);
+      xs.add(Math.ceil((r.x2 + LABEL_GAP) / GRID) * GRID);
+    }
+  }
+  const runs = scene.runs.near(win).filter(
     (r) => foreign(r.node) && r.bus !== from.end && r.bus !== to.end && overlaps(legRect(r.a, r.b), win),
   );
-  const points = [...scene.points.near(win)].filter(
+  const points = scene.points.near(win).filter(
     (p) =>
       foreign(p.node) &&
       p.ref !== from.end &&
       p.ref !== to.end &&
-      ![s, g].some((e) => Math.hypot(e[0] - p.at[0], e[1] - p.at[1]) <= ON_LINE),
+      ![s, g].some((e) => Math.hypot(e[0] - p.at[0], e[1] - p.at[1]) <= AT_END),
   );
   // Same surroundings, same answer: while one device is dragged, or on the
   // next edit, only the wires near it are searched again.
   const key = [
     s, g, exits, reach, to.bus ? [to.bus.axis, to.bus.from, to.bus.to] : '',
     '|', ...bodies.map((b) => [b.rect.x1, b.rect.y1, b.rect.x2, b.rect.y2]),
+    '|', ...labels.map((r) => [r.x1, r.y1, r.x2, r.y2]),
     '|', ...points.map((p) => p.at),
     '|', ...runs.map((r) => [r.a, r.b, r.bus ? 1 : 0]),
   ].join(' ');
@@ -207,8 +218,15 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
     eachEdge({ x1: r.x1 - GAP, y1: r.y1 - GAP, x2: r.x2 + GAP, y2: r.y2 + GAP }, (edges, at, len) => {
       edges[at] += COST.hug * len;
     });
-    eachEdge({ x1: r.x2, y1: r.y1, x2: r.x2 + LABEL_W, y2: r.y2 }, (edges, at, len) => {
-      edges[at] += COST.labelSide * len;
+  }
+  for (const text of labels) {
+    const r = { x1: text.x1 - LABEL_GAP, y1: text.y1 - LABEL_GAP, x2: text.x2 + LABEL_GAP, y2: text.y2 + LABEL_GAP };
+    const width = { e: r.x2 - r.x1, s: r.y2 - r.y1 };
+    eachEdge(r, (edges, at, len) => {
+      edges[at] += (COST.throughLabel * len) / (edges === east ? width.e : width.s);
+    });
+    eachEdge({ ...r, x1: r.x1 - STUB, x2: r.x2 + STUB }, (edges, at, len) => {
+      edges[at] += COST.nearLabel * len;
     });
   }
   for (const p of points) {
