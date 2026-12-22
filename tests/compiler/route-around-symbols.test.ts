@@ -90,9 +90,59 @@ describe('a wire that would read wrongly goes round', () => {
     expect(new Set(levels).size).toBe(3);
   });
 
+  it('takes the side of a symbol that has no name on it', () => {
+    // The name moved to the left: the way round is now on the right.
+    const d = drawing(
+      [['QF1', 'breaker', [0, 0]], ['X', 'breaker', [0, 100]], ['QF2', 'breaker', [0, 200]]],
+      [['QF1.t2', 'QF2.t1']],
+    );
+    d.elements[1] = { ...d.elements[1], name: 'Incoming', labelOffset: [-60, 0] };
+    expect(misread(d)).toEqual([]);
+    expect(pathOf(d).every(([x]) => x >= 0)).toBe(true);
+  });
+
+  it('a name under a clear wire moves nothing', () => {
+    const d = drawing(PAIR, [['QF1.t2', 'QF2.t1']]);
+    const before = pathOf(d);
+    d.elements = d.elements.map((e) => ({ ...e, name: 'A very long name that reaches far across', labelOffset: [-60, 40] }));
+    expect(pathOf(d)).toEqual(before);
+  });
+
   it('exports draw the same route', () => {
     const d = drawing(PAIR, [['QF1.t1', 'QF2.t1']]);
     expect(buildExportSvg(compile(d))).toContain('points="0,-20 0,-40 100,-40 100,140"');
+  });
+});
+
+describe('a line that still says what is meant stays', () => {
+  it('through a device in line whose two pins are wired the wrong way round', () => {
+    const d = drawing(
+      [['A', 'breaker', [0, 0]], ['X', 'disconnector', [0, 100]], ['Z', 'breaker', [0, 200]]],
+      [['A.t2', 'X.t2'], ['X.t1', 'Z.t1']],
+    );
+    expect([pathOf(d, 0), pathOf(d, 1)]).toEqual([[[0, 20], [0, 120]], [[0, 60], [0, 180]]]);
+    // The check still says so.
+    expect(misread(d).map((x) => x.elementId)).toEqual(['X', 'X']);
+  });
+
+  it('into a two-pin load at the end of its feeder', () => {
+    const d = drawing([['QF1', 'breaker', [0, 0]], ['X1', 'socket-outlet', [0, 80]]], [['QF1.t2', 'X1.t2']]);
+    expect(pathOf(d)).toHaveLength(2);
+    expect(misread(d)).toEqual([]);
+  });
+
+  it('on another line that only a tour would avoid', () => {
+    // Two nets on one long hand-made busbar; the way off it is a small step
+    // for the wire between breakers, and none at all for these.
+    const d = drawing([], [['J1', 'J2'], ['J3', 'J4']], {
+      junctions: [
+        { id: 'J1', layout: { at: [0, 0] } },
+        { id: 'J2', layout: { at: [400, 0] } },
+        { id: 'J3', layout: { at: [100, 0] } },
+        { id: 'J4', layout: { at: [500, 0] } },
+      ],
+    });
+    expect([pathOf(d, 0), pathOf(d, 1)]).toEqual([[[0, 0], [400, 0]], [[100, 0], [500, 0]]]);
   });
 });
 

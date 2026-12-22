@@ -17,7 +17,7 @@
 import type { Wire, WireEnd, WireId } from '../model';
 import { avoidRoute, type RouteEnd } from './avoid-route';
 import type { InternalModel } from './internal-model';
-import { addRuns, buildScene, conflictCount, pathConflicts, type Pt } from './wire-clearance';
+import { addRuns, buildScene, conflictCount, findCrossWired, pathConflicts, standsClear, type Pt, type Rect } from './wire-clearance';
 
 export interface WireRoute {
   wireId: WireId;
@@ -34,16 +34,23 @@ export function routeWires(
   wires: readonly Wire[],
   settled: readonly { wire: Wire; path: readonly Pt[] }[],
   model: InternalModel,
+  labelBoxes?: () => Iterable<Rect>,
 ): Map<WireId, Pt[]> {
   const out = new Map<WireId, Pt[]>();
   if (wires.length === 0) return out;
-  const scene = buildScene(model);
+  const scene = buildScene(model, labelBoxes);
   const node = (w: Wire) => model.terminalToNode.get(w.ends[0]);
   for (const { wire, path } of settled) addRuns(scene, path, node(wire));
-  const blocked: { wire: Wire; plain: Pt[] }[] = [];
-  for (const wire of wires) {
+  const plains = wires.flatMap((wire) => {
     const plain = routeWire(wire, model)?.path;
-    if (!plain) continue;
+    return plain ? [{ wire, plain }] : [];
+  });
+  findCrossWired(scene, [
+    ...settled.map(({ wire, path }) => ({ ends: wire.ends, path })),
+    ...plains.map(({ wire, plain }) => ({ ends: wire.ends, path: plain })),
+  ]);
+  const blocked: { wire: Wire; plain: Pt[] }[] = [];
+  for (const { wire, plain } of plains) {
     out.set(wire.id, plain);
     if (conflictCount(pathConflicts(scene, plain, wire.ends)) > 0) blocked.push({ wire, plain });
     else addRuns(scene, plain, node(wire));
@@ -58,13 +65,26 @@ export function routeWires(
     );
     // Only a real improvement moves a wire. The plain route is judged again:
     // the wires settled since count too.
+    const was = pathConflicts(scene, plain, wire.ends);
     const better =
       way &&
-      conflictCount(pathConflicts(scene, way, wire.ends)) < conflictCount(pathConflicts(scene, plain, wire.ends));
+      conflictCount(pathConflicts(scene, way, wire.ends)) < conflictCount(was) &&
+      (was.symbols.size > 0 || (isStepAside(plain, way) && standsClear(scene, way, wire.ends)));
     if (better) out.set(wire.id, way);
     addRuns(scene, better ? way : plain, node(wire));
   }
   return out;
+}
+
+/**
+ * Lying on another net's line, with no symbol or pin involved, is worth a
+ * small step aside and no more: people build busbars out of wires end to end,
+ * and a wire sent on a tour round one reads worse than two on one line.
+ */
+function isStepAside(plain: readonly Pt[], way: readonly Pt[]): boolean {
+  const length = (path: readonly Pt[]) =>
+    path.reduce((sum, p, i) => (i ? sum + Math.abs(p[0] - path[i - 1][0]) + Math.abs(p[1] - path[i - 1][1]) : 0), 0);
+  return way.length <= plain.length + 1 && length(way) <= length(plain) * 1.2 + 40;
 }
 
 function routeEnd(end: WireEnd, at: Pt, model: InternalModel): RouteEnd {

@@ -85,7 +85,7 @@ const CORRECTED: Record<string, CorrectedWires> = {
   },
   'sample-substation': {
     // Ran back up through the breaker it leaves, over both its pins.
-    'QF_T1.t2 T1.t1': [[200, 460], [200, 470], [260, 470], [260, 330], [170, 330], [170, 380]],
+    'QF_T1.t2 T1.t1': [[200, 460], [200, 480], [260, 480], [260, 330], [170, 330], [170, 380]],
   },
 };
 

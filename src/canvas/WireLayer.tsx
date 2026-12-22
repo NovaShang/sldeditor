@@ -19,7 +19,7 @@
  * colour over its green base — the IEC 60445 look of the conductor itself.
  */
 
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { useCanvasStore } from '../store';
 import { useWireRenders } from './live-routes';
 import { findWireCrossings } from '../lib/wire-hops';
@@ -148,56 +148,83 @@ export function WireLayer() {
 
   return (
     <g className="ole-wire-layer" fill="none" stroke="currentColor" strokeWidth={1}>
-      {renders.flatMap((r) => {
+      {renders.map((r) => {
         const path = r.path as Pt[];
-        const points = path.map((p) => `${p[0]},${p[1]}`).join(' ');
         const nodeId = wireToNode.get(r.wireId);
-        const isWireSelected = selectedWire === r.wireId;
         const isNodeSelected = selectedNode != null && selectedNode === nodeId;
-        const selected = isWireSelected || isNodeSelected ? 'true' : undefined;
         const bySeg = cuts.get(r.wireId);
         // Visible geometry: a single polyline, or gapped sub-polylines where
         // this wire crosses under another net.
-        const visibleSegments = r.drawn
-          ? [r.drawn]
-          : bySeg
-            ? gapPath(path, bySeg)
-            : [path];
-        return [
-          <polyline
-            key={`hit-${r.wireId}`}
-            data-wire-id={r.wireId}
-            data-node-id={nodeId}
-            className="ole-wire-hit"
-            points={points}
-          />,
-          ...visibleSegments.map((seg, idx) => (
-            <polyline
-              key={`${r.wireId}-${idx}`}
-              data-wire-id={r.wireId}
-              data-node-id={nodeId}
-              data-manual={r.userEdited ? 'true' : undefined}
-              data-selected={selected}
-              data-alarm={wireAlarm.get(r.wireId)}
-              className={
-                inkClass(r.color) ? `ole-wire ${inkClass(r.color)}` : 'ole-wire'
-              }
-              points={seg.map((p) => `${p[0]},${p[1]}`).join(' ')}
-            />
-          )),
-          ...(r.color === 'green-yellow'
-            ? visibleSegments.map((seg, idx) => (
-                <polyline
-                  key={`${r.wireId}-pe-${idx}`}
-                  data-selected={selected}
-                  className="ole-pe-stripe"
-                  strokeDasharray={PE_STRIPE_DASHARRAY}
-                  points={seg.map((p) => `${p[0]},${p[1]}`).join(' ')}
-                />
-              ))
-            : []),
-        ];
+        const visible = r.drawn ? [r.drawn] : bySeg ? gapPath(path, bySeg) : [path];
+        return (
+          <WireShape
+            key={r.wireId}
+            wireId={r.wireId}
+            nodeId={nodeId}
+            points={toPoints(path)}
+            visible={visible.map(toPoints).join('|')}
+            manual={r.userEdited}
+            selected={selectedWire === r.wireId || isNodeSelected}
+            alarm={wireAlarm.get(r.wireId)}
+            color={r.color}
+          />
+        );
       })}
     </g>
   );
 }
+
+const toPoints = (path: readonly (readonly [number, number])[]) => path.map((p) => `${p[0]},${p[1]}`).join(' ');
+
+/** One wire. Memoised on plain values: a drag redraws the layer at every grid
+ *  step, and nearly all of its wires are where they were. */
+const WireShape = memo(function WireShape({
+  wireId,
+  nodeId,
+  points,
+  visible,
+  manual,
+  selected,
+  alarm,
+  color,
+}: {
+  wireId: string;
+  nodeId: string | undefined;
+  points: string;
+  /** Visible polylines, `|` between them. */
+  visible: string;
+  manual: boolean | undefined;
+  selected: boolean;
+  alarm: AlarmLevel | undefined;
+  color: WireRender['color'];
+}) {
+  const parts = visible.split('|');
+  const isSelected = selected ? 'true' : undefined;
+  return (
+    <>
+      <polyline data-wire-id={wireId} data-node-id={nodeId} className="ole-wire-hit" points={points} />
+      {parts.map((seg, idx) => (
+        <polyline
+          key={idx}
+          data-wire-id={wireId}
+          data-node-id={nodeId}
+          data-manual={manual ? 'true' : undefined}
+          data-selected={isSelected}
+          data-alarm={alarm}
+          className={inkClass(color) ? `ole-wire ${inkClass(color)}` : 'ole-wire'}
+          points={seg}
+        />
+      ))}
+      {color === 'green-yellow' &&
+        parts.map((seg, idx) => (
+          <polyline
+            key={`pe-${idx}`}
+            data-selected={isSelected}
+            className="ole-pe-stripe"
+            strokeDasharray={PE_STRIPE_DASHARRAY}
+            points={seg}
+          />
+        ))}
+    </>
+  );
+});
