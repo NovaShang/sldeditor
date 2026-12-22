@@ -124,10 +124,12 @@ describe('Rail tool on a circuit diagram', () => {
 describe('onboarding tip', () => {
   it('teaches rails on a circuit diagram and the busbar on a single-line one', async () => {
     useOnboarding.setState({ dismissed: false });
-    await mount(doc(true), <OnboardingCard />);
+    // On a blank page: the card leaves as soon as something is drawn.
+    const blank = (circuit: boolean) => ({ ...doc(circuit), elements: [], buses: [], wires: [] });
+    await mount(blank(true), <OnboardingCard />);
     expect(container.textContent).toContain('Supply rails: L / N, +24V / 0V');
     expect(container.textContent).not.toMatch(/busbar/i);
-    await mount(doc(false), <OnboardingCard />);
+    await mount(blank(false), <OnboardingCard />);
     expect(container.textContent).toContain('A busbar is a shared rail, not a wire');
   });
 });

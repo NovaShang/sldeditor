@@ -137,4 +137,18 @@ describe('quick insert', () => {
     expect(sld).not.toContain('contactor-3p');
     expect(circuit).not.toContain('busbar');
   });
+
+  it('offers to switch when only the other drawing type has the symbol', async () => {
+    await act(async () => store().setDiagramType('sld'));
+    await key(window, '/');
+    await type(box()!, 'MPCB');
+    const sw = [...document.querySelectorAll<HTMLButtonElement>('.ole-quick-insert button')].find((b) =>
+      b.textContent?.startsWith('Switch to'),
+    );
+    expect(sw?.textContent).toBe('Switch to Circuit');
+    await act(async () => sw!.click());
+    expect(store().internal.diagramType).toBe('circuit');
+    expect(box()!.value).toBe('MPCB');
+    expect(options().map((o) => o.getAttribute('data-kind'))).toContain('motor-breaker-3p');
+  });
 });

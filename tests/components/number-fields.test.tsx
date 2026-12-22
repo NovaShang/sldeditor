@@ -1,0 +1,150 @@
+/**
+ * Numeric fields of the property panel: a decimal comma is taken, and text
+ * that is no clear number stays in the box, marked, without touching the
+ * drawing.
+ *
+ * @vitest-environment jsdom
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.hoisted(() => {
+  const mem = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      get length() {
+        return mem.size;
+      },
+      key: (i: number) => [...mem.keys()][i] ?? null,
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        mem.set(k, v);
+      },
+      removeItem: (k: string) => {
+        mem.delete(k);
+      },
+      clear: () => {
+        mem.clear();
+      },
+    } as Storage,
+  });
+});
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { OneLineEditor } from '../../src/OneLineEditor';
+import { useEditorStore } from '../../src/store';
+import { useLocale } from '../../src/i18n';
+import type { DiagramFile } from '../../src/model';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const store = () => useEditorStore.getState();
+let container: HTMLDivElement;
+let root: Root;
+
+const DOC: DiagramFile = {
+  version: '1',
+  elements: [{ id: 'M1', kind: 'async-motor', params: { P: 3.5 } }],
+  buses: [{ id: 'B1', params: { Un: 10 }, layout: { at: [0, 0], span: 200 } }],
+  annotations: [{ id: 'T1', at: [0, 200], text: 'note' }],
+  layout: { M1: { at: [0, 100] } },
+};
+
+beforeEach(async () => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => {
+    useLocale.getState().setLocale('en');
+    store().setDiagram(DOC);
+    root.render(<OneLineEditor />);
+  });
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+const field = (label: string) => {
+  const el = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+  if (!el) throw new Error(`no field ${label}`);
+  return el;
+};
+async function type(el: HTMLInputElement, text: string) {
+  await act(async () => {
+    el.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => el.blur());
+}
+const select = (ids: string[], anns: string[] = []) =>
+  act(async () => store().setSelection(ids, anns));
+const Un = () => store().diagram.buses![0].params?.Un;
+const P = () => store().diagram.elements[0].params?.P;
+
+describe('numeric fields', () => {
+  it('no field is a type="number" input', async () => {
+    for (const id of ['M1', 'B1']) {
+      await select([id]);
+      expect(document.querySelector('input[type="number"]')).toBeNull();
+    }
+  });
+
+  it('takes a decimal comma for a bus voltage', async () => {
+    await select(['B1']);
+    await type(field('Un'), '0,4');
+    expect(Un()).toBe(0.4);
+    expect(field('Un').value).toBe('0.4');
+    expect(field('Un').getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('keeps an ambiguous or unreadable voltage in the box, marked, and out of the drawing', async () => {
+    await select(['B1']);
+    const past = store().past.length;
+    for (const text of ['1,250', '400 V', 'abc']) {
+      await type(field('Un'), text);
+      expect(field('Un').value).toBe(text);
+      expect(field('Un').getAttribute('aria-invalid')).toBe('true');
+      const msg = document.getElementById(field('Un').getAttribute('aria-describedby')!);
+      expect(msg?.textContent).toBeTruthy();
+    }
+    expect(Un()).toBe(10);
+    expect(store().past.length).toBe(past);
+    // Corrected: the mark goes.
+    await type(field('Un'), '1250');
+    expect(Un()).toBe(1250);
+    expect(field('Un').getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('says how to write an ambiguous number', async () => {
+    await select(['B1']);
+    await type(field('Un'), '1,250');
+    expect(container.textContent).toContain('Write 1250 or 1.25');
+  });
+
+  it('takes a comma for a power rating and keeps what it cannot read', async () => {
+    await select(['M1']);
+    const label = document.querySelector('select[aria-label="Unit"]')!.parentElement!.querySelector('input')!.getAttribute('aria-label')!;
+    await type(field(label), '7,4');
+    expect(P()).toBe(7.4);
+    await type(field(label), '7,4 amps');
+    expect(P()).toBe(7.4);
+    expect(field(label).value).toBe('7,4 amps');
+    expect(field(label).getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('symbol size: out of range is clamped, every time', async () => {
+    await select(['M1']);
+    for (let i = 0; i < 2; i++) {
+      await type(field('Size'), '900');
+      expect(store().diagram.layout!.M1.scale).toBe(4);
+      expect(field('Size').value).toBe('400');
+    }
+    await type(field('Size'), '0');
+    expect(store().diagram.layout!.M1.scale).toBe(4);
+    expect(field('Size').getAttribute('aria-invalid')).toBe('true');
+  });
+});

@@ -15,6 +15,9 @@
  *    (`6 kW`) works too.
  */
 
+import type { Locale } from '../i18n';
+import { readNumber, splitUnit, type NumberReading } from './number-entry';
+
 export interface PowerUnitFamily {
   /** Units smallest first: base, kilo, mega. */
   units: readonly [string, string, string];
@@ -102,27 +105,39 @@ export function formatParamValue(value: unknown, unit: string | undefined): stri
 }
 
 /**
- * Parse what a user typed into a power field: a number, optionally followed
- * by a unit of the same family (`6`, `6kW`, `6 kva`). The number is read in
- * `typedUnit` when no suffix is given. Returns the value in `storedUnit`, or
- * null when the text is not a number (or names a unit of another family).
+ * Read what a user typed into a power field: a number (`readNumber` has the
+ * rules for commas and points), optionally followed by a unit of the same
+ * family (`6`, `6kW`, `7,5 kva`). The number is read in `typedUnit` when no
+ * suffix is given. The value comes back in `storedUnit`; null when the text
+ * is not a number, or names a unit of another family.
  */
+export function readPowerInput(
+  text: string,
+  typedUnit: string,
+  storedUnit: string,
+  locale?: Locale,
+): NumberReading {
+  const stored = locate(storedUnit);
+  if (!stored) return null;
+  const [number, suffix] = splitUnit(text);
+  let from = typedUnit;
+  if (suffix) {
+    const typed = locate(suffix);
+    if (!typed || typed.family !== stored.family) return null;
+    from = typed.unit;
+  }
+  const reading = readNumber(number, locale);
+  if (!reading || 'ambiguous' in reading) return reading;
+  return { value: convertPower(reading.value, from, stored.unit) };
+}
+
+/** `readPowerInput`, with an ambiguous entry ("1,250") refused like any other
+ *  text that cannot be read: the value in `storedUnit`, or null. */
 export function parsePowerInput(
   text: string,
   typedUnit: string,
   storedUnit: string,
 ): number | null {
-  const m = /^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*([a-zA-Z]*)\s*$/.exec(text);
-  if (!m) return null;
-  const n = Number(m[1]);
-  if (!Number.isFinite(n)) return null;
-  const stored = locate(storedUnit);
-  if (!stored) return null;
-  let from = typedUnit;
-  if (m[2]) {
-    const typed = locate(m[2]);
-    if (!typed || typed.family !== stored.family) return null;
-    from = typed.unit;
-  }
-  return convertPower(n, from, stored.unit);
+  const reading = readPowerInput(text, typedUnit, storedUnit);
+  return reading && 'value' in reading ? reading.value : null;
 }

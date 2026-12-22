@@ -5,10 +5,11 @@
  * lives in the panel header.
  */
 
-import { convertPower, displayPowerUnit, parsePowerInput, powerUnitChoices } from '../lib/power-units';
-import { useEffect, useRef, useState } from 'react';
+import { convertPower, displayPowerUnit, powerUnitChoices, readPowerInput } from '../lib/power-units';
+import { readNumberWithUnit, splitUnit, type NumberReading } from '../lib/number-entry';
+import { useEffect, useId, useRef, useState } from 'react';
 import { libraryById } from '../element-library';
-import { useT, type LocaleKey } from '../i18n';
+import { useLocale, useT, type Locale, type LocaleKey } from '../i18n';
 import { useLibT } from '../i18n/library';
 import { soleSelectedAnnotation, useEditorStore } from '../store';
 import {
@@ -870,38 +871,26 @@ function SizeRow({ id }: { id: string }) {
   const t = useT();
   const scale = useEditorStore((s) => s.internal.layout.get(id)?.scale ?? 1);
   const pct = Math.round(scale * 100);
-  const [draft, setDraft] = useState<string | null>(null);
-  const set = (p: number) => {
-    const v = Math.min(SYMBOL_SCALE_MAX, Math.max(SYMBOL_SCALE_MIN, p / 100));
-    useEditorStore.getState().updatePlacement(id, { scale: Math.round(v * 100) / 100 });
-  };
-  const commit = () => {
-    if (draft === null) return;
-    const n = parseFloat(draft.replace(',', '.'));
-    setDraft(null);
-    if (Number.isFinite(n) && n > 0 && Math.round(n) !== pct) set(n);
-  };
+  const set = (p: number) =>
+    useEditorStore.getState().updatePlacement(id, { scale: Math.round(p) / 100 });
   const label = t('props.size');
   return (
     <Field label={label}>
-      <div className="flex items-center gap-1">
-        <div className="relative min-w-0 flex-1">
-          <input
-            aria-label={label}
-            inputMode="decimal"
-            value={draft ?? String(pct)}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-              if (e.key === 'Escape') setDraft(null);
-            }}
-            className="h-7 w-full rounded-md border border-border/60 bg-transparent pe-5 ps-2 font-mono text-[11px] tabular-nums outline-none focus:border-primary"
-          />
-          <span className="pointer-events-none absolute top-1/2 end-2 -translate-y-1/2 text-[11px] text-muted-foreground">
-            %
-          </span>
-        </div>
+      <div className="flex items-start gap-1">
+        <NumberInput
+          label={label}
+          shown={String(pct)}
+          unit="%"
+          normalize={(n) =>
+            n > 0
+              ? Math.min(SYMBOL_SCALE_MAX * 100, Math.max(SYMBOL_SCALE_MIN * 100, Math.round(n)))
+              : null
+          }
+          onCommit={(n) => {
+            if (n === undefined || n === pct) return false;
+            set(n);
+          }}
+        />
         {pct !== 100 && (
           <button
             type="button"
@@ -973,21 +962,13 @@ function FontSizeRow({
   onCommit: (v: number | undefined) => void;
 }) {
   return (
-    <TextRow
+    <NumberRow
       label={label}
-      value={value != null ? String(value) : ''}
+      value={value}
       placeholder={String(FONT_SIZE_DEFAULT)}
       unit="px"
-      onCommit={(v) => {
-        const trimmed = v.trim();
-        if (trimmed === '') {
-          onCommit(undefined);
-          return;
-        }
-        const n = Number(trimmed);
-        if (!Number.isFinite(n)) return;
-        onCommit(Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, Math.round(n))));
-      }}
+      normalize={(n) => Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, Math.round(n)))}
+      onCommit={onCommit}
     />
   );
 }
@@ -1583,7 +1564,7 @@ export function Field({
 
 /**
  * The uncommitted text of a field that commits on blur (TextRow, PinField,
- * NumberRow). A typed value must never be silently dropped, so besides blur
+ * NumberInput). A typed value must never be silently dropped, so besides blur
  * it is also committed when the field unmounts — the inspector remounts per
  * selected object (see `PropertyPanel`), and some ways of changing the
  * selection never blur the field (outline clicks, the assistant, a chrome
@@ -1632,7 +1613,10 @@ function useDraft(value: string, commit: (text: string) => void) {
     text,
     set,
     /** Back to the stored value; the blur that usually follows is a no-op. */
-    revert: () => set(live.current.value),
+    revert: () => {
+      set(live.current.value);
+      lastSent.current = null;
+    },
     onFocus: () => {
       focused.current = true;
     },
@@ -1820,43 +1804,76 @@ function TextAreaRow({
   );
 }
 
-function NumberRow({
+/**
+ * The text box of a numeric field. A plain text input on purpose:
+ * `type="number"` reads a decimal comma by the browser's language, not the
+ * user's, and keeps what it cannot read to itself (see `number-entry.ts`).
+ *
+ * Text that is not a number, or could be two different ones, is never
+ * committed and never thrown away: it stays in the box, marked invalid as
+ * soon as it is typed, with a line that says what to write instead.
+ */
+function NumberInput({
   label,
-  value,
-  min,
+  shown,
   unit,
   placeholder,
-  hint,
+  arrows,
+  read,
+  normalize,
   onCommit,
 }: {
   label: string;
-  /** Undefined = not set: the field shows empty (with `placeholder`), not 0. */
-  value: number | undefined;
-  min?: number;
+  /** The stored value as text; '' when not set. */
+  shown: string;
+  /** Printed inside the box, and accepted after the number. */
   unit?: string;
   placeholder?: string;
-  /** A quiet line under the input, e.g. the value converted to kW. */
-  hint?: string;
-  /** Called with undefined when the user clears a field that had a value. */
-  onCommit: (v: number | undefined) => void;
+  /** ↑ / ↓ change the number by one. */
+  arrows?: boolean;
+  /** Reads the text; default: a number, optionally followed by `unit`. */
+  read?: (text: string, locale: Locale) => NumberReading;
+  /** Bring a number into range, or null when it makes no sense here. */
+  normalize?: (n: number) => number | null;
+  /** Undefined = cleared. Return false when nothing changed: the box goes
+   *  back to showing the stored value. */
+  onCommit: (v: number | undefined, text: string) => boolean | void;
 }) {
-  const shown = value === undefined ? '' : String(value);
+  const t = useT();
+  const locale = useLocale((s) => s.locale);
+  const readText = (text: string): NumberReading => {
+    const r = read ? read(text, locale) : readNumberWithUnit(text, unit, locale);
+    if (!r || 'ambiguous' in r || !normalize) return r;
+    const value = normalize(r.value);
+    return value === null ? null : { value };
+  };
   const draft = useDraft(shown, (text) => {
-    if (text.trim() === '') {
-      if (value !== undefined) onCommit(undefined);
-      return;
-    }
-    const n = Number(text);
-    if (Number.isFinite(n) && n !== value) onCommit(n);
-    else draft.revert();
+    const empty = text.trim() === '';
+    const r = empty ? null : readText(text);
+    if (!empty && !(r && 'value' in r)) return;
+    if (onCommit(r && 'value' in r ? r.value : undefined, text) === false) draft.revert();
   });
   const ref = useRef<HTMLInputElement>(null);
+  const errorId = useId();
+  let error: string | null = null;
+  if (draft.text !== shown && draft.text.trim() !== '') {
+    const r = readText(draft.text);
+    if (!r) error = t('props.numberInvalid');
+    else if ('ambiguous' in r) {
+      error = t('props.numberAmbiguous', { a: r.ambiguous[0], b: r.ambiguous[1] });
+    }
+  }
   return (
-    <Field label={label}>
+    <div className="min-w-0 flex-1">
       <div className="relative">
         <input
           ref={ref}
-          type="number"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          aria-label={label}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           value={draft.text}
           placeholder={placeholder}
           onChange={(e) => draft.set(e.target.value)}
@@ -1869,11 +1886,18 @@ function NumberRow({
               draft.revert();
               ref.current?.blur();
             }
+            if (arrows && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+              const r = draft.text.trim() === '' ? { value: 0 } : readText(draft.text);
+              if (!r || !('value' in r)) return;
+              e.preventDefault();
+              const next = r.value + (e.key === 'ArrowUp' ? 1 : -1);
+              draft.set(String(Number(next.toPrecision(12))));
+            }
           }}
-          min={min}
           className={cn(
-            'h-7 w-full rounded-md border border-border/60 bg-background/50 px-2 font-mono text-[11px] tabular-nums placeholder:font-sans placeholder:text-muted-foreground/70 focus:border-border focus:outline-none focus:ring-1 focus:ring-ring',
+            'h-7 w-full min-w-0 rounded-md border border-border/60 bg-background/50 px-2 font-mono text-[11px] tabular-nums placeholder:font-sans placeholder:text-muted-foreground/70 focus:border-border focus:outline-none focus:ring-1 focus:ring-ring',
             unit && 'pe-8',
+            error && 'border-destructive focus:border-destructive focus:ring-destructive',
           )}
         />
         {unit && (
@@ -1882,7 +1906,46 @@ function NumberRow({
           </span>
         )}
       </div>
-      {hint && <div className="mt-0.5 text-[10px] text-muted-foreground">{hint}</div>}
+      {error && (
+        <div id={errorId} role="status" className="mt-0.5 text-[10px] leading-snug text-destructive">
+          {error}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NumberRow({
+  label,
+  value,
+  unit,
+  placeholder,
+  normalize,
+  onCommit,
+}: {
+  label: string;
+  /** Undefined = not set: the field shows empty (with `placeholder`), not 0. */
+  value: number | undefined;
+  unit?: string;
+  placeholder?: string;
+  normalize?: (n: number) => number | null;
+  /** Called with undefined when the user clears a field that had a value. */
+  onCommit: (v: number | undefined) => void;
+}) {
+  return (
+    <Field label={label}>
+      <NumberInput
+        label={label}
+        shown={value === undefined ? '' : String(value)}
+        unit={unit}
+        placeholder={placeholder}
+        arrows
+        normalize={normalize}
+        onCommit={(n) => {
+          if (n === value) return false;
+          onCommit(n);
+        }}
+      />
     </Field>
   );
 }
@@ -1911,42 +1974,19 @@ function PowerRow({
   const [picked, setPicked] = useState<string | null>(null);
   const unit = picked ?? displayPowerUnit(value, storedUnit);
   const shown = value === undefined ? '' : String(convertPower(value, storedUnit, unit));
-  const draft = useDraft(shown, (text) => {
-    if (text.trim() === '') {
-      if (value !== undefined) onCommit(undefined);
-      return;
-    }
-    const n = parsePowerInput(text, unit, storedUnit);
-    if (n === null) {
-      draft.revert();
-      return;
-    }
-    const suffix = /[a-zA-Z]+\s*$/.exec(text)?.[0].trim().toLowerCase();
-    if (suffix) setPicked(choices.find((c) => c.toLowerCase() === suffix) ?? null);
-    if (n !== value) onCommit(n);
-    else draft.revert();
-  });
-  const ref = useRef<HTMLInputElement>(null);
   return (
     <Field label={label}>
-      <div className="flex gap-1">
-        <input
-          ref={ref}
-          type="text"
-          inputMode="decimal"
-          value={draft.text}
-          onChange={(e) => draft.set(e.target.value)}
-          onFocus={draft.onFocus}
-          onBlur={draft.onBlur}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
-            if (e.key === 'Enter') ref.current?.blur();
-            if (e.key === 'Escape') {
-              draft.revert();
-              ref.current?.blur();
-            }
+      <div className="flex items-start gap-1">
+        <NumberInput
+          label={label}
+          shown={shown}
+          read={(text, locale) => readPowerInput(text, unit, storedUnit, locale)}
+          onCommit={(n, text) => {
+            const suffix = n === undefined ? '' : splitUnit(text)[1].toLowerCase();
+            if (suffix) setPicked(choices.find((c) => c.toLowerCase() === suffix) ?? null);
+            if (n === value) return false;
+            onCommit(n);
           }}
-          className="h-7 w-full min-w-0 rounded-md border border-border/60 bg-background/50 px-2 font-mono text-[11px] tabular-nums focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
         />
         <select
           aria-label={unitLabel}

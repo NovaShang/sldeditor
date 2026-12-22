@@ -257,6 +257,21 @@ useEditorStore.getState().setDiagram(newDiagram);
 fitToContentSoon();
 ```
 
+### Panels that float over the editor
+
+A fit (the Fit button, the automatic fits and these helpers) keeps the drawing clear of whatever covers the canvas. The editor knows its own panels; mark yours with an attribute, and it is measured each time:
+
+| Attribute | Put it on | Effect |
+|---|---|---|
+| `data-ole-occludes` | a panel at the left or right side, e.g. a chat or a parts list | The drawing is fitted into the width beside it. |
+| `data-ole-bottom-chrome` | a bar or sheet along the bottom, in the lower half of the canvas | The drawing is fitted into the height above it. |
+
+```tsx
+{chatOpen && <aside className="chat" data-ole-occludes="">…</aside>}
+```
+
+Set it on the box that is actually painted, only while the panel is visible. The element can be anywhere in the document. A side panel that would leave less than half of the canvas free is ignored, so a small window does not squeeze the drawing into a strip. Nothing refits by itself when a panel opens; call `fitToContentSoon()` if you want that.
+
 ---
 
 ## Data-model types
