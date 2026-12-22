@@ -8,13 +8,16 @@
  *   - the dash pattern of the yellow stripes on a green-yellow (PE) wire;
  *   - the names of the supply rails (named buses: L, N, +24V, 0V…).
  *
- * Every function returns nothing for a single-line document, which is what
- * keeps single-line drawings rendering and exporting exactly as before.
+ * On a single-line document the functions return nothing, which keeps those
+ * drawings rendering and exporting exactly as before. The one exception is
+ * `placeBusNames`, for busbars created with their name shown.
  */
 
 import type { InternalModel } from '../compiler/internal-model';
+import { targetBox } from '../health/present';
 import { pinLabelOf } from '../model/diagram-type';
-import type { DiagramColor, DiagramType, Orientation, TerminalRef } from '../model';
+import type { DiagramColor, DiagramType, LabelMode, Orientation, TerminalRef } from '../model';
+import { elementLabelBoxes, labelBlockWidth } from './element-labels';
 
 type Pt = [number, number];
 
@@ -127,29 +130,44 @@ export interface PlacedBusName {
   text: string;
   x: number;
   y: number;
-  anchor: 'middle' | 'end';
+  anchor: 'start' | 'middle' | 'end';
   color?: DiagramColor;
 }
 
 /**
- * The name of every named bus on a circuit diagram, just outside the start
- * of the rail: left of a horizontal rail (vertically centred on it), above a
- * vertical one. On a circuit diagram the buses ARE the supply rails, and an
- * unnamed-looking rail tells the electrician nothing — whereas a single-line
- * bus carries its name in the device labels around it, which is why
- * single-line documents get none of this. Same type size as element labels;
- * the bus's own ink, as a wire label takes its wire's (both name a
- * potential). Multi-line names use their first line.
+ * The names printed beside buses.
+ *
+ * Circuit diagram: every named bus, just outside the start of the rail: left
+ * of a horizontal rail (vertically centred on it), above a vertical one. The
+ * buses ARE the supply rails there, and an unnamed-looking rail tells the
+ * electrician nothing. Multi-line names use their first line.
+ *
+ * Single-line diagram: the buses that ask for it (`Bus.showName`), name and
+ * rated voltage, along the start of the bar on whichever side is free (see
+ * `placeBarName`).
+ *
+ * Same type size as element labels; the bus's own ink, as a wire label takes
+ * its wire's (both name a potential).
  */
-export function placeBusNames(model: InternalModel, labelFontSize: number): PlacedBusName[] {
-  if (model.diagramType !== 'circuit') return [];
+export function placeBusNames(
+  model: InternalModel,
+  labelFontSize: number,
+  mode: LabelMode = 'all',
+): PlacedBusName[] {
+  const circuit = model.diagramType === 'circuit';
   const out: PlacedBusName[] = [];
   for (const { bus, geometry } of model.buses.values()) {
-    const text = bus.name?.split('\n')[0]?.trim();
+    if (circuit ? bus.showName === false : !bus.showName) continue;
+    const name = bus.name?.split('\n')[0]?.trim() ?? '';
+    const text = circuit ? name : barText(name, mode === 'all' ? bus.params?.Un : undefined);
     if (!text) continue;
     const { axis, at, span } = geometry;
     const half = span / 2;
-    const color = bus.color && bus.color !== 'default' ? bus.color : undefined;
+    const color = bus.color && bus.color !== 'default' ? { color: bus.color } : {};
+    if (!circuit) {
+      out.push({ busId: bus.id, text, ...placeBarName(model, geometry, text, labelFontSize), ...color });
+      continue;
+    }
     out.push(
       axis === 'x'
         ? {
@@ -158,7 +176,7 @@ export function placeBusNames(model: InternalModel, labelFontSize: number): Plac
             x: round(at[0] - half - BUS_NAME_GAP),
             y: round(at[1] + BUS_NAME_CENTRE * labelFontSize),
             anchor: 'end',
-            ...(color ? { color } : {}),
+            ...color,
           }
         : {
             busId: bus.id,
@@ -166,11 +184,77 @@ export function placeBusNames(model: InternalModel, labelFontSize: number): Plac
             x: round(at[0]),
             y: round(at[1] - half - BUS_NAME_GAP),
             anchor: 'middle',
-            ...(color ? { color } : {}),
+            ...color,
           },
     );
   }
   return out;
+}
+
+/** "Bus A · 10kV"; the voltage is left out when the name says one already. */
+function barText(name: string, Un: unknown): string {
+  const volts = typeof Un === 'number' && Un > 0 && !/\d\s*k?V\b/i.test(name) ? `${Un}kV` : '';
+  return [name, volts].filter(Boolean).join(' · ');
+}
+
+/** Ink extent of one placed name, for framing an export. */
+export function busNameBox(n: PlacedBusName, fontSize: number): { x0: number; x1: number; y0: number; y1: number } {
+  const w = labelBlockWidth([n.text], fontSize);
+  const x0 = n.anchor === 'end' ? n.x - w : n.anchor === 'middle' ? n.x - w / 2 : n.x;
+  return { x0, x1: x0 + w, y0: n.y - fontSize, y1: n.y };
+}
+
+/**
+ * Where a busbar's name goes on a single-line diagram: above the start of the
+ * bar, where incoming feeders rarely are; below it, or above or below its far
+ * end, when a wire, a device or a label is in the way; off its start when the
+ * bar is crowded all round.
+ */
+function placeBarName(
+  model: InternalModel,
+  g: { axis: 'x' | 'y'; at: [number, number]; span: number },
+  text: string,
+  fs: number,
+): { x: number; y: number; anchor: 'start' | 'middle' | 'end' } {
+  const [cx, cy] = g.at;
+  const half = g.span / 2;
+  const up = cy - BUS_NAME_GAP;
+  const down = cy + BUS_NAME_GAP + CAP_HEIGHT * fs;
+  const spots: { x: number; y: number; anchor: 'start' | 'middle' | 'end' }[] =
+    g.axis === 'x'
+      ? [
+          { x: cx - half, y: up, anchor: 'start' },
+          { x: cx - half, y: down, anchor: 'start' },
+          { x: cx + half, y: up, anchor: 'end' },
+          { x: cx + half, y: down, anchor: 'end' },
+          { x: cx - half - BUS_NAME_GAP, y: cy + BUS_NAME_CENTRE * fs, anchor: 'end' },
+        ]
+      : [
+          { x: cx, y: cy - half - BUS_NAME_GAP, anchor: 'middle' },
+          { x: cx + BUS_NAME_GAP, y: cy - half + CAP_HEIGHT * fs, anchor: 'start' },
+          { x: cx - BUS_NAME_GAP, y: cy - half + CAP_HEIGHT * fs, anchor: 'end' },
+          { x: cx, y: cy + half + BUS_NAME_GAP + CAP_HEIGHT * fs, anchor: 'middle' },
+        ];
+  const taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  for (const r of model.wireRenders.values()) {
+    for (let i = 0; i < r.path.length - 1; i++) {
+      const [a, b] = [r.path[i], r.path[i + 1]];
+      taken.push({ x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]) });
+    }
+  }
+  for (const id of model.elements.keys()) {
+    const b = targetBox(model, id);
+    if (b) taken.push({ x0: b.minX, x1: b.maxX, y0: b.minY, y1: b.maxY });
+  }
+  for (const l of elementLabelBoxes(model, { labelFontSize: fs }).values()) {
+    taken.push({ x0: l.x1, x1: l.x2, y0: l.y1, y1: l.y2 });
+  }
+  const free = spots.find((s) => {
+    const b = busNameBox({ busId: '', text, ...s }, fs);
+    return !taken.some((t) => t.x0 < b.x1 + 1 && t.x1 > b.x0 - 1 && t.y0 < b.y1 && t.y1 > b.y0);
+  });
+  const s = free ?? spots[0];
+  return { x: round(s.x), y: round(s.y), anchor: s.anchor };
 }
 
 // ---- Solder dots --------------------------------------------------------------

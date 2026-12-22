@@ -304,8 +304,8 @@ export function buildExportDxf(
       if (!keptElements.has(pin.ref.slice(0, pin.ref.indexOf('.')))) continue;
       w.text(LAYER_LABELS, worldToDxf([pin.x, pin.y]), pin.text, pinFs, 0, false, pin.anchor);
     }
-    // Rail names (circuit diagrams only), in the bus's ink.
-    for (const n of placeBusNames(model, labelFs)) {
+    // Busbar and rail names, in the bus's ink.
+    for (const n of placeBusNames(model, labelFs, mode)) {
       // Follows its rail: kept whenever the bus is.
       const g = model.buses.get(n.busId)?.geometry;
       if (g) {

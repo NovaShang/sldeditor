@@ -14,6 +14,7 @@ import {
   restoreDraftBackup,
   useEditorStore,
 } from '../store';
+import { useNotice } from './use-notice';
 
 export interface FileBackupItem {
   id: string;
@@ -86,7 +87,9 @@ export function useFileActions(): FileActions {
     try {
       const { diagram, fileSession } = useEditorStore.getState();
       const session = await saveDiagram(diagram, fileSession);
-      if (session) setFileSession(session);
+      if (!session) return;
+      setFileSession(session);
+      useNotice.getState().show(t('topbar.file.saved', { name: session.name }));
     } catch (e) {
       alert(t('topbar.file.saveFailed', { err: (e as Error).message }));
     }
@@ -96,7 +99,9 @@ export function useFileActions(): FileActions {
     try {
       const { diagram, fileSession } = useEditorStore.getState();
       const session = await saveDiagram(diagram, fileSession, { saveAs: true });
-      if (session) setFileSession(session);
+      if (!session) return;
+      setFileSession(session);
+      useNotice.getState().show(t('topbar.file.saved', { name: session.name }));
     } catch (e) {
       alert(t('topbar.file.saveFailed', { err: (e as Error).message }));
     }

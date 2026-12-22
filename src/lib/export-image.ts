@@ -47,6 +47,7 @@ import { exportInk, PE_STRIPE } from './colors';
 import {
   circuitSolderDots,
   pinLabelFontSize,
+  busNameBox,
   placeBusNames,
   placePinLabels,
   PE_STRIPE_DASHARRAY,
@@ -299,8 +300,8 @@ export function buildExportSvg(
       }
       out.push('  </g>');
     }
-    // Supply-rail names (circuit diagrams only), in the element-label type.
-    const rails = placeBusNames(model, labelFs);
+    // Busbar and supply-rail names, in the element-label type.
+    const rails = placeBusNames(model, labelFs, labelMode);
     if (rails.length > 0) {
       out.push(
         `  <g fill="black" font-family="ui-sans-serif, system-ui, sans-serif" font-size="${labelFs}" paint-order="stroke" stroke="${halo}" stroke-width="2" stroke-linejoin="round">`,
@@ -716,12 +717,11 @@ export function computeContentBbox(model: InternalModel, opts: ExportOptions): B
       update(x0, p.y - pinFs);
       update(x0 + w, p.y);
     }
-    // Rail names (circuit diagrams only).
-    for (const n of placeBusNames(model, labelFs)) {
-      const w = labelBlockWidth([n.text], labelFs);
-      const x0 = n.anchor === 'end' ? n.x - w : n.x - w / 2;
-      update(x0, n.y - labelFs);
-      update(x0 + w, n.y);
+    // Busbar and rail names.
+    for (const n of placeBusNames(model, labelFs, labelMode)) {
+      const b = busNameBox(n, labelFs);
+      update(b.x0, b.y0);
+      update(b.x1, b.y1);
     }
   }
 

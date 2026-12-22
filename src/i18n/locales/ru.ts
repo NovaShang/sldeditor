@@ -33,6 +33,8 @@ export const ui: UiTable = {
   'topbar.file.openFailed': 'Не удалось открыть: {err}',
   'topbar.file.saveFailed': 'Не удалось сохранить: {err}',
   'topbar.file.fileDescription': 'Схема OneLineEditor',
+  'topbar.export.empty': 'Пока ничего не нарисовано',
+  'topbar.file.saved': 'Сохранено: {name}',
   'outline.title': 'Структура',
   'outline.collapse': 'Свернуть',
   'outline.collapseAria': 'Свернуть структуру',
@@ -413,6 +415,7 @@ export const ui: UiTable = {
   'contacts.main': "Добавить главные контакты (3 полюса)",
   'contacts.listTitle': "Контакты {tag}",
   'contacts.none': "Контакты ещё не нарисованы",
+  'contacts.page': 'лист {n}/{total}',
   'quickInsert.placeholder': "Поиск символов, Enter — разместить…",
   'quickInsert.aria': "Вставить символ в позицию курсора",
   'quickInsert.empty': "Нет подходящих символов",
@@ -456,6 +459,14 @@ export const ui: UiTable = {
   'onboard.rail.title': 'Шины питания: L / N, +24V / 0V',
   'onboard.rail.body': 'Нарисуйте каждую шину питания инструментом «Шина питания» (B), затем выберите на панели L, N, +24V, 0V… — имя и цвет задаются одним нажатием. Ветви, перетащенные на шину, подключаются к ней.',
   'onboard.dismiss': 'Понятно',
+  'pin.ac': 'Сторона AC',
+  'pin.dc': 'Сторона DC',
+  'pin.in': 'Вход',
+  'pin.out': 'Выход',
+  'pin.pv': 'Сторона ФЭМ (DC)',
+  'pin.battery': 'Сторона батареи (DC)',
+  'pin.pe': 'PE (защитная земля)',
+  'pin.n': 'N (нейтраль)',
 };
 
 export const library: Record<string, string> = {

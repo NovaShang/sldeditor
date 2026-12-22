@@ -97,6 +97,19 @@ export async function openDiagram(): Promise<{
   });
 }
 
+/** What a file is called before the user names it: the drawing's title. */
+const nameFor = (d: DiagramFile, session: FileSession | null): string => {
+  if (session?.name) return session.name;
+  // The characters no file system takes, and dots a name may not end with.
+  const title = (d.meta?.title ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .slice(0, 80)
+    .replace(/^[\s.]+|[\s.]+$/g, '');
+  return `${title || 'diagram'}.json`;
+};
+
 /**
  * Save a DiagramFile to disk. With an existing handle and `saveAs=false`,
  * overwrites in place; otherwise prompts for a destination (or downloads in
@@ -109,6 +122,7 @@ export async function saveDiagram(
   options: { saveAs?: boolean } = {},
 ): Promise<FileSession | null> {
   const text = serialize(diagram);
+  const name = nameFor(diagram, session);
 
   if (!options.saveAs && session?.handle) {
     const writable = await session.handle.createWritable();
@@ -121,7 +135,7 @@ export async function saveDiagram(
     let handle: FileSystemFileHandle;
     try {
       handle = await window.showSaveFilePicker!({
-        suggestedName: session?.name ?? 'diagram.json',
+        suggestedName: name,
         types: [{ description: t('topbar.file.fileDescription'), accept: ACCEPT }],
       });
     } catch (e) {
@@ -138,8 +152,8 @@ export async function saveDiagram(
   // it). We can't track a real handle.
   await saveFile(
     new Blob([text], { type: 'application/json' }),
-    session?.name ?? 'diagram.json',
+    name,
     'application/json',
   );
-  return session ?? { name: 'diagram.json' };
+  return session ?? { name };
 }

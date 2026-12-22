@@ -16,6 +16,8 @@ import { useHostActions } from '../hooks/use-host-actions';
 import { useT } from '../i18n';
 import { useHealth } from '../health/use-health';
 import { formatLoad, issueText, markerPoint, targetBox } from '../health/present';
+import { placeBusNames } from '../lib/circuit-marks';
+import { resolveLabelFontSize } from '../lib/element-labels';
 import type { HealthIssue } from '../health';
 
 /** Bound the marker count on pathological drawings (hundreds of broken
@@ -34,6 +36,8 @@ export function HealthLayer() {
   const report = useHealth();
   const panelOpen = usePanels((s) => s.healthOpen);
   const focus = usePanels((s) => s.healthFocus);
+  const labelMode = useEditorStore((s) => s.diagram.meta?.labelMode ?? 'all');
+  const labelFs = useEditorStore((s) => resolveLabelFontSize(s.diagram.meta?.labelFontSize));
   const t = useT();
   if (!on || readOnly || !report.hasModel) return null;
 
@@ -50,6 +54,14 @@ export function HealthLayer() {
 
   // Load totals are single-line only (see HealthControls).
   const loads = internal.diagramType === 'circuit' ? [] : report.loads;
+  // Bars whose own name stands above their start: the figure goes on top.
+  const named = new Set(
+    loads.length === 0 || labelMode === 'off'
+      ? []
+      : placeBusNames(internal, labelFs, labelMode)
+          .filter((n) => n.anchor === 'start' && n.y < (internal.buses.get(n.busId)?.geometry.at[1] ?? 0))
+          .map((n) => n.busId),
+  );
   const figures = loads.flatMap((l) => {
     // Nothing rated yet: a "0 kW" on the drawing would read as a result.
     // The panel still says how many loads are missing a rating.
@@ -63,7 +75,7 @@ export function HealthLayer() {
     const text = `Σ ${kw} kW${pct}${partial}`;
     const over = (l.loadingPct ?? 0) > 100;
     // Buses: above the left end.
-    if (isBus) return [{ key: l.targetId, at: [box.minX, box.minY - 5] as [number, number], anchor: 'start' as const, text, over }];
+    if (isBus) return [{ key: l.targetId, at: [box.minX, box.minY - 5 - (named.has(l.targetId) ? labelFs + 3 : 0)] as [number, number], anchor: 'start' as const, text, over }];
     // Devices: left of the symbol, clear of the name/params block, which sits
     // on the right — unless a neighbour is there (two transformers side by
     // side: the figure landed on the first one's labels). Then below it.

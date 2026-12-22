@@ -27,6 +27,7 @@ import { OneLineEditor, type OneLineEditorProps } from 'sldeditor';
 | `diagram` | `DiagramFile?` | Initial state. **Only seeded if the store is empty** — preserves in-progress work across remounts. Use the store directly to force-replace. |
 | `locale` | `'en' \| 'zh'?` | Force UI language. Falls back to localStorage / `navigator.language`. |
 | `theme` | `'light' \| 'dark'?` | Force color mode. Falls back to localStorage / `prefers-color-scheme`. Applied via the `dark` class on `<html>`. |
+| `printDrawing` | `boolean?` | Default `true`: the browser's Print (Ctrl/Cmd+P) prints the drawing, one page per sheet at its paper size, or fitted to one page when it has no sheets. Applies only while the editor fills at least 60 % of the window, so an editor inside an article does not take over printing that article. `false` leaves printing to you. |
 
 ---
 
@@ -189,6 +190,10 @@ const busId = newBusId(diagram);
 const wireId = wireIdFromEnds(endA, endB); // deterministic content-hash
 ```
 
+`newElementId(diagram, kind)` gives short IEC 81346 designations (`QF1`, `FU1`, `KM1`), unique in the drawing. A device keeps its id for good: existing ids are never renamed.
+
+A busbar you create on a single-line diagram shows its name only with `showName: true`, which is what the editor's own busbar tool sets. Without it the drawing looks as it did before the setting existed.
+
 `wireIdFromEnds` is stable: the same endpoint pair always produces the same id, so re-running an importer won't create duplicate wires.
 
 ---
@@ -244,6 +249,35 @@ import {
 } from 'sldeditor';
 ```
 
+### Before you print
+
+A wide drawing shrunk onto A4 prints its labels at half a millimetre, and enlarging them can run them into each other. Ask before you write the file:
+
+```ts
+import { advisePrint, checkPrint, hasDiagramContent, useEditorStore } from 'sldeditor';
+
+const { diagram, internal, applyPrintPlan } = useEditorStore.getState();
+if (!hasDiagramContent(diagram)) return;                 // nothing drawn: say so, write nothing
+
+// Millimetres on paper per canvas unit: the scale your page fit uses.
+const mmPerUnit = Math.min(pageWidthMm / drawingWidth, pageHeightMm / drawingHeight);
+const { small, labelMm, overlaps } = checkPrint(diagram, internal, mmPerUnit);
+
+if (small || overlaps.length > 0) {
+  const plan = advisePrint(diagram, internal);           // smallest paper that reads, A4 upwards
+  if (plan) applyPrintPlan(plan);                        // when the user accepts; one undo step
+  // null: no paper up to A1 is large enough, the drawing needs several sheets
+}
+```
+
+| Function | |
+|---|---|
+| `checkPrint(diagram, internal, mmPerUnit, sheet?)` | `{ labelMm, small, overlaps }`. `small`: labels print below `PRINT_TEXT_MIN_MM`. `overlaps`: pairs of devices whose labels collide because the labels were enlarged; what already touches at the default size is not counted. |
+| `advisePrint(diagram, internal, from?, sheet?)` | `PrintPlan \| null`: paper, orientation, frame and label size with readable labels that stay clear of each other. |
+| `useEditorStore.getState().applyPrintPlan(plan, sheetId?)` | Changes that sheet, or adds one, and sets the label size. Returns the sheet's id. |
+
+For a drawing that has sheets, pass the sheet as the last argument and `MM_PER_UNIT / (sheet.scale ?? 1)` as `mmPerUnit`.
+
 ---
 
 ## Viewport helpers: `fitToContent`, `fitToContentSoon`
@@ -286,5 +320,7 @@ Re-exported from [`src/model`](../src/model) for typed embedders:
 - `TerminalRef`, `PinName`, `ParamValue`
 - Runtime: `Tag`, `TagType`, `TagValue`, `TagQuality`, `TagPrimitive`, `Binding`, `BindableProp`, `Mapping`, `AlarmLevel`, `ResolvedElementProps`
 - Library types: `LibraryEntry`, `LibraryLabelAnchor`, `LibraryParamField`, `LibrarySource`, `LibraryStateField`, `LibraryStretchable`, `LibraryTerminal`
+
+`LibraryParamField` may carry `options` (the only values the field takes, e.g. trip curves B, C, D, K, Z) and `prefixes` (the numeric field whose printed value it goes in front of: `C` + `16` prints `C16`). Pass both on when you describe the library to an agent. `LibraryTerminal.current` is `'ac'` or `'dc'` where the device itself fixes it.
 
 See [data-model.md](./data-model.md) for the full schema.

@@ -33,7 +33,7 @@ import {
   type SheetOrientation,
 } from '../model';
 import { annotationBBox } from './annotation-geom';
-import { pinLabelFontSize, placeBusNames, placePinLabels } from './circuit-marks';
+import { busNameBox, pinLabelFontSize, placeBusNames, placePinLabels } from './circuit-marks';
 import {
   elementLabelBoxes,
   LABEL_FONT_SIZE_MAX,
@@ -127,9 +127,8 @@ export function sheetInkBox(
       if (overlaps(b)) add(b);
     }
     for (const n of placeBusNames(internal, fs)) {
-      const w = labelBlockWidth([n.text], fs);
-      const x0 = n.anchor === 'end' ? n.x - w : n.x - w / 2;
-      const b = { minX: x0, minY: n.y - fs, maxX: x0 + w, maxY: n.y };
+      const { x0, x1, y0, y1 } = busNameBox(n, fs);
+      const b = { minX: x0, minY: y0, maxX: x1, maxY: y1 };
       if (overlaps(b)) add(b);
     }
   }

@@ -36,6 +36,8 @@ export const ui: UiTable = {
   'topbar.file.openFailed': 'فشل الفتح: {err}',
   'topbar.file.saveFailed': 'فشل الحفظ: {err}',
   'topbar.file.fileDescription': 'مخطط OneLineEditor',
+  'topbar.export.empty': 'لم يُرسم شيء بعد',
+  'topbar.file.saved': 'تم حفظ {name}',
 
   'outline.title': 'المخطط التفصيلي',
   'outline.collapse': 'طي',
@@ -428,6 +430,7 @@ export const ui: UiTable = {
   'contacts.main': "إضافة التلامسات الرئيسية (3 أقطاب)",
   'contacts.listTitle': "تلامسات {tag}",
   'contacts.none': "لم تُرسم تلامسات بعد",
+  'contacts.page': 'ورقة {n}/{total}',
   'quickInsert.placeholder': "ابحث عن رمز، Enter للوضع…",
   'quickInsert.aria': "إدراج رمز عند المؤشر",
   'quickInsert.empty': "لا يوجد رمز مطابق",
@@ -475,6 +478,14 @@ export const ui: UiTable = {
   'onboard.rail.title': 'خطوط التغذية: L / N و +24V / 0V',
   'onboard.rail.body': 'ارسم كل خط تغذية بأداة خط التغذية (B)، ثم اختر L أو N أو +24V أو 0V… في اللوحة لضبط الاسم واللون بنقرة واحدة. الفروع المسحوبة إلى خط التغذية تتصل به.',
   'onboard.dismiss': 'فهمت',
+  'pin.ac': 'جانب AC',
+  'pin.dc': 'جانب DC',
+  'pin.in': 'دخل',
+  'pin.out': 'خرج',
+  'pin.pv': 'جانب PV (DC)',
+  'pin.battery': 'جانب البطارية (DC)',
+  'pin.pe': 'PE (الأرضي الواقي)',
+  'pin.n': 'N (المحايد)',
 };
 
 export const library: Record<string, string> = {

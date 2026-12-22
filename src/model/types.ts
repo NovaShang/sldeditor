@@ -233,6 +233,17 @@ export interface Bus {
   name?: string;
   note?: string;
   params?: Record<string, ParamValue>;
+  /**
+   * Print the busbar's name and rated voltage beside it, on canvas and in
+   * every export. The editor sets it on each busbar it creates; a host that
+   * creates busbars should too.
+   *
+   * Absent means no on a single-line diagram: drawings made before this field
+   * existed had their busbars labelled by hand, and must not gain a second
+   * label. On a circuit diagram a rail's name always shows unless this is
+   * `false`.
+   */
+  showName?: boolean;
   /** If absent, auto-layout computes geometry. */
   layout?: BusLayout;
   /** Ink colour. Colour-coding busbars was the single most-asked-for use. */

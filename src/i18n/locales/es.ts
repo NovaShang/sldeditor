@@ -33,6 +33,8 @@ export const ui: UiTable = {
   'topbar.file.openFailed': 'Error al abrir: {err}',
   'topbar.file.saveFailed': 'Error al guardar: {err}',
   'topbar.file.fileDescription': 'Diagrama de OneLineEditor',
+  'topbar.export.empty': 'Aún no hay nada dibujado',
+  'topbar.file.saved': '{name} guardado',
   'outline.title': 'Esquema',
   'outline.collapse': 'Contraer',
   'outline.collapseAria': 'Contraer esquema',
@@ -413,6 +415,7 @@ export const ui: UiTable = {
   'contacts.main': "Añadir contactos principales (3 polos)",
   'contacts.listTitle': "Contactos de {tag}",
   'contacts.none': "Aún no hay contactos dibujados",
+  'contacts.page': 'hoja {n}/{total}',
   'quickInsert.placeholder': "Buscar símbolos, Intro para colocar…",
   'quickInsert.aria': "Insertar un símbolo en el cursor",
   'quickInsert.empty': "Ningún símbolo coincide",
@@ -456,6 +459,14 @@ export const ui: UiTable = {
   'onboard.rail.title': 'Rieles de alimentación: L / N, +24V / 0V',
   'onboard.rail.body': 'Dibuja cada riel de alimentación con la herramienta Riel (B) y elige L, N, +24V, 0V… en el panel: nombre y color en un solo clic. Las ramas que arrastres sobre un riel quedan conectadas.',
   'onboard.dismiss': 'Entendido',
+  'pin.ac': 'Lado de CA',
+  'pin.dc': 'Lado de CC',
+  'pin.in': 'Entrada',
+  'pin.out': 'Salida',
+  'pin.pv': 'Lado FV (CC)',
+  'pin.battery': 'Lado de batería (CC)',
+  'pin.pe': 'PE (tierra de protección)',
+  'pin.n': 'N (neutro)',
 };
 
 export const library: Record<string, string> = {

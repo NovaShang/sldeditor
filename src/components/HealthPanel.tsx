@@ -296,7 +296,7 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
       <button
         type="button"
         onClick={() => go(issue)}
-        className="min-w-0 flex-1 text-left text-[11px] leading-snug text-foreground"
+        className="min-w-0 flex-1 text-start text-[11px] leading-snug text-foreground"
       >
         {issueText(t, internal, issue)}
       </button>
@@ -403,10 +403,10 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
                 type="button"
                 key={l.targetId}
                 onClick={() => locate(l.targetId)}
-                className="flex flex-col gap-0.5 rounded-md px-2 py-1 text-left text-[11px] hover:bg-accent"
+                className="flex flex-col gap-0.5 rounded-md px-2 py-1 text-start text-[11px] hover:bg-accent"
               >
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className="min-w-0 truncate font-medium">{targetName(internal, l.targetId, t)}</span>
+                  <span dir="auto" className="min-w-0 truncate font-medium">{targetName(internal, l.targetId, t)}</span>
                   {l.known > 0 && l.loadingPct !== undefined && (
                     <span className={cn('shrink-0 tabular-nums', l.loadingPct > 100 ? 'text-amber-600' : 'text-muted-foreground')}>
                       {t('health.loading', { pct: Math.round(l.loadingPct), rating: Math.round(l.ratingKVA ?? 0) })}

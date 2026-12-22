@@ -36,6 +36,8 @@ export const ui: UiTable = {
   'topbar.file.openFailed': 'Échec de l\'ouverture : {err}',
   'topbar.file.saveFailed': 'Échec de l\'enregistrement : {err}',
   'topbar.file.fileDescription': 'Schéma OneLineEditor',
+  'topbar.export.empty': 'Rien n’est encore dessiné',
+  'topbar.file.saved': '{name} enregistré',
 
   'outline.title': 'Plan',
   'outline.collapse': 'Réduire',
@@ -428,6 +430,7 @@ export const ui: UiTable = {
   'contacts.main': "Ajouter les contacts principaux (3 pôles)",
   'contacts.listTitle': "Contacts de {tag}",
   'contacts.none': "Aucun contact dessiné",
+  'contacts.page': 'feuille {n}/{total}',
   'quickInsert.placeholder': "Rechercher un symbole, Entrée pour placer…",
   'quickInsert.aria': "Insérer un symbole au curseur",
   'quickInsert.empty': "Aucun symbole correspondant",
@@ -475,6 +478,14 @@ export const ui: UiTable = {
   'onboard.rail.title': 'Rails d\'alimentation : L / N, +24V / 0V',
   'onboard.rail.body': 'Tracez chaque rail d\'alimentation avec l\'outil Rail (B), puis choisissez L, N, +24V, 0V… dans le panneau : nom et couleur en un clic. Les dérivations glissées sur un rail y sont raccordées.',
   'onboard.dismiss': 'Compris',
+  'pin.ac': 'Côté CA',
+  'pin.dc': 'Côté CC',
+  'pin.in': 'Entrée',
+  'pin.out': 'Sortie',
+  'pin.pv': 'Côté PV (CC)',
+  'pin.battery': 'Côté batterie (CC)',
+  'pin.pe': 'PE (terre de protection)',
+  'pin.n': 'N (neutre)',
 };
 
 export const library: Record<string, string> = {

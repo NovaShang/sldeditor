@@ -14,8 +14,9 @@
 
 import { useEffect, type RefObject } from 'react';
 import { useCanvasStoreApi } from '../store';
+import type { TerminalRef } from '../model';
 import { hitElement, hitNode, hitTerminal } from './hit-test';
-import { publishHoverElement } from './hover-bus';
+import { publishHoverElement, publishHoverPin } from './hover-bus';
 
 const C_HOST = 'ole-hover-element-host';
 const C_TERM = 'ole-hover-terminal-on';
@@ -96,6 +97,7 @@ export function useHoverHighlight(
       updateElementHover(hitElement(e.target));
 
       const terminal = hitTerminal(e.target);
+      publishHoverPin(terminal?.includes('.') ? (terminal as TerminalRef) : null);
       let nodeId: string | null = null;
       if (terminal) {
         nodeId = store.getState().internal.terminalToNode.get(terminal) ?? null;
@@ -108,6 +110,7 @@ export function useHoverHighlight(
     const onPointerLeave = () => {
       updateElementHover(null);
       updateNodeHover(null);
+      publishHoverPin(null);
     };
 
     host.addEventListener('pointermove', onPointerMove);

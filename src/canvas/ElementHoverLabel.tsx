@@ -4,6 +4,10 @@
  * element's `<g>` via the DOM (so it tracks pan, zoom, and live drags
  * without re-rendering React). Shows `name (kind)` or just `id` for
  * unnamed elements; portals to body so it isn't clipped.
+ *
+ * On a connection point it leads with what that point is ("AC side", "PE"),
+ * and while a wire is being pulled it does so for the pin the wire will land
+ * on, before the button is let go.
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -12,7 +16,10 @@ import { libraryById } from '../element-library';
 import { useLibT } from '../i18n/library';
 import { useEditorStore } from '../store';
 import type { ElementId } from '../model';
-import { getHoverElement, subscribeHoverElement } from './hover-bus';
+import { useT } from '../i18n';
+import { pinName } from '../i18n/pin-names';
+import { getHoverElement, subscribeHoverElement, subscribeHoverPin } from './hover-bus';
+import { subscribeWireTarget } from './wire-target-bus';
 
 interface Anchor {
   top: number;
@@ -31,7 +38,13 @@ function isCoarsePointer(): boolean {
 
 export function ElementHoverLabel() {
   const libT = useLibT();
-  const [hoverId, setHoverId] = useState<ElementId | null>(getHoverElement());
+  const t = useT();
+  const [bodyId, setHoverId] = useState<ElementId | null>(getHoverElement());
+  const [hoverPin, setHoverPin] = useState<string | null>(null);
+  const [landing, setLanding] = useState<string | null>(null);
+  // The pin a wire snaps to wins: the pointer may still be beside it.
+  const pinRef = landing ?? hoverPin;
+  const hoverId = landing ? landing.slice(0, landing.indexOf('.')) : bodyId;
   const [shown, setShown] = useState(false);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const labelRef = useRef<HTMLDivElement>(null);
@@ -42,7 +55,12 @@ export function ElementHoverLabel() {
   // delayed-show smooths that out without making the tooltip feel laggy on
   // a steady hover.
   useEffect(() => {
-    return subscribeHoverElement((id) => setHoverId(id));
+    const offs = [
+      subscribeHoverElement(setHoverId),
+      subscribeHoverPin(setHoverPin),
+      subscribeWireTarget((w) => setLanding(w?.ref?.includes('.') ? w.ref : null)),
+    ];
+    return () => offs.forEach((off) => off());
   }, []);
 
   useEffect(() => {
@@ -62,6 +80,9 @@ export function ElementHoverLabel() {
     if (!hoverId) return null;
     return s.diagram.elements.find((e) => e.id === hoverId) ?? null;
   });
+
+  const library = useEditorStore((s) => s.internal.library);
+  const circuit = useEditorStore((s) => s.internal.diagramType === 'circuit');
 
   // Reposition each frame while shown — handles pan/zoom/drag without React.
   useLayoutEffect(() => {
@@ -99,7 +120,11 @@ export function ElementHoverLabel() {
 
   if (coarse) return null;
   if (!shown || !hoverId || !elementName) return null;
-  const lib = libraryById[elementName.kind];
+  const lib = library.get(elementName.kind) ?? libraryById[elementName.kind];
+  const pin =
+    pinRef?.startsWith(`${hoverId}.`) === true
+      ? pinName(t, elementName, lib, pinRef.slice(hoverId.length + 1), circuit)
+      : null;
   const display = elementName.name ?? elementName.id;
   // Localised: `lib.name` is the Chinese source string, which every locale
   // used to see here.
@@ -120,7 +145,17 @@ export function ElementHoverLabel() {
           transition: 'opacity 80ms ease-out',
         }}
       >
-        <span className="font-medium text-foreground">{display}</span>
+        {pin && (
+          <>
+            <span className="font-semibold text-foreground" data-pin-name="">
+              {pin}
+            </span>
+            <span className="text-muted-foreground/80">·</span>
+          </>
+        )}
+        <span className={pin ? 'text-foreground' : 'font-medium text-foreground'} dir="auto">
+          {display}
+        </span>
         {showId && (
           <span className="font-mono text-[10px] text-muted-foreground">
             {elementName.id}

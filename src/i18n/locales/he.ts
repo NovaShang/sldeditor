@@ -33,6 +33,8 @@ export const ui: UiTable = {
   'topbar.file.openFailed': 'פתיחה נכשלה: {err}',
   'topbar.file.saveFailed': 'שמירה נכשלה: {err}',
   'topbar.file.fileDescription': 'תרשים OneLineEditor',
+  'topbar.export.empty': 'עדיין לא צויר דבר',
+  'topbar.file.saved': '{name} נשמר',
   'outline.title': 'מבנה',
   'outline.collapse': 'כווץ',
   'outline.collapseAria': 'כווץ את המבנה',
@@ -413,6 +415,7 @@ export const ui: UiTable = {
   'contacts.main': "הוספת מגעים ראשיים (3 קטבים)",
   'contacts.listTitle': "המגעים של {tag}",
   'contacts.none': "עדיין לא צוירו מגעים",
+  'contacts.page': 'גיליון {n}/{total}',
   'quickInsert.placeholder': "חיפוש סמלים, Enter למיקום…",
   'quickInsert.aria': "הוספת סמל במיקום הסמן",
   'quickInsert.empty': "אין סמל תואם",
@@ -456,6 +459,14 @@ export const ui: UiTable = {
   'onboard.rail.title': 'פסי הזנה: L / N, +24V / 0V',
   'onboard.rail.body': 'שרטטו כל פס הזנה בכלי פס הזנה (B), ואז בחרו בלוח L, N, +24V, 0V… — השם והצבע נקבעים בלחיצה אחת. ענפים שנגררים אל פס הזנה מתחברים אליו.',
   'onboard.dismiss': 'הבנתי',
+  'pin.ac': 'צד AC',
+  'pin.dc': 'צד DC',
+  'pin.in': 'כניסה',
+  'pin.out': 'יציאה',
+  'pin.pv': 'צד PV (DC)',
+  'pin.battery': 'צד הסוללה (DC)',
+  'pin.pe': 'PE (הארקת מגן)',
+  'pin.n': 'N (אפס)',
 };
 
 export const library: Record<string, string> = {

@@ -33,6 +33,8 @@ export const ui: UiTable = {
   'topbar.file.openFailed': 'Falha ao abrir: {err}',
   'topbar.file.saveFailed': 'Falha ao salvar: {err}',
   'topbar.file.fileDescription': 'Diagrama OneLineEditor',
+  'topbar.export.empty': 'Ainda não há nada desenhado',
+  'topbar.file.saved': '{name} salvo',
   'outline.title': 'Estrutura',
   'outline.collapse': 'Recolher',
   'outline.collapseAria': 'Recolher estrutura',
@@ -413,6 +415,7 @@ export const ui: UiTable = {
   'contacts.main': "Adicionar contatos principais (3 polos)",
   'contacts.listTitle': "Contatos de {tag}",
   'contacts.none': "Nenhum contato desenhado ainda",
+  'contacts.page': 'folha {n}/{total}',
   'quickInsert.placeholder': "Pesquisar símbolos, Enter para posicionar…",
   'quickInsert.aria': "Inserir um símbolo no cursor",
   'quickInsert.empty': "Nenhum símbolo correspondente",
@@ -456,6 +459,14 @@ export const ui: UiTable = {
   'onboard.rail.title': 'Trilhos de alimentação: L / N, +24V / 0V',
   'onboard.rail.body': 'Desenhe cada trilho de alimentação com a ferramenta Trilho (B) e escolha L, N, +24V, 0V… no painel — nome e cor num só clique. Ramais arrastados sobre um trilho ficam conectados.',
   'onboard.dismiss': 'Entendi',
+  'pin.ac': 'Lado CA',
+  'pin.dc': 'Lado CC',
+  'pin.in': 'Entrada',
+  'pin.out': 'Saída',
+  'pin.pv': 'Lado FV (CC)',
+  'pin.battery': 'Lado da bateria (CC)',
+  'pin.pe': 'PE (terra de proteção)',
+  'pin.n': 'N (neutro)',
 };
 
 export const library: Record<string, string> = {

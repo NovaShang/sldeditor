@@ -36,6 +36,8 @@ export const ui: UiTable = {
   'topbar.file.openFailed': '開けませんでした：{err}',
   'topbar.file.saveFailed': '保存に失敗しました：{err}',
   'topbar.file.fileDescription': 'OneLineEditor 図面',
+  'topbar.export.empty': 'まだ何も描かれていません',
+  'topbar.file.saved': '{name} を保存しました',
 
   'outline.title': 'アウトライン',
   'outline.collapse': '折りたたむ',
@@ -428,6 +430,7 @@ export const ui: UiTable = {
   'contacts.main': "主接点（3極）を追加",
   'contacts.listTitle': "{tag} の接点",
   'contacts.none': "接点はまだありません",
+  'contacts.page': 'シート {n}/{total}',
   'quickInsert.placeholder': "シンボルを検索、Enter で配置…",
   'quickInsert.aria': "カーソル位置にシンボルを挿入",
   'quickInsert.empty': "一致するシンボルがありません",
@@ -475,6 +478,14 @@ export const ui: UiTable = {
   'onboard.rail.title': '電源ライン：L / N、+24V / 0V',
   'onboard.rail.body': '電源ラインツール（B）で各電源ラインを描き、パネルで L、N、+24V、0V などを選ぶと名前と色が一度に設定されます。ライン上へドラッグした分岐は接続されます。',
   'onboard.dismiss': '了解',
+  'pin.ac': '交流側',
+  'pin.dc': '直流側',
+  'pin.in': '入力',
+  'pin.out': '出力',
+  'pin.pv': 'PV 側（直流）',
+  'pin.battery': '蓄電池側（直流）',
+  'pin.pe': 'PE（保護接地）',
+  'pin.n': 'N（中性線）',
 };
 
 export const library: Record<string, string> = {

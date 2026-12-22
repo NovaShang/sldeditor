@@ -36,6 +36,8 @@ export const ui: UiTable = {
   'topbar.file.openFailed': 'Öffnen fehlgeschlagen: {err}',
   'topbar.file.saveFailed': 'Speichern fehlgeschlagen: {err}',
   'topbar.file.fileDescription': 'OneLineEditor-Diagramm',
+  'topbar.export.empty': 'Noch nichts gezeichnet',
+  'topbar.file.saved': '{name} gespeichert',
 
   'outline.title': 'Gliederung',
   'outline.collapse': 'Einklappen',
@@ -428,6 +430,7 @@ export const ui: UiTable = {
   'contacts.main': "Hauptkontakte (3-polig) hinzufügen",
   'contacts.listTitle': "Kontakte von {tag}",
   'contacts.none': "Noch keine Kontakte gezeichnet",
+  'contacts.page': 'Blatt {n}/{total}',
   'quickInsert.placeholder': "Symbole suchen, Enter zum Platzieren…",
   'quickInsert.aria': "Symbol am Cursor einfügen",
   'quickInsert.empty': "Kein passendes Symbol",
@@ -475,6 +478,14 @@ export const ui: UiTable = {
   'onboard.rail.title': 'Versorgungsschienen: L / N, +24V / 0V',
   'onboard.rail.body': 'Jede Versorgungsschiene mit dem Werkzeug Schiene (B) zeichnen, dann im Panel L, N, +24V, 0V … wählen — das setzt Name und Farbe in einem Klick. Auf eine Schiene gezogene Abzweige werden angeschlossen.',
   'onboard.dismiss': 'Verstanden',
+  'pin.ac': 'AC-Seite',
+  'pin.dc': 'DC-Seite',
+  'pin.in': 'Eingang',
+  'pin.out': 'Ausgang',
+  'pin.pv': 'PV-Seite (DC)',
+  'pin.battery': 'Batterieseite (DC)',
+  'pin.pe': 'PE (Schutzleiter)',
+  'pin.n': 'N (Neutralleiter)',
 };
 
 export const library: Record<string, string> = {

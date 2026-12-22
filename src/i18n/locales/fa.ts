@@ -36,6 +36,8 @@ export const ui: UiTable = {
   'topbar.file.openFailed': 'باز کردن ناموفق بود: {err}',
   'topbar.file.saveFailed': 'ذخیره ناموفق بود: {err}',
   'topbar.file.fileDescription': 'نمودار OneLineEditor',
+  'topbar.export.empty': 'هنوز چیزی رسم نشده است',
+  'topbar.file.saved': '{name} ذخیره شد',
 
   'outline.title': 'طرح کلی',
   'outline.collapse': 'جمع کردن',
@@ -428,6 +430,7 @@ export const ui: UiTable = {
   'contacts.main': "افزودن کنتاکت‌های اصلی (۳ پل)",
   'contacts.listTitle': "کنتاکت‌های {tag}",
   'contacts.none': "هنوز کنتاکتی رسم نشده",
+  'contacts.page': 'برگه {n}/{total}',
   'quickInsert.placeholder': "جستجوی نماد، Enter برای قرار دادن…",
   'quickInsert.aria': "درج نماد در محل نشانگر",
   'quickInsert.empty': "نماد مطابقی یافت نشد",
@@ -475,6 +478,14 @@ export const ui: UiTable = {
   'onboard.rail.title': 'خطوط تغذیه: L / N، +24V / 0V',
   'onboard.rail.body': 'هر خط تغذیه را با ابزار خط تغذیه (B) رسم کنید، سپس در پنل L، N، +24V، 0V… را انتخاب کنید تا نام و رنگ با یک کلیک تنظیم شوند. انشعاب‌هایی که روی خط تغذیه کشیده شوند به آن متصل می‌شوند.',
   'onboard.dismiss': 'متوجه شدم',
+  'pin.ac': 'سمت AC',
+  'pin.dc': 'سمت DC',
+  'pin.in': 'ورودی',
+  'pin.out': 'خروجی',
+  'pin.pv': 'سمت PV (DC)',
+  'pin.battery': 'سمت باتری (DC)',
+  'pin.pe': 'PE (زمین حفاظتی)',
+  'pin.n': 'N (نول)',
 };
 
 export const library: Record<string, string> = {

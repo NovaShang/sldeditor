@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { EditorShell } from './components/EditorShell';
 import { fitToContentSoon, useKeyboardShortcuts } from './canvas';
 import type { DiagramFile } from './model';
@@ -6,6 +6,7 @@ import { hasDiagramContent, keepTabDraft, useEditorStore } from './store';
 import { useLocale, type Locale } from './i18n';
 import { applyTheme, type Theme } from './hooks/use-theme';
 import { useHostActions, type HealthEvent, type HostMenuItem } from './hooks/use-host-actions';
+import { usePrintDrawing } from './hooks/use-print-drawing';
 import { useToolUseReporter, type ToolUseEvent } from './hooks/use-tool-use';
 
 export interface OneLineEditorProps {
@@ -63,6 +64,12 @@ export interface OneLineEditorProps {
    * originals with `:has([data-ole-unified-bar])`.
    */
   menuItems?: readonly HostMenuItem[];
+  /**
+   * The browser's Print (Ctrl/Cmd+P) prints the drawing, one page per sheet,
+   * instead of the web page around it. On by default; it applies only while
+   * the editor fills most of the window. `false` leaves printing to the host.
+   */
+  printDrawing?: boolean;
 }
 
 const NO_ITEMS: readonly HostMenuItem[] = [];
@@ -78,8 +85,11 @@ export function OneLineEditor({
   onExportSheet,
   onToolUse,
   menuItems,
+  printDrawing = true,
 }: OneLineEditorProps) {
   useToolUseReporter(onToolUse, readOnly);
+  const rootRef = useRef<HTMLDivElement>(null);
+  usePrintDrawing(rootRef, printDrawing);
 
   useEffect(() => {
     useHostActions.getState().setHostActions({
@@ -149,7 +159,7 @@ export function OneLineEditor({
   useKeyboardShortcuts();
 
   return (
-    <div className={`ole-root ${className ?? 'h-full w-full'}`}>
+    <div ref={rootRef} className={`ole-root ${className ?? 'h-full w-full'}`}>
       <EditorShell />
     </div>
   );

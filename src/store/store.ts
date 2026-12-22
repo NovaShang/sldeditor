@@ -1646,6 +1646,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     get().dispatch((d) => {
       const bus: Bus = {
         id,
+        // A circuit diagram shows every rail's name as it is.
+        ...(isCircuitDiagram(d) ? {} : { showName: true }),
         layout: rot !== undefined ? { at, span, rot } : { at, span },
       };
       return {

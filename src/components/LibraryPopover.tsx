@@ -426,7 +426,7 @@ function ElementRow({
           dangerouslySetInnerHTML={{ __html: entry.svg }}
         />
       </div>
-      <span className="truncate text-xs text-foreground/80 group-hover:text-accent-foreground">
+      <span className="line-clamp-2 min-w-0 text-xs leading-tight text-foreground/80 group-hover:text-accent-foreground">
         {name}
       </span>
       {custom && (

@@ -12,11 +12,12 @@ import { useFitToViewport } from './ui/popover-fit';
 import { useT } from '../i18n';
 import { downloadDxf } from '../lib/export-dxf';
 import { downloadPng, downloadSvg } from '../lib/export-image';
-import { useEditorStore } from '../store';
+import { hasDiagramContent, useEditorStore } from '../store';
 
 export function ExportMenu() {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const empty = useEditorStore((s) => !hasDiagramContent(s.diagram));
   const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   useFitToViewport(panelRef, ref, open, 'down');
@@ -69,6 +70,8 @@ export function ExportMenu() {
         className="gap-1.5"
         aria-haspopup="menu"
         aria-expanded={open}
+        disabled={empty}
+        title={empty ? t('topbar.export.empty') : undefined}
         onClick={() => setOpen((v) => !v)}
       >
         <Download />
@@ -84,7 +87,7 @@ export function ExportMenu() {
             type="button"
             role="menuitem"
             onClick={exportAs('svg')}
-            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground [&>svg]:size-4"
+            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-start text-sm hover:bg-accent hover:text-accent-foreground [&>svg]:size-4"
           >
             <FileType />
             <span className="flex-1">SVG</span>
@@ -93,7 +96,7 @@ export function ExportMenu() {
             type="button"
             role="menuitem"
             onClick={exportAs('png')}
-            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground [&>svg]:size-4"
+            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-start text-sm hover:bg-accent hover:text-accent-foreground [&>svg]:size-4"
           >
             <FileImage />
             <span className="flex-1">PNG (2×)</span>
@@ -102,7 +105,7 @@ export function ExportMenu() {
             type="button"
             role="menuitem"
             onClick={exportAs('dxf')}
-            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground [&>svg]:size-4"
+            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-start text-sm hover:bg-accent hover:text-accent-foreground [&>svg]:size-4"
           >
             <FileBox />
             <span className="flex-1">DXF</span>
