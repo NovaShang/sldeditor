@@ -1,5 +1,32 @@
 # sldeditor
 
+## 0.49.0
+
+### Minor Changes
+
+- [#108](https://github.com/NovaShang/sldeditor/pull/108) [`7a2fbff`](https://github.com/NovaShang/sldeditor/commit/7a2fbff3cb1745ed237b49f3fa3c5517d654f396) Thanks [@NovaShang](https://github.com/NovaShang)! - Drawings that say what is electrically true, and print so they can be read.
+  - Right-click on a wire acts on that wire only; disconnecting everything joined there is a separate entry with the count.
+  - Pins that meet when a device is dropped or placed are connected, with a preview and in one undo step.
+  - New devices get short IEC 81346 designations, unique in the drawing. Existing ones keep theirs.
+  - Breakers show the trip curve ("C16" can be typed as it is said); residual-current devices show rated current, poles and 30 mA.
+  - The drawing check compares ratings with the load behind them, finds DC-only devices on the AC side, knows switches and push-buttons need no coil, and says what it checked.
+  - Connection points of converters are named (AC, DC, PV, battery, PE, N) on hover and while wiring.
+  - Labels that would print too small or into each other are reported, with the paper that solves it: `checkPrint`, `advisePrint`, `applyPrintPlan`.
+  - The browser's Print prints the drawing, one page per sheet (`printDrawing={false}` turns it off).
+  - New busbars show their name and voltage; `Bus.showName` switches it.
+  - The energy meter and the motor starter reach their connection points.
+  - Power fields start in kW or kVA; small loads keep a decimal; the export menu is off while nothing is drawn; a saved file is named after the drawing; a relay's contacts say which sheet they are on; names and shortcuts read correctly in right-to-left languages; long names wrap in the library.
+  - Opening a file that is not a drawing (a picture, PDF, DXF or damaged JSON) says in one sentence what can be opened, and leaves the drawing as it is.
+
+- [#108](https://github.com/NovaShang/sldeditor/pull/108) [`13e9137`](https://github.com/NovaShang/sldeditor/commit/13e913781b8a28cdf05340ad2659d61b142df870) Thanks [@NovaShang](https://github.com/NovaShang)! - Drawing with a finger works for more than one symbol or wire.
+  - Wire and Place stay in hand on phones until you press Done, on a strip above the toolbar that also names the symbol and lets you change it. The library and the property sheet stay out of the way meanwhile.
+  - With the Pan or Select tool, a finger drag that starts on a pin draws a wire. It no longer moves the device; drag the middle of the device for that.
+  - Tapping Place on a phone always opens the library. A symbol lands when the finger lifts, so pinching to zoom no longer leaves one behind, and pinching with the Wire tool no longer draws a stray wire.
+  - Undo has its own button above the phone toolbar and on the property sheet.
+  - Turning a phone or tablet fits the drawing again unless you have zoomed by hand. Fitting on an upright phone uses more of the width, and pins are hidden while the drawing is zoomed far out.
+  - A phone on its side gets the property panel as a full-height column, a quick-start card that fits, and the toolbar beside the panel.
+  - Larger touch targets on the selection toolbar and in the library, no keyboard shortcuts on touch screens, and separate icons for More and View.
+
 ## 0.48.0
 
 ### Minor Changes
