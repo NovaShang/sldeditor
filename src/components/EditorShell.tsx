@@ -5,7 +5,7 @@ import { tierForWidth, useObservedWidth } from '../hooks/editor-tier';
 import { BottomBarProvider } from '../hooks/bottom-bar-provider';
 import { EditorTierProvider } from '../hooks/use-editor-tier';
 import { usePhoneLandscape } from '../hooks/use-media-query';
-import { finishTextEdit, openTextEditNode } from '../canvas/text-edit';
+import { finishTextEdit, openTextEditNode, releaseHeldKey } from '../canvas/text-edit';
 import { isTextEntry } from '../lib/text-entry';
 import { useEditorStore } from '../store';
 import { ContextMenuHost, useContextMenu } from './ContextMenu';
@@ -70,6 +70,7 @@ function useFocusGuards() {
       if (!openTextEditNode()?.contains(t) && !t.closest('[data-text-edit-toolbar]')) {
         finishTextEdit();
       }
+      releaseHeldKey();
       if (!t.closest('.ole-canvas-root')) return;
       const active = document.activeElement as HTMLElement | null;
       if (!active || active === document.body) return;

@@ -65,8 +65,9 @@ import {
   wireIdFromEnds,
 } from './id-allocator';
 import { normalizePath } from '../model/wire-path';
+import { showEditedBus } from './bus-label';
 import { healSeries } from './series';
-import { clampSymbolScale } from '../model';
+import { annotationKind, clampSymbolScale } from '../model';
 import { numberWiresByPotential } from '../model/wire-numbers';
 import { isCircuitDiagram } from '../model/diagram-type';
 import {
@@ -388,6 +389,12 @@ export interface EditorState {
    * carries an offset, so it never contributes an empty undo step.
    */
   resetSelectionLabelOffset: () => void;
+  /** Where the user dropped the label of an element or bus (`labelOffset`);
+   *  undefined puts it back where it goes by itself. */
+  setLabelOffset: (id: ElementId | BusId, offset: [number, number] | undefined) => void;
+  /** Name a bus; undefined clears it. A label nobody has switched on or off
+   *  comes on with the name (see `showEditedBus`). */
+  renameBus: (id: BusId, name: string | undefined) => void;
   addElement: (
     kind: string,
     at: [number, number],
@@ -1644,16 +1651,36 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     const ids = new Set(get().selection);
     if (ids.size === 0) return;
     const d = get().diagram;
-    if (!d.elements.some((e) => ids.has(e.id) && e.labelOffset !== undefined)) {
+    if (![...d.elements, ...(d.buses ?? [])].some((e) => ids.has(e.id) && e.labelOffset !== undefined)) {
       return;
     }
+    const reset = <T extends Element | Bus>(e: T): T => {
+      if (!ids.has(e.id) || e.labelOffset === undefined) return e;
+      const { labelOffset: _drop, ...rest } = e;
+      return rest as T;
+    };
     get().dispatch((cur) => ({
       ...cur,
-      elements: cur.elements.map((e) => {
-        if (!ids.has(e.id) || e.labelOffset === undefined) return e;
-        const { labelOffset: _drop, ...rest } = e;
-        return rest;
-      }),
+      elements: cur.elements.map(reset),
+      ...(cur.buses ? { buses: cur.buses.map(reset) } : {}),
+    }));
+  },
+
+  setLabelOffset: (id, labelOffset) => {
+    const put = <T extends Element | Bus>(e: T): T => (e.id === id ? { ...e, labelOffset } : e);
+    get().dispatch((d) => ({
+      ...d,
+      elements: d.elements.map(put),
+      ...(d.buses ? { buses: d.buses.map(put) } : {}),
+    }));
+  },
+
+  renameBus: (id, name) => {
+    get().dispatch((d) => ({
+      ...d,
+      buses: (d.buses ?? []).map((b) =>
+        b.id === id ? { ...b, name, ...(name ? showEditedBus(b, isCircuitDiagram(d)) : {}) } : b,
+      ),
     }));
   },
 
@@ -2117,6 +2144,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     return id;
   },
   updateAnnotation: (id, patch) => {
+    // Writing a new note is one step with putting it there.
+    const added = blankNoteJustAdded(get());
     get().dispatch((d) => {
       const list = d.annotations ?? [];
       let changed = false;
@@ -2128,6 +2157,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
       if (!changed) return d;
       return { ...d, annotations: next };
     });
+    if (added === id) set({ past: get().past.slice(0, -1) });
   },
   removeCustomKind: (kindId) => {
     const d = get().diagram;
@@ -2142,7 +2172,12 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   },
 
   deleteAnnotation: (id) => {
-    get().dispatch((d) => {
+    const { past } = get();
+    // A new note left empty never was: no step, and nothing to undo.
+    if (blankNoteJustAdded(get()) === id) {
+      const diagram = past[past.length - 1];
+      set({ diagram, internal: compile(diagram), past: past.slice(0, -1) });
+    } else get().dispatch((d) => {
       const list = d.annotations ?? [];
       const next = list.filter((a) => a.id !== id);
       if (next.length === list.length) return d;
@@ -2163,6 +2198,15 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     }
   },
 });
+
+/** The empty text note the last step has put on the canvas, if it did: its
+ *  editor is open and nothing has been written yet. */
+function blankNoteJustAdded(s: EditorState): AnnotationId | null {
+  const last = s.diagram.annotations?.at(-1);
+  if (!last || annotationKind(last) !== 'text' || (last as TextAnnotation).text !== '') return null;
+  const before = s.past.at(-1);
+  return before && !before.annotations?.some((a) => a.id === last.id) ? last.id : null;
+}
 
 type PersistedState = Pick<EditorState, 'diagram' | 'activeTool' | 'placeKind' | 'lastPlaceKind'>;
 
@@ -2212,6 +2256,8 @@ function adoptDraft(diagram: DiagramFile): void {
 function persistDraft(s: EditorState): void {
   // Mid-drag previews are not the document yet; `endGesture` settles them.
   if (!draftsOn || s.readOnly || s.gestureBase || s.diagram === draftDoc) return;
+  // Nor is a note before its first letter.
+  if (blankNoteJustAdded(s)) return;
   const previous = draftDoc;
   // Every edit, undo and redo leaves history behind; only `setDiagram` /
   // `loadDiagramFromFile` arrive with none. So: another drawing took the canvas.

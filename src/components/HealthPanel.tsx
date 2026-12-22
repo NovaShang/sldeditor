@@ -397,7 +397,8 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
       <div ref={listRef} className="flex max-h-[55vh] flex-col gap-1 overflow-y-auto">
         {problems.length === 0 ? (
           <div className="flex flex-col gap-1 px-2 py-1.5 text-[11px] leading-snug text-muted-foreground">
-            <span className="text-foreground">{t('health.none')}</span>
+            {/* Not above a list of wires that read wrongly. */}
+            {crossingWires === 0 && <span className="text-foreground">{t('health.none')}</span>}
             <span>{t(showLoads ? 'health.checked' : 'health.checkedCircuit')}</span>
             {report.ratings.total > 0 && (
               <span>{t('health.checkedRatings', { k: report.ratings.compared, t: report.ratings.total })}</span>

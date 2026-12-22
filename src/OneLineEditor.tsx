@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { EditorShell } from './components/EditorShell';
 import { fitToContentSoon, useKeyboardShortcuts } from './canvas';
-import { finishTextEdit } from './canvas/text-edit';
+import { finishTextEdit, saveFieldsBeforeLeaving } from './canvas/text-edit';
 import type { DiagramFile } from './model';
 import { hasDiagramContent, keepTabDraft, useEditorStore } from './store';
 import { useLocale, type Locale } from './i18n';
@@ -134,6 +134,7 @@ export function OneLineEditor({
     // that it is there before a host saves on the same event.
     const keep = () => {
       finishTextEdit();
+      saveFieldsBeforeLeaving();
       keepTabDraft();
     };
     const onHide = () => {

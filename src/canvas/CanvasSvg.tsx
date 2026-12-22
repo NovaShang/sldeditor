@@ -178,7 +178,7 @@ export function CanvasSvg() {
         !annotationId && !elementId && !hitNode(target) && !hitSheet(target);
       const contactItems: ContextMenuEntry[] =
         s.selection.length === 1 ? addContactItems(t, s.selection[0]) : [];
-      const hasMovedLabel = s.diagram.elements.some(
+      const hasMovedLabel = [...s.diagram.elements, ...(s.diagram.buses ?? [])].some(
         (e) => selectionIds.has(e.id) && e.labelOffset !== undefined,
       );
       const items: ContextMenuEntry[] = [

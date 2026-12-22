@@ -260,6 +260,13 @@ export interface Bus {
    * `false`.
    */
   showName?: boolean;
+  /**
+   * Where the user dragged the label to, in WORLD units from its first-choice
+   * spot at the start of the bar. Absent = placed automatically, on whichever
+   * side is free. With it the label keeps its place beside the bar, whatever
+   * is drawn around it.
+   */
+  labelOffset?: [number, number];
   /** If absent, auto-layout computes geometry. */
   layout?: BusLayout;
   /** Ink colour. Colour-coding busbars was the single most-asked-for use. */
