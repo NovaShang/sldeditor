@@ -1,4 +1,6 @@
-export { compile } from './compile';
+export { compile, redrawWires, wiresWhenMoved } from './compile';
+export { findReroutable, keepWireRoutes, settleWires, withRerouted } from './wire-routing';
+export type { Reroutable } from './wire-routing';
 export {
   LIBRARY,
   getLibraryEntry,

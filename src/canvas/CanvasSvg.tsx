@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useContextMenu, type ContextMenuEntry } from '../components/ContextMenu';
 import { addContactItems } from '../components/contact-actions';
+import { requestSheetDelete } from '../components/sheet-delete';
 import { openQuickInsert } from '../components/quick-insert-state';
 import { useT } from '../i18n';
 import { hasContent } from '../model';
@@ -51,6 +52,7 @@ import { InsertPreview } from './InsertPreview';
 import { JoinLayer } from './JoinLayer';
 import { SelectionOverlay } from './SelectionOverlay';
 import { SheetLayer } from './SheetLayer';
+import { cancelGesture, isDragging } from './gesture';
 import { hitSheet } from './sheet-hit';
 import { ElementScaleHandles } from './ElementScaleHandles';
 import { HealthLayer } from './HealthLayer';
@@ -176,7 +178,7 @@ export function CanvasSvg() {
         !annotationId && !elementId && !hitNode(target) && !hitSheet(target);
       const contactItems: ContextMenuEntry[] =
         s.selection.length === 1 ? addContactItems(t, s.selection[0]) : [];
-      const hasMovedLabel = s.diagram.elements.some(
+      const hasMovedLabel = [...s.diagram.elements, ...(s.diagram.buses ?? [])].some(
         (e) => selectionIds.has(e.id) && e.labelOffset !== undefined,
       );
       const items: ContextMenuEntry[] = [
@@ -271,9 +273,8 @@ export function CanvasSvg() {
             const st = useEditorStore.getState();
             // `deleteSelection` covers the mixed set (elements + annotations)
             // in one undo entry. A selected sheet is its own channel
-            // (selecting it cleared the others); removing it keeps its
-            // contents on the canvas.
-            if (sheetSelected) st.removeSheet(sheetSelected);
+            // (selecting it cleared the others).
+            if (sheetSelected) requestSheetDelete(sheetSelected, { x: clientX, y: clientY });
             else if (wireId) {
               st.setSelectedWire(wireId);
               st.deleteSelectedWire();
@@ -396,6 +397,11 @@ export function CanvasSvg() {
     // Right-click in an open text editor keeps the native menu (paste…).
     if (isInTextEntry(e.target)) return;
     e.preventDefault();
+    // The other button during a drag means "stop", as in any drawing program.
+    if (isDragging()) {
+      cancelGesture();
+      return;
+    }
     openContextMenuAt(e.clientX, e.clientY, e.target);
   };
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { EditorShell } from './components/EditorShell';
 import { fitToContentSoon, useKeyboardShortcuts } from './canvas';
+import { finishTextEdit, saveFieldsBeforeLeaving } from './canvas/text-edit';
 import type { DiagramFile } from './model';
 import { hasDiagramContent, keepTabDraft, useEditorStore } from './store';
 import { useLocale, type Locale } from './i18n';
@@ -129,14 +130,21 @@ export function OneLineEditor({
   // background, so that is when this tab puts its own copy aside.
   useEffect(() => {
     if (readOnly) return;
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') keepTabDraft();
+    // Text still in an open editor goes into the drawing first; capture, so
+    // that it is there before a host saves on the same event.
+    const keep = () => {
+      finishTextEdit();
+      saveFieldsBeforeLeaving();
+      keepTabDraft();
     };
-    document.addEventListener('visibilitychange', onHide);
-    window.addEventListener('pagehide', keepTabDraft);
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') keep();
+    };
+    window.addEventListener('visibilitychange', onHide, true);
+    window.addEventListener('pagehide', keep, true);
     return () => {
-      document.removeEventListener('visibilitychange', onHide);
-      window.removeEventListener('pagehide', keepTabDraft);
+      window.removeEventListener('visibilitychange', onHide, true);
+      window.removeEventListener('pagehide', keep, true);
     };
   }, [readOnly]);
 

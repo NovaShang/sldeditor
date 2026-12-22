@@ -8,7 +8,10 @@
 import { useEffect } from 'react';
 import { useEditorStore, type ToolId } from '../store';
 import { isTypingKeyEvent } from '../lib/text-entry';
+import { requestSheetDelete } from '../components/sheet-delete';
 import { openQuickInsertAtPointer } from '../components/quick-insert-state';
+import { isDragging } from './gesture';
+import { finishTextEdit, takeTypingTail } from './text-edit';
 import { selectAll } from './select-all';
 
 /**
@@ -23,13 +26,8 @@ export function exitDrawingState(): void {
   const store = useEditorStore.getState();
   const tool = store.activeTool;
   if (store.editingAnnotation || store.editingElement) {
-    // Inline edit in progress: blur the editable so its onBlur commits.
-    if (typeof document !== 'undefined') {
-      const ed = document.querySelector(
-        '.ole-free-annotation-edit-fo div[contenteditable], .ole-element-name-editor div[contenteditable], .ole-ann-cell-edit-fo input',
-      ) as HTMLElement | null;
-      ed?.blur();
-    }
+    // Inline edit in progress whose focus slipped away: close it, keep the text.
+    if (finishTextEdit()) return;
     store.setEditingAnnotation(null);
     store.setEditingElement(null);
     return;
@@ -95,6 +93,20 @@ export function useKeyboardShortcuts(): void {
       // rotate/mirror). Space-to-pan lives in useViewport and is unaffected.
       if (useEditorStore.getState().readOnly) return;
 
+      // Mid-drag the pointer has the drawing: undoing or deleting what is being
+      // dragged would pull it out from under the gesture. Esc cancels the drag
+      // and never gets here (see `gesture.ts`).
+      if (isDragging()) return;
+
+      // Perhaps still typing, after Enter closed a name.
+      if (takeTypingTail(e, () => run(e))) {
+        e.preventDefault();
+        return;
+      }
+      run(e);
+    };
+
+    const run = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       const store = useEditorStore.getState();
 
@@ -193,9 +205,8 @@ export function useKeyboardShortcuts(): void {
             e.preventDefault();
             store.deleteSelectedNode();
           } else if (store.selectedSheet) {
-            // Removes the frame only; what is drawn on it stays put.
             e.preventDefault();
-            store.removeSheet(store.selectedSheet);
+            requestSheetDelete(store.selectedSheet);
           }
           return;
         case 'Escape':

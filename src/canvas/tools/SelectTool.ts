@@ -21,6 +21,7 @@ import {
   annotationKind,
   type Annotation,
   type AnnotationId,
+  type Bus,
   type BusId,
   type ElementId,
   type JunctionId,
@@ -28,6 +29,8 @@ import {
   type WireEnd,
 } from '../../model';
 import { tableCellAt } from '../../lib/annotation-geom';
+import { busNameBase, busNameBox, placeBusNames } from '../../lib/circuit-marks';
+import { resolveLabelFontSize } from '../../lib/element-labels';
 import { snap } from '../grid';
 import {
   hitAnnotation,
@@ -63,6 +66,7 @@ import {
   type InsertPlan,
 } from '../insert-on-wire';
 import { dropMoved, previewJoins } from '../join-feedback';
+import { previewMoved, previewNewWire } from '../live-routes';
 import { planTouchingPins } from '../../store/touching-pins';
 import { endOwner } from '../../store/group-move';
 import { isCircuitDiagram } from '../../model/diagram-type';
@@ -108,6 +112,13 @@ function inLinePlan(
   return planInsertOnWire(lib, cursor, insertTol(), scale ? { scale } : {});
 }
 
+/** The offset of everything a drag carries that wires can hang on. */
+function deltasOf(d: DragState, dx: number, dy: number): Map<ElementId, [number, number]> {
+  return new Map(
+    [...d.originals.keys(), ...d.busOriginals.keys(), ...d.junctionOriginals.keys()].map((id) => [id, [dx, dy]]),
+  );
+}
+
 /** Where the dragged devices' pins would connect if dropped at this offset. */
 function joinPoints(d: DragState, dx: number, dy: number): [number, number][] {
   if (d.originals.size === 0) return [];
@@ -126,16 +137,22 @@ function joinPoints(d: DragState, dx: number, dy: number): [number, number][] {
  *  landing pin's facing looked up. Preview and release both call this. */
 function branchRoute(
   rail: NonNullable<WireDragState['railPress']>,
+  fromRef: WireEnd,
   to: DragTarget,
 ): [number, number][] | undefined {
   const pin = to.ref && to.ref.includes('.')
     ? useEditorStore.getState().internal.terminals.get(to.ref as `${string}.${string}`)
     : undefined;
-  return railBranchPath(rail.world, rail.axis, {
+  const path = railBranchPath(rail.world, rail.axis, {
     world: to.world,
     isBus: to.isBus,
     orientation: pin?.orientation,
   });
+  if (!path) return path;
+  // Something stands in the way of the tap at the pressed point: leave the
+  // route, tap included, to the router.
+  const as = previewNewWire(useEditorStore.getState().diagram, { spec: { end: fromRef }, world: rail.world, ref: fromRef }, to.spec, path);
+  return as?.misread ? undefined : path;
 }
 
 /**
@@ -146,6 +163,27 @@ function labelNode(ctx: ToolContext, id: ElementId): SVGGElement | null {
   return ctx.hostEl.querySelector<SVGGElement>(
     `[data-element-label="${cssEscape(id)}"] [data-element-label-body]`,
   );
+}
+
+/**
+ * Where a bus label stands now, as a `Bus.labelOffset`. One placed
+ * automatically may be at another spot, aligned another way, than the one the
+ * offset counts from; measured on the drawn text, so it does not jump by the
+ * difference when it is dropped.
+ */
+function busLabelOrigin(ctx: ToolContext, bus: Bus): [number, number] {
+  if (bus.labelOffset) return bus.labelOffset;
+  const { internal, diagram } = useEditorStore.getState();
+  const fs = resolveLabelFontSize(diagram.meta?.labelFontSize);
+  const base = busNameBase(internal, bus.id, fs);
+  const now = placeBusNames(internal, fs, diagram.meta?.labelMode ?? 'all').find((n) => n.busId === bus.id);
+  if (!base || !now) return [0, 0];
+  const share = { start: 0, middle: 0.5, end: 1 };
+  const text = labelNode(ctx, bus.id)?.querySelector('text');
+  const box = busNameBox(now, fs);
+  const width = text?.getBBox?.().width ?? box.x1 - box.x0;
+  const dx = now.x - base.x + (share[base.anchor] - share[now.anchor]) * width;
+  return [Math.round(dx * 100) / 100, Math.round((now.y - base.y) * 100) / 100];
 }
 
 interface DragState {
@@ -216,8 +254,9 @@ interface LabelDragState {
   pointerId: number;
   id: ElementId;
   startSvg: [number, number];
-  /** `Element.labelOffset` at press time; the drag delta is added to it. */
+  /** `labelOffset` at press time; the drag delta is added to it. */
   origin: [number, number];
+  isBus: boolean;
   moved: boolean;
 }
 
@@ -260,13 +299,15 @@ export const SelectTool: Tool = {
       e.preventDefault();
       e.stopPropagation();
       const el = store.diagram.elements.find((x) => x.id === labelId);
-      if (!el) return;
+      const bus = el ? undefined : store.diagram.buses?.find((x) => x.id === labelId);
+      if (!el && !bus) return;
       if (!store.selection.includes(labelId)) store.setSelection([labelId]);
       labelDrag = {
         pointerId: e.pointerId,
         id: labelId,
         startSvg: ctx.viewport.screenToSvg(e.clientX, e.clientY),
-        origin: [el.labelOffset?.[0] ?? 0, el.labelOffset?.[1] ?? 0],
+        origin: el ? (el.labelOffset ?? [0, 0]) : busLabelOrigin(ctx, bus!),
+        isBus: !!bus,
         moved: false,
       };
       return;
@@ -576,7 +617,7 @@ export const SelectTool: Tool = {
       if (sameLanding(fromTarget, to)) publishWireTarget(null);
       else {
         // A rail branch previews the route its release will store.
-        const path = wireDrag.railPress ? branchRoute(wireDrag.railPress, to) : undefined;
+        const path = wireDrag.railPress ? branchRoute(wireDrag.railPress, wireDrag.fromRef, to) : undefined;
         publishWireTarget({ ...toWireTarget(to), ...(path ? { path } : {}) });
       }
       return;
@@ -640,6 +681,7 @@ export const SelectTool: Tool = {
         const inLine = inLinePlan(drag, cur);
         publishInsertPreview(inLine);
         previewJoins(inLine || drag.sheetId ? [] : joinPoints(drag, dx, dy));
+        previewMoved(inLine ? null : deltasOf(drag, dx, dy));
       }
       return;
     }
@@ -669,9 +711,10 @@ export const SelectTool: Tool = {
         // Back at the library's own anchor → drop the field rather than
         // storing a zero, so a diagram nobody has nudged still serialises
         // exactly the way it did before this field existed.
-        useEditorStore.getState().updateElement(labelDrag.id, {
-          labelOffset: next[0] === 0 && next[1] === 0 ? undefined : next,
-        });
+        // Not for a bus: without the field its label looks for a free spot, and
+        // this one was put down by hand.
+        const home = !labelDrag.isBus && next[0] === 0 && next[1] === 0;
+        useEditorStore.getState().setLabelOffset(labelDrag.id, home ? undefined : next);
       }
       labelDrag = null;
       return;
@@ -747,7 +790,7 @@ export const SelectTool: Tool = {
         }
         const before = store.diagram;
         store.connectWire({ end: from }, to.spec, {
-          path: branchRoute(rail, to),
+          path: branchRoute(rail, from, to),
         });
         if (useEditorStore.getState().diagram !== before) emitGesture('rail_branch');
         return;
@@ -816,16 +859,14 @@ export const SelectTool: Tool = {
             if (node && p) node.setAttribute('transform', transformAttr(p));
           }
         } else if (dx !== 0 || dy !== 0) {
-          const deltas = new Map<ElementId, [number, number]>();
-          for (const id of drag.originals.keys()) deltas.set(id, [dx, dy]);
-          for (const id of drag.busOriginals.keys()) deltas.set(id, [dx, dy]);
-          for (const id of drag.junctionOriginals.keys()) deltas.set(id, [dx, dy]);
+          const deltas = deltasOf(drag, dx, dy);
           const annDeltas = new Map<AnnotationId, [number, number]>();
           for (const id of drag.annotationOriginals.keys()) {
             annDeltas.set(id, [dx, dy]);
           }
           dropMoved(deltas, annDeltas);
         }
+        previewMoved(null);
         // Clear bus / junction preview transforms — the store update repaints.
         for (const id of drag.busOriginals.keys()) {
           const node = ctx.hostEl.querySelector<SVGGElement>(
@@ -910,6 +951,7 @@ export const SelectTool: Tool = {
     if (drag && e.pointerId === drag.pointerId) {
       publishInsertPreview(null);
       previewJoins([]);
+      previewMoved(null);
       // Reset the live preview transforms so the elements snap back to
       // their pre-drag placements (the store wasn't mutated yet).
       for (const [id, orig] of drag.originals) {
@@ -990,7 +1032,8 @@ export const SelectTool: Tool = {
     // double-clicking the device: rename it.
     const labelId = hitElementLabel(e.target);
     const id = labelId ?? hitElement(e.target);
-    if (id) {
+    // A joint has no name to edit.
+    if (id && !store.internal.junctions.has(id)) {
       e.preventDefault();
       e.stopPropagation();
       // On the label the caret goes under the pointer; from the device body
@@ -1001,7 +1044,10 @@ export const SelectTool: Tool = {
   },
 
   onDeactivate(ctx) {
-    if (drag) previewJoins([]);
+    if (drag) {
+      previewJoins([]);
+      previewMoved(null);
+    }
     drag = null;
     marquee = null;
     annDrag = null;

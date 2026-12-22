@@ -30,6 +30,7 @@ import type { BusId, ElementId, TerminalRef } from '../../model';
 import { useEditorStore } from '../../store';
 import { snap } from '../grid';
 import { dropMoved } from '../join-feedback';
+import { previewMoved } from '../live-routes';
 import { hitAnnotation, hitElement, hitNode, hitWire } from '../hit-test';
 import { publishMarquee, publishMarqueeAnchor, type MarqueeRect } from '../marquee-bus';
 import { hitsInRect } from '../marquee-hit';
@@ -226,6 +227,8 @@ export const PanTool: Tool = {
         if (!node) continue;
         node.setAttribute('transform', `translate(${ddx} ${ddy})`);
       }
+      const { originals, busOriginals } = pan.elementDrag;
+      previewMoved(new Map([...originals.keys(), ...busOriginals.keys()].map((id) => [id, [ddx, ddy]])));
       return;
     }
     ctx.viewport.setViewport({ tx: pan.startTx + dx, ty: pan.startTy + dy });
@@ -263,6 +266,7 @@ export const PanTool: Tool = {
         }
         dropMoved(deltas);
       }
+      previewMoved(null);
       // Clear bus preview transforms — store update repaints at the new at.
       for (const id of pan.elementDrag.busOriginals.keys()) {
         const node = ctx.hostEl.querySelector<SVGGElement>(
@@ -277,17 +281,10 @@ export const PanTool: Tool = {
     pan = null;
   },
 
-  onPointerLeave(_e, ctx) {
-    // Only the wire lets go of the pointer's capture; everything else keeps
-    // following the finger over the toolbars.
-    if (!pan?.wiring) return;
-    dropPinWire(ctx);
-    pan = null;
-  },
-
   onPointerCancel(_e, ctx) {
     if (pan?.wiring) dropPinWire(ctx);
     if (pan?.elementDrag) {
+      previewMoved(null);
       // Roll back the live preview transforms — store wasn't mutated yet.
       for (const [id, orig] of pan.elementDrag.originals) {
         const node = ctx.hostEl.querySelector<SVGGElement>(
@@ -304,10 +301,12 @@ export const PanTool: Tool = {
     }
     endMarquee();
     pan = null;
+    ctx.hostEl.style.cursor = 'grab';
   },
 
   onDeactivate(ctx) {
     if (pan?.wiring) dropPinWire(ctx);
+    if (pan?.elementDrag) previewMoved(null);
     endMarquee();
     pan = null;
   },

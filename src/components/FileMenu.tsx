@@ -108,12 +108,15 @@ export function FileMenu({ iconOnly = false }: FileMenuProps = {}) {
             {backups.length > 0 && (
               <div role="group" aria-label={labels.restore} className="mt-1 border-t border-border pt-1">
                 <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground">{labels.restore}</div>
-                {backups.map((b) => (
-                  <MenuItem key={b.id} onClick={run(() => actions.onRestore(b.id))} icon={<History />}>
-                    <span className="block max-w-56 truncate">{b.title}</span>
-                    <span className="block whitespace-nowrap text-xs text-muted-foreground">{b.detail}</span>
-                  </MenuItem>
-                ))}
+                {/* Up to thirty: they scroll, the commands above stay put. */}
+                <div className="max-h-64 overflow-y-auto overscroll-contain">
+                  {backups.map((b) => (
+                    <MenuItem key={b.id} onClick={run(() => actions.onRestore(b.id))} icon={<History />}>
+                      <span className="block max-w-56 truncate">{b.title}</span>
+                      <span className="block whitespace-nowrap text-xs text-muted-foreground">{b.detail}</span>
+                    </MenuItem>
+                  ))}
+                </div>
               </div>
             )}
           </div>

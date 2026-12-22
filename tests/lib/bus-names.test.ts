@@ -56,6 +56,17 @@ describe('busbar names', () => {
   });
 });
 
+describe('the voltage beside the name', () => {
+  const text = (name: string) => placeBusNames(compile(doc({ showName: true, name, params: { Un: 10 } })), 7)[0].text;
+  it.each([
+    'Bus 10 kV', 'Bus 10kv', 'Bus 10-kV', '480 V', '480VAC', '480Y/277V', 'DC 750 Vdc', 'Шина 10 кВ', '0,4 кВ', 'Секция 400 В',
+    '10‑кВ', '10千伏母线', '主母线 380伏', 'شين 10 كيلوفولت', '20 کیلوولت', "פס 22 ק\"ו",
+  ])('is not printed twice: %s', (name) => expect(text(name)).toBe(name));
+  it.each(['Bus 1', 'Feeder 100 kVA', 'ТП 100 кВА', 'Секция 2 в щите', 'V1 main', '2 vertical bars'])('is printed: %s', (name) =>
+    expect(text(name)).toBe(`${name} · 10kV`),
+  );
+});
+
 describe('a new busbar', () => {
   beforeEach(() => useEditorStore.getState().setDiagram({ version: '1', elements: [] }));
   it('shows its name on a single-line diagram', () => {

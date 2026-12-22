@@ -83,8 +83,14 @@ export function issueText(t: T, internal: InternalModel, issue: HealthIssue): st
     rating: fmt(d.rating),
     tag: fmt(d.tag),
   };
-  const key = issue.code === 'unwired' && d.touching ? 'health.code.unwired-touching' : `health.code.${issue.code}`;
+  const key =
+    issue.code === 'unwired' && d.touching
+      ? 'health.code.unwired-touching'
+      : issue.code === 'wire-crosses' && d.own
+        ? 'health.code.wire-crosses-own'
+        : `health.code.${issue.code}`;
   const main = t(key as LocaleKey, params);
+  if (d.stuck) return `${main} ${t('health.noWayRound')}`;
   return d.units ? `${main} ${t('health.overloadUnits')}` : main;
 }
 

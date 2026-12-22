@@ -161,39 +161,47 @@ export function placeBusNames(
     const name = bus.name?.split('\n')[0]?.trim() ?? '';
     const text = circuit ? name : barText(name, mode === 'all' ? bus.params?.Un : undefined);
     if (!text) continue;
-    const { axis, at, span } = geometry;
-    const half = span / 2;
     const color = bus.color && bus.color !== 'default' ? { color: bus.color } : {};
-    if (!circuit) {
-      out.push({ busId: bus.id, text, ...placeBarName(model, geometry, text, labelFontSize), ...color });
-      continue;
-    }
-    out.push(
-      axis === 'x'
-        ? {
-            busId: bus.id,
-            text,
-            x: round(at[0] - half - BUS_NAME_GAP),
-            y: round(at[1] + BUS_NAME_CENTRE * labelFontSize),
-            anchor: 'end',
-            ...color,
-          }
-        : {
-            busId: bus.id,
-            text,
-            x: round(at[0]),
-            y: round(at[1] - half - BUS_NAME_GAP),
-            anchor: 'middle',
-            ...color,
-          },
-    );
+    const base = busNameBase(model, bus.id, labelFontSize)!;
+    const off = bus.labelOffset;
+    const spot = off
+      ? { x: round(base.x + off[0]), y: round(base.y + off[1]), anchor: base.anchor }
+      : circuit
+        ? base
+        : placeBarName(model, geometry, text, labelFontSize);
+    out.push({ busId: bus.id, text, ...spot, ...color });
   }
   return out;
 }
 
+type Spot = Pick<PlacedBusName, 'x' | 'y' | 'anchor'>;
+
+/** The spot `Bus.labelOffset` is measured from: the first choice, whether or
+ *  not something is in the way there. */
+export function busNameBase(model: InternalModel, busId: string, fs: number): Spot | null {
+  const g = model.buses.get(busId)?.geometry;
+  if (!g) return null;
+  if (model.diagramType !== 'circuit') {
+    const { x, y, anchor } = barSpots(g, fs)[0];
+    return { x: round(x), y: round(y), anchor };
+  }
+  const half = g.span / 2;
+  return g.axis === 'x'
+    ? { x: round(g.at[0] - half - BUS_NAME_GAP), y: round(g.at[1] + BUS_NAME_CENTRE * fs), anchor: 'end' }
+    : { x: round(g.at[0]), y: round(g.at[1] - half - BUS_NAME_GAP), anchor: 'middle' };
+}
+
+/**
+ * A number with a voltage unit: "10 kV", "10-kV", "480VAC", "0,4 кВ", "400 В",
+ * "10千伏". Not a power ("100 kVA", "100 кВА"), and not the Russian word "в"
+ * ("секция 2 в щите"): a Cyrillic volt is always a capital.
+ */
+const SAYS_VOLTAGE =
+  /\p{Nd}[\s\p{Pd}]*(?:(?:[kKmM]?[vV](?:[aAdD][cC])?|[kK]ilo[vV]olts?|[vV]olts?|[кКмМ]?В|вольт|киловольт)(?!\p{L})|千?伏|کیلوولت|كيلوفولت|ولت|فولت|וולט|קילוולט|ק"ו)/u;
+
 /** "Bus A · 10kV"; the voltage is left out when the name says one already. */
 function barText(name: string, Un: unknown): string {
-  const volts = typeof Un === 'number' && Un > 0 && !/\d\s*k?V\b/i.test(name) ? `${Un}kV` : '';
+  const volts = typeof Un === 'number' && Un > 0 && !SAYS_VOLTAGE.test(name) ? `${Un}kV` : '';
   return [name, volts].filter(Boolean).join(' · ');
 }
 
@@ -215,26 +223,8 @@ function placeBarName(
   g: { axis: 'x' | 'y'; at: [number, number]; span: number },
   text: string,
   fs: number,
-): { x: number; y: number; anchor: 'start' | 'middle' | 'end' } {
-  const [cx, cy] = g.at;
-  const half = g.span / 2;
-  const up = cy - BUS_NAME_GAP;
-  const down = cy + BUS_NAME_GAP + CAP_HEIGHT * fs;
-  const spots: { x: number; y: number; anchor: 'start' | 'middle' | 'end' }[] =
-    g.axis === 'x'
-      ? [
-          { x: cx - half, y: up, anchor: 'start' },
-          { x: cx - half, y: down, anchor: 'start' },
-          { x: cx + half, y: up, anchor: 'end' },
-          { x: cx + half, y: down, anchor: 'end' },
-          { x: cx - half - BUS_NAME_GAP, y: cy + BUS_NAME_CENTRE * fs, anchor: 'end' },
-        ]
-      : [
-          { x: cx, y: cy - half - BUS_NAME_GAP, anchor: 'middle' },
-          { x: cx + BUS_NAME_GAP, y: cy - half + CAP_HEIGHT * fs, anchor: 'start' },
-          { x: cx - BUS_NAME_GAP, y: cy - half + CAP_HEIGHT * fs, anchor: 'end' },
-          { x: cx, y: cy + half + BUS_NAME_GAP + CAP_HEIGHT * fs, anchor: 'middle' },
-        ];
+): Spot {
+  const spots = barSpots(g, fs);
   const taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
   for (const r of model.wireRenders.values()) {
     for (let i = 0; i < r.path.length - 1; i++) {
@@ -255,6 +245,28 @@ function placeBarName(
   });
   const s = free ?? spots[0];
   return { x: round(s.x), y: round(s.y), anchor: s.anchor };
+}
+
+/** The places a bar's name may take, best first. */
+function barSpots(g: { axis: 'x' | 'y'; at: [number, number]; span: number }, fs: number): Spot[] {
+  const [cx, cy] = g.at;
+  const half = g.span / 2;
+  const up = cy - BUS_NAME_GAP;
+  const down = cy + BUS_NAME_GAP + CAP_HEIGHT * fs;
+  return g.axis === 'x'
+    ? [
+        { x: cx - half, y: up, anchor: 'start' },
+        { x: cx - half, y: down, anchor: 'start' },
+        { x: cx + half, y: up, anchor: 'end' },
+        { x: cx + half, y: down, anchor: 'end' },
+        { x: cx - half - BUS_NAME_GAP, y: cy + BUS_NAME_CENTRE * fs, anchor: 'end' },
+      ]
+    : [
+        { x: cx, y: cy - half - BUS_NAME_GAP, anchor: 'middle' },
+        { x: cx + BUS_NAME_GAP, y: cy - half + CAP_HEIGHT * fs, anchor: 'start' },
+        { x: cx - BUS_NAME_GAP, y: cy - half + CAP_HEIGHT * fs, anchor: 'end' },
+        { x: cx, y: cy + half + BUS_NAME_GAP + CAP_HEIGHT * fs, anchor: 'middle' },
+      ];
 }
 
 // ---- Solder dots --------------------------------------------------------------

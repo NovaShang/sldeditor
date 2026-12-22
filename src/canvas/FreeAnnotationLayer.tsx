@@ -19,7 +19,7 @@
  * pointer without touching the undo history.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useCanvasStore, useEditorStore } from '../store';
 import {
   annotationKind,
@@ -47,6 +47,7 @@ import {
 } from '../lib/annotation-geom';
 import { inkClass } from '../lib/colors';
 import { placeEditCaret } from './text-caret';
+import { editableText, isImeKey, markTypingEnded, useTextEdit } from './text-edit';
 
 const DEFAULT_FONT_SIZE = ANNOTATION_FONT_SIZE;
 const LINE_HEIGHT = 1.25;
@@ -394,15 +395,18 @@ function TableView({
       {grid && <path className="ole-ann-table-grid" d={grid} />}
       <rect className="ole-ann-table-border" x={x} y={y} width={w} height={h} />
       {texts}
-      {editingCell && <CellEditor ann={ann} cell={editingCell} />}
+      {editingCell && (
+        // Keyed: every cell is an edit of its own, saved when it goes away.
+        <CellEditor key={editingCell.join('-')} ann={ann} cell={editingCell} />
+      )}
     </g>
   );
 }
 
 /**
  * Inline editor for one table cell. Spreadsheet-style keyboard flow:
- * Enter commits + moves down, Tab / Shift+Tab move across (wrapping rows),
- * Esc commits + closes; blur commits + closes. Each committed change is one
+ * Enter saves + moves down, Tab / Shift+Tab move across (wrapping rows); Esc
+ * and a press elsewhere save + close (see `text-edit.ts`). Each change is one
  * undo entry (no-ops don't dispatch).
  */
 function CellEditor({
@@ -413,33 +417,39 @@ function CellEditor({
   cell: [number, number];
 }) {
   const [row, col] = cell;
-  const inputRef = useRef<HTMLInputElement | null>(null);
   const colE = tableColEdges(ann);
   const rowE = tableRowEdges(ann);
   const fs = ann.fontSize ?? DEFAULT_FONT_SIZE;
   const value = ann.cells[row]?.[col] ?? '';
 
-  useEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.focus();
-    el.select();
-  }, [row, col]);
-
-  function commit(): void {
-    const store = useEditorStore.getState();
-    const next = inputRef.current?.value ?? '';
-    if (next !== value) {
-      const cells = ann.cells.map((r) => [...r]);
+  const edit = useTextEdit({
+    target: () => annotationById(ann.id),
+    save(next) {
+      const cur = annotationById(ann.id);
+      if (!cur || annotationKind(cur) !== 'table') return;
+      const cells = (cur as TableAnnotation).cells.map((r) => [...r]);
       while (cells.length <= row) cells.push([]);
+      if (next === (cells[row][col] ?? '')) return;
       cells[row][col] = next;
-      store.updateAnnotation(ann.id, { cells });
-    }
-  }
+      useEditorStore.getState().updateAnnotation(ann.id, { cells });
+    },
+    close() {
+      // Only this cell's session: moving on to the next cell unmounts this
+      // editor, and its late blur must not close that one.
+      const s = useEditorStore.getState();
+      const at = s.editingCell;
+      if (s.editingAnnotation === ann.id && at && at[0] === row && at[1] === col) {
+        s.setEditingAnnotation(null);
+      }
+    },
+  });
+  const { node } = edit;
 
-  function close(): void {
-    useEditorStore.getState().setEditingAnnotation(null);
-  }
+  useEffect(() => {
+    const el = node.current as HTMLInputElement | null;
+    el?.focus();
+    el?.select();
+  }, [node]);
 
   function moveTo(r: number, c: number): void {
     const rows = ann.rowHeights.length;
@@ -452,35 +462,31 @@ function CellEditor({
       r -= 1;
     }
     if (r < 0 || r >= rows) {
-      close();
+      markTypingEnded();
+      edit.finish();
       return;
     }
+    // The cell being left saves itself as it unmounts.
     useEditorStore.getState().setEditingCell([r, c]);
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>): void {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      commit();
-      moveTo(row + 1, col);
-      return;
-    }
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      commit();
-      moveTo(row, e.shiftKey ? col - 1 : col + 1);
-      return;
-    }
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      // Cancel = discard: restore the pre-edit value so the commit is a no-op.
-      if (inputRef.current) inputRef.current.value = value;
-      commit();
-      close();
-      return;
-    }
     // Keep keystrokes away from global hotkeys (Delete, tool switches…).
     e.stopPropagation();
+    if (isImeKey(e.nativeEvent)) return;
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      edit.finish();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      moveTo(row + 1, col);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      moveTo(row, e.shiftKey ? col - 1 : col + 1);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      edit.onEscape();
+    }
   }
 
   return (
@@ -492,13 +498,10 @@ function CellEditor({
       className="ole-ann-cell-edit-fo"
     >
       <input
-        key={`${row}-${col}`}
-        ref={inputRef}
+        ref={node as React.RefObject<HTMLInputElement | null>}
         defaultValue={value}
-        onBlur={() => {
-          commit();
-          close();
-        }}
+        onInput={(e) => edit.typed(e.currentTarget.value)}
+        onBlur={edit.finish}
         onKeyDown={onKeyDown}
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
@@ -519,7 +522,7 @@ function CellEditor({
 }
 
 // ---------------------------------------------------------------------------
-// Text — unchanged behavior from the original text-only layer.
+// Text
 // ---------------------------------------------------------------------------
 
 function IdleAnnotation({
@@ -577,49 +580,61 @@ function IdleAnnotation({
   );
 }
 
+/** The annotation as the document has it now. */
+function annotationById(id: string): Annotation | undefined {
+  return useEditorStore.getState().diagram.annotations?.find((a) => a.id === id);
+}
+
+/**
+ * Inline editor of a text note. Enter is a new line, Ctrl/Cmd+Enter finishes;
+ * Esc and a press elsewhere finish too (see `text-edit.ts`). A note left empty
+ * is removed.
+ */
 function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
-  const ref = useRef<HTMLDivElement | null>(null);
   const fs = ann.fontSize ?? DEFAULT_FONT_SIZE;
+  const edit = useTextEdit({
+    target: () => annotationById(ann.id),
+    save(raw) {
+      const text = raw.trimEnd();
+      const cur = annotationById(ann.id);
+      if (!cur || annotationKind(cur) !== 'text' || text.trim() === '') return;
+      if (text !== (cur as TextAnnotation).text) {
+        useEditorStore.getState().updateAnnotation(ann.id, { text });
+      }
+    },
+    close() {
+      const s = useEditorStore.getState();
+      if (s.editingAnnotation !== ann.id) return;
+      // `save` has stored any real text by now; what is on screen is empty
+      // only when the user cleared the note or never wrote one.
+      const cur = annotationById(ann.id) as TextAnnotation | undefined;
+      const shown = node.current ? editableText(node.current) : (cur?.text ?? '');
+      const emptied = !edit.cancelled() && shown.trim() === '';
+      if (cur && (cur.text === '' || emptied)) s.deleteAnnotation(ann.id);
+      s.setEditingAnnotation(null);
+      if (annotationById(ann.id)) s.setSelectedAnnotation(ann.id);
+      // Hand control back to the select tool — text mode is for one-off drops.
+      if (s.activeTool === 'text') s.setActiveTool('select');
+    },
+  });
+  const { node } = edit;
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
     // Caret under the click that opened the editor, else at the end — never
     // select-all, which made the first keystroke wipe the whole note.
-    placeEditCaret(el, ann.id);
-  }, [ann.id]);
-
-  function commit(): void {
-    const store = useEditorStore.getState();
-    const text = (ref.current?.innerText ?? '').replace(/\u00a0/g, ' ').trimEnd();
-    if (text === '') {
-      store.deleteAnnotation(ann.id);
-    } else if (text !== ann.text) {
-      store.updateAnnotation(ann.id, { text });
-    }
-    store.setEditingAnnotation(null);
-    if (text !== '') store.setSelectedAnnotation(ann.id);
-    // Hand control back to the select tool — text mode is for one-off drops.
-    if (store.activeTool === 'text') store.setActiveTool('select');
-  }
+    if (node.current) placeEditCaret(node.current, ann.id);
+  }, [ann.id, node]);
 
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>): void {
     // Keep every key — Delete, Backspace, tool letters… — away from the
     // canvas hotkeys behind the editor.
     e.stopPropagation();
-    if (e.nativeEvent.isComposing) return; // Enter picking an IME candidate
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      // Cancel = discard: restore the original text so the commit is a no-op
-      // (an untouched brand-new empty note is cleaned up as before).
-      if (ref.current) ref.current.innerText = ann.text;
-      commit();
-      return;
-    }
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      commit();
-    }
+    if (isImeKey(e.nativeEvent)) return;
+    const done = e.key === 'Enter' && (e.ctrlKey || e.metaKey);
+    if (!done && e.key !== 'Escape') return;
+    e.preventDefault();
+    if (done) edit.finish();
+    else edit.onEscape();
   }
 
   // foreignObject must be sized in canvas units; pick a generous box so the
@@ -636,10 +651,11 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
       className="ole-free-annotation-edit-fo"
     >
       <div
-        ref={ref}
+        ref={node as React.RefObject<HTMLDivElement | null>}
         contentEditable
         suppressContentEditableWarning
-        onBlur={commit}
+        onInput={(e) => edit.typed(editableText(e.currentTarget))}
+        onBlur={edit.finish}
         onKeyDown={onKeyDown}
         // useTools already ignores presses in here (they place the caret);
         // stopping them also keeps React-level canvas handlers out.

@@ -6,6 +6,7 @@
  */
 
 import type { WireEnd } from '../model';
+import type { WireEndSpec } from '../store';
 
 export interface WireTarget {
   /** Existing connectable ref, or null when this target will mint a junction. */
@@ -16,6 +17,9 @@ export interface WireTarget {
   isBus: boolean;
   /** Set when releasing here mints a junction (empty space, or a wire tap). */
   create?: 'junction';
+  /** How a release here resolves (`connectWire`), so the preview can draw the
+   *  wire it would make. */
+  spec?: WireEndSpec;
   /** The route a release here would store, origin first, when it is not
    *  the straight line (a branch pulled out of a rail). */
   path?: [number, number][];
@@ -26,6 +30,8 @@ type Listener = (target: WireTarget | null) => void;
 let current: WireTarget | null = null;
 const listeners = new Set<Listener>();
 
+const hostOf = (t: WireTarget) => (t.spec && 'onWire' in t.spec ? t.spec.onWire : null);
+
 export function publishWireTarget(t: WireTarget | null): void {
   if (
     (t === null && current === null) ||
@@ -33,7 +39,8 @@ export function publishWireTarget(t: WireTarget | null): void {
       current &&
       t.ref === current.ref &&
       t.world[0] === current.world[0] &&
-      t.world[1] === current.world[1])
+      t.world[1] === current.world[1] &&
+      hostOf(t) === hostOf(current))
   ) {
     return;
   }

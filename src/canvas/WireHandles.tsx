@@ -17,9 +17,9 @@
  * auto-routed path into `Wire.path`).
  */
 
-import { useRef } from 'react';
 import { useEditorStore } from '../store';
 import type { WireId } from '../model';
+import { trackGrip } from './gesture';
 import { getViewportApi } from './viewport-bus';
 import { snap } from './grid';
 
@@ -30,6 +30,35 @@ const EPS = 0.5;
 
 function segAxis(a: Pt, b: Pt): Axis {
   return Math.abs(a[1] - b[1]) < EPS ? 'h' : 'v';
+}
+
+/** Drag a grip of `wireId`. `route` maps the path at the press and the drag
+ *  vector to the new path; null is the path it had. */
+function startWireDrag(
+  e: React.PointerEvent,
+  wireId: WireId,
+  cursor: string,
+  route: (startPath: Pt[], dx: number, dy: number) => Pt[] | null,
+): void {
+  if (e.button !== 0) return;
+  e.stopPropagation();
+  e.preventDefault();
+  const viewport = getViewportApi();
+  const store = useEditorStore.getState();
+  const cur = store.internal.wireRenders.get(wireId);
+  if (!viewport || !cur) return;
+  const startPath = cur.path.map((p) => [p[0], p[1]] as Pt);
+  const startSvg = viewport.screenToSvg(e.clientX, e.clientY);
+  trackGrip(e, cursor, {
+    move(ev) {
+      const p = viewport.screenToSvg(ev.clientX, ev.clientY);
+      const next = route(startPath, p[0] - startSvg[0], p[1] - startSvg[1]);
+      if (next) store.previewWirePath(wireId, next);
+      else store.endGesture(false);
+    },
+    up: () => store.endGesture(true),
+    cancel: () => store.endGesture(false),
+  });
 }
 
 export function WireHandles() {
@@ -103,20 +132,6 @@ function VertexHandle({
   xLocked: boolean;
   yLocked: boolean;
 }) {
-  const viewport = getViewportApi();
-  // dragRef snapshots the bits that pointermove needs. We deliberately do
-  // NOT re-read them from props — the path mutates during the drag and a
-  // re-render with shifted props would make subsequent moves contradict
-  // the earlier moves (the H↔V oscillation the user reported).
-  const dragRef = useRef<{
-    pointerId: number;
-    startPath: Pt[];
-    startSvg: Pt;
-    index: number;
-    xLocked: boolean;
-    yLocked: boolean;
-  } | null>(null);
-
   const path = useEditorStore((s) => s.internal.wireRenders.get(wireId)?.path);
   if (!path || index <= 0 || index >= path.length - 1) return null;
   const [cx, cy] = path[index];
@@ -124,61 +139,31 @@ function VertexHandle({
   const cursor = xLocked && !yLocked ? 'ns-resize' : !xLocked && yLocked ? 'ew-resize' : 'move';
 
   const onPointerDown = (e: React.PointerEvent<SVGCircleElement>) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    e.preventDefault();
-    if (!viewport) return;
-    const cur = useEditorStore.getState().internal.wireRenders.get(wireId);
-    if (!cur) return;
-    dragRef.current = {
-      pointerId: e.pointerId,
-      startPath: cur.path.map((p) => [p[0], p[1]] as Pt),
-      startSvg: viewport.screenToSvg(e.clientX, e.clientY),
-      index,
-      xLocked,
-      yLocked,
-    };
-    document.body.style.cursor = cursor;
-    (e.target as SVGCircleElement).setPointerCapture(e.pointerId);
-  };
+    // Everything the drag needs is taken at the press. The path mutates
+    // during the drag, and re-reading it would make later moves contradict
+    // the earlier ones (the H/V oscillation of the first version).
+    startWireDrag(e, wireId, cursor, (sp, dx, dy) => {
+      const orig = sp[index];
+      const newPos: Pt = [
+        xLocked ? orig[0] : snap(orig[0] + dx),
+        yLocked ? orig[1] : snap(orig[1] + dy),
+      ];
+      if (newPos[0] === orig[0] && newPos[1] === orig[1]) return null;
 
-  const onPointerMove = (e: React.PointerEvent<SVGCircleElement>) => {
-    const drag = dragRef.current;
-    if (!drag || e.pointerId !== drag.pointerId || !viewport) return;
-    const cur = viewport.screenToSvg(e.clientX, e.clientY);
-    const sp = drag.startPath;
-    const idx = drag.index;
-    if (idx <= 0 || idx >= sp.length - 1) return;
-    const orig = sp[idx];
-    const newPos: Pt = [
-      drag.xLocked ? orig[0] : snap(orig[0] + (cur[0] - drag.startSvg[0])),
-      drag.yLocked ? orig[1] : snap(orig[1] + (cur[1] - drag.startSvg[1])),
-    ];
-    if (newPos[0] === orig[0] && newPos[1] === orig[1]) return;
-
-    const next = sp.map((p) => [p[0], p[1]] as Pt);
-    next[idx] = newPos;
-    const prevAxis = segAxis(sp[idx - 1], sp[idx]);
-    if (idx - 1 > 0) {
-      if (prevAxis === 'h') next[idx - 1] = [sp[idx - 1][0], newPos[1]];
-      else next[idx - 1] = [newPos[0], sp[idx - 1][1]];
-    }
-    const nextAxis = segAxis(sp[idx], sp[idx + 1]);
-    if (idx + 1 < sp.length - 1) {
-      if (nextAxis === 'h') next[idx + 1] = [sp[idx + 1][0], newPos[1]];
-      else next[idx + 1] = [newPos[0], sp[idx + 1][1]];
-    }
-    useEditorStore.getState().updateWirePath(wireId, next);
-  };
-
-  const finishDrag = (e: React.PointerEvent<SVGCircleElement>) => {
-    const drag = dragRef.current;
-    if (!drag || e.pointerId !== drag.pointerId) return;
-    if ((e.target as SVGCircleElement).hasPointerCapture(e.pointerId)) {
-      (e.target as SVGCircleElement).releasePointerCapture(e.pointerId);
-    }
-    dragRef.current = null;
-    document.body.style.cursor = '';
+      const next = sp.map((p) => [p[0], p[1]] as Pt);
+      next[index] = newPos;
+      const prevAxis = segAxis(sp[index - 1], sp[index]);
+      if (index - 1 > 0) {
+        if (prevAxis === 'h') next[index - 1] = [sp[index - 1][0], newPos[1]];
+        else next[index - 1] = [newPos[0], sp[index - 1][1]];
+      }
+      const nextAxis = segAxis(sp[index], sp[index + 1]);
+      if (index + 1 < sp.length - 1) {
+        if (nextAxis === 'h') next[index + 1] = [sp[index + 1][0], newPos[1]];
+        else next[index + 1] = [newPos[0], sp[index + 1][1]];
+      }
+      return next;
+    });
   };
 
   const onDoubleClick = (e: React.MouseEvent<SVGCircleElement>) => {
@@ -199,9 +184,6 @@ function VertexHandle({
       r={5}
       style={{ cursor }}
       onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={finishDrag}
-      onPointerCancel={finishDrag}
       onDoubleClick={onDoubleClick}
     />
   );
@@ -216,19 +198,6 @@ function MidpointHandle({
   segIndex: number;
   axis: Axis;
 }) {
-  const viewport = getViewportApi();
-  // dragRef pins axis + segIndex for the lifetime of the gesture. After the
-  // first move splits the segment, the *live* prop `axis` flips H↔V on the
-  // next render — if we re-read it here, the gesture would oscillate
-  // between two shapes every frame.
-  const dragRef = useRef<{
-    pointerId: number;
-    startPath: Pt[];
-    startSvg: Pt;
-    axis: Axis;
-    segIndex: number;
-  } | null>(null);
-
   const path = useEditorStore((s) => s.internal.wireRenders.get(wireId)?.path);
   if (!path || segIndex < 0 || segIndex >= path.length - 1) return null;
   const a = path[segIndex];
@@ -239,54 +208,24 @@ function MidpointHandle({
   const cursor = axis === 'h' ? 'ns-resize' : 'ew-resize';
 
   const onPointerDown = (e: React.PointerEvent<SVGElement>) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    e.preventDefault();
-    if (!viewport) return;
-    const cur = useEditorStore.getState().internal.wireRenders.get(wireId);
-    if (!cur) return;
-    dragRef.current = {
-      pointerId: e.pointerId,
-      startPath: cur.path.map((p) => [p[0], p[1]] as Pt),
-      startSvg: viewport.screenToSvg(e.clientX, e.clientY),
-      axis,
-      segIndex,
-    };
-    document.body.style.cursor = cursor;
-    (e.currentTarget as SVGElement).setPointerCapture(e.pointerId);
-  };
-
-  const onPointerMove = (e: React.PointerEvent<SVGElement>) => {
-    const drag = dragRef.current;
-    if (!drag || e.pointerId !== drag.pointerId || !viewport) return;
-    const cur = viewport.screenToSvg(e.clientX, e.clientY);
-    const sp = drag.startPath;
-    const seg = drag.segIndex;
-    if (seg >= sp.length - 1) return;
-    const segA = sp[seg];
-    const segB = sp[seg + 1];
-    const built: Pt[] = [];
-    for (let i = 0; i <= seg; i++) built.push(sp[i]);
-    if (drag.axis === 'h') {
-      const newY = snap(segA[1] + (cur[1] - drag.startSvg[1]));
-      built.push([segA[0], newY]);
-      built.push([segB[0], newY]);
-    } else {
-      const newX = snap(segA[0] + (cur[0] - drag.startSvg[0]));
-      built.push([newX, segA[1]]);
-      built.push([newX, segB[1]]);
-    }
-    for (let i = seg + 1; i < sp.length; i++) built.push(sp[i]);
-    useEditorStore.getState().updateWirePath(wireId, built);
-  };
-
-  const finishDrag = (e: React.PointerEvent<SVGElement>) => {
-    const drag = dragRef.current;
-    if (!drag || e.pointerId !== drag.pointerId) return;
-    const t = e.currentTarget;
-    if (t.hasPointerCapture(e.pointerId)) t.releasePointerCapture(e.pointerId);
-    dragRef.current = null;
-    document.body.style.cursor = '';
+    // `axis` and `segIndex` as they were at the press: the first move splits
+    // the segment, and the next render would hand this grip the other axis.
+    startWireDrag(e, wireId, cursor, (sp, dx, dy) => {
+      const segA = sp[segIndex];
+      const segB = sp[segIndex + 1];
+      const built: Pt[] = sp.slice(0, segIndex + 1);
+      if (axis === 'h') {
+        const newY = snap(segA[1] + dy);
+        if (newY === segA[1]) return null;
+        built.push([segA[0], newY], [segB[0], newY]);
+      } else {
+        const newX = snap(segA[0] + dx);
+        if (newX === segA[0]) return null;
+        built.push([newX, segA[1]], [newX, segB[1]]);
+      }
+      built.push(...sp.slice(segIndex + 1));
+      return built;
+    });
   };
 
   // Render at the true midpoint (no grid snap) so the handle sits exactly
@@ -297,9 +236,6 @@ function MidpointHandle({
       className="ole-wire-handle ole-wire-midpoint-group"
       style={{ cursor }}
       onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={finishDrag}
-      onPointerCancel={finishDrag}
     >
       {/* Invisible wider hit ring catches near-misses; the visible dot is
           smaller for visual polish. */}

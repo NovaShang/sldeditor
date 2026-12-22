@@ -1,0 +1,135 @@
+/**
+ * A canvas gesture always ends: wherever the pointer is released, and on Esc,
+ * a cancelled pointer or the window losing focus, which leave the drawing as
+ * it was.
+ *
+ * @vitest-environment jsdom
+ */
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { OneLineEditor } from '../../src/OneLineEditor';
+import { isDragging } from '../../src/canvas/gesture';
+import { useEditorStore } from '../../src/store';
+import type { DiagramFile } from '../../src/model';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+for (const m of ['setPointerCapture', 'releasePointerCapture'] as const) {
+  if (!(m in Element.prototype)) Object.assign(Element.prototype, { [m]: () => {} });
+}
+if (!('hasPointerCapture' in Element.prototype)) {
+  Object.assign(Element.prototype, { hasPointerCapture: () => false });
+}
+
+const DIAGRAM: DiagramFile = {
+  version: '1',
+  elements: [{ id: 'QF1', kind: 'breaker' }],
+  buses: [{ id: 'B1', layout: { at: [0, -200], span: 300 } }],
+  layout: { QF1: { at: [0, 0] } },
+};
+
+let box: HTMLDivElement;
+let root: Root;
+const S = () => useEditorStore.getState();
+const canvas = () => box.querySelector('.ole-canvas-root')!;
+const chrome = () => box.querySelector('.ole-glass')!;
+
+beforeEach(async () => {
+  // jsdom has no layout: say what lies under the release.
+  document.elementFromPoint = () => canvas();
+  S().setDiagram(structuredClone(DIAGRAM));
+  S().setActiveTool('select');
+  box = document.createElement('div');
+  document.body.appendChild(box);
+  root = createRoot(box);
+  await act(async () => root.render(<OneLineEditor />));
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+});
+
+async function ptr(target: EventTarget, type: string, x: number, y: number) {
+  await act(async () => {
+    target.dispatchEvent(
+      new PointerEvent(type, { pointerId: 7, bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }),
+    );
+  });
+}
+
+const ENDS: [string, () => void][] = [
+  ['Esc', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))],
+  ['window blur', () => window.dispatchEvent(new Event('blur'))],
+  ['pointercancel', () => canvas().dispatchEvent(new PointerEvent('pointercancel', { pointerId: 7, bubbles: true }))],
+];
+
+const pinOf = () => box.querySelector('[data-terminal-id="QF1.t1"]')!;
+
+const GESTURES: [string, () => Element, () => void][] = [
+  ['a wire from a selected pin', pinOf, () => S().setSelection(['QF1'])],
+  ['a bus end', () => box.querySelectorAll('.ole-bus-handle')[1], () => S().setSelection(['B1'])],
+  ['a symbol size', () => box.querySelectorAll('.ole-element-scale-handle')[2], () => S().setSelection(['QF1'])],
+  ['a move', () => box.querySelector('.ole-element-layer [data-element-id="QF1"]')!, () => S().setSelection(['QF1'])],
+  ['a new bus', canvas, () => S().setActiveTool('busbar')],
+  ['a new rectangle', canvas, () => S().setActiveTool('rect')],
+];
+
+describe('cancelling a gesture', () => {
+  for (const [what, target, prepare] of GESTURES) {
+    it.each(ENDS)(`${what}: %s`, async (_name, end) => {
+      await act(async () => prepare());
+      const { diagram, past, selection, activeTool } = S();
+      await ptr(target(), 'pointerdown', 0, 0);
+      await ptr(window, 'pointermove', 60, 60);
+      expect(isDragging()).toBe(true);
+      await act(async () => end());
+      expect(isDragging()).toBe(false);
+      await ptr(window, 'pointermove', 90, 90);
+      await ptr(canvas(), 'pointerup', 90, 90);
+      expect(S().diagram).toEqual(diagram);
+      expect(S().past).toEqual(past);
+      expect(S()).toMatchObject({
+        selection,
+        activeTool,
+        wireDragFrom: null,
+        gestureBase: null,
+        annotationDraft: null,
+        busbarDrawStart: null,
+      });
+    });
+  }
+});
+
+describe('releasing', () => {
+  it('ends a wire wherever the pointer is, and the floating toolbar is out of the way', async () => {
+    await act(async () => S().setSelection(['QF1']));
+    const bar = box.querySelector<HTMLElement>('[role="toolbar"].fixed:not([data-text-edit-toolbar])')!;
+    await ptr(pinOf(), 'pointerdown', 0, 0);
+    await ptr(bar, 'pointermove', 0, -100);
+    expect(bar.style.visibility).toBe('hidden');
+    await ptr(bar, 'pointerup', 0, -100);
+    expect(bar.style.visibility).toBe('');
+    expect(S().wireDragFrom).toBeNull();
+    expect(S().diagram.wires).toHaveLength(1);
+  });
+
+  it('over a panel draws no wire underneath it', async () => {
+    await act(async () => S().setSelection(['QF1']));
+    document.elementFromPoint = () => chrome();
+    await ptr(pinOf(), 'pointerdown', 0, 0);
+    await ptr(chrome(), 'pointermove', 0, -100);
+    await ptr(chrome(), 'pointerup', 0, -100);
+    expect(S().wireDragFrom).toBeNull();
+    expect(S().diagram.wires ?? []).toHaveLength(0);
+  });
+
+  it('one stretched bus is one undo step', async () => {
+    await act(async () => S().setSelection(['B1']));
+    await ptr(box.querySelectorAll('.ole-bus-handle')[1], 'pointerdown', 0, 0);
+    for (const x of [20, 40, 60]) await ptr(window, 'pointermove', x, 0);
+    await ptr(window, 'pointerup', 60, 0);
+    expect(S().past).toHaveLength(1);
+    expect(S().diagram.buses![0].layout!.span).toBeGreaterThan(300);
+  });
+});

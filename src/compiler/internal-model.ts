@@ -127,6 +127,9 @@ export interface InternalModel {
   layout: Map<ElementId, ResolvedPlacement>;
   /** Rendered polyline per wire id. */
   wireRenders: Map<import('../model').WireId, WireRender>;
+  /** Automatic wires whose plain route is not clear, whichever way they are
+   *  drawn. Absent for documents that draw every wire plain. */
+  unclear?: ReadonlySet<import('../model').WireId>;
   terminalToNode: Map<WireEnd, NodeId>;
   elementToTerminals: Map<ElementId, TerminalRef[]>;
   diagnostics: Diagnostic[];

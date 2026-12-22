@@ -14,19 +14,20 @@
  * its pins stay on the wiring it already lines up with.
  *
  * Single-target, like the annotation grips: a multi-selection shows none.
- * Pointer events are captured by the grip itself; the grips reuse
+ * The grips run their own gesture (`trackGrip`) and reuse
  * `.ole-annotation-handle`, which SelectTool already ignores, so grabbing one
  * never starts a move or clears the selection.
  *
  * The drag goes through `previewPlacement` and closes with `endGesture`, so
- * the whole drag is ONE undo entry and Escape-less cancels (pointercancel)
- * roll back to the size it had.
+ * the whole drag is ONE undo entry and a cancelled one rolls back to the size
+ * it had.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useEditorStore } from '../store';
 import { transformPoint } from '../compiler';
 import { SYMBOL_SCALE_MAX, SYMBOL_SCALE_MIN } from '../model';
+import { trackGrip } from './gesture';
 import { getViewportApi } from './viewport-bus';
 
 const HANDLE_SIZE = 7;
@@ -105,61 +106,37 @@ function ScaleGrip({
   scale: number;
   onLive: (v: { scale: number; at: [number, number] } | null) => void;
 }) {
-  const drag = useRef<{
-    pointerId: number;
-    startScale: number;
-    startDist: number;
-    opposite: [number, number];
-  } | null>(null);
-
-  // Unmounted mid-drag (Esc or Delete cleared the selection, the symbol went
-  // away): pointerup will never reach this grip, so close the gesture here —
-  // keeping what the user dragged to — rather than leave it open in the store.
-  useEffect(
-    () => () => {
-      if (drag.current) {
-        drag.current = null;
-        useEditorStore.getState().endGesture(true);
-      }
-    },
-    [],
-  );
-
   const onPointerDown = (e: React.PointerEvent<SVGRectElement>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
     const viewport = getViewportApi();
     if (!viewport) return;
-    const p = viewport.screenToSvg(e.clientX, e.clientY);
-    const d = Math.hypot(p[0] - opposite[0], p[1] - opposite[1]);
-    if (d < 1) return; // degenerate (zero-size) symbol
-    drag.current = { pointerId: e.pointerId, startScale: scale, startDist: d, opposite };
-    (e.target as SVGRectElement).setPointerCapture(e.pointerId);
-  };
+    const p0 = viewport.screenToSvg(e.clientX, e.clientY);
+    const startDist = Math.hypot(p0[0] - opposite[0], p0[1] - opposite[1]);
+    if (startDist < 1) return; // degenerate (zero-size) symbol
+    const { previewPlacement, endGesture } = useEditorStore.getState();
 
-  const onPointerMove = (e: React.PointerEvent<SVGRectElement>) => {
-    const g = drag.current;
-    const viewport = getViewportApi();
-    if (!g || e.pointerId !== g.pointerId || !viewport) return;
-    const p = viewport.screenToSvg(e.clientX, e.clientY);
-    const d = Math.hypot(p[0] - g.opposite[0], p[1] - g.opposite[1]);
-    let s = (g.startScale * d) / g.startDist;
-    s = Math.min(SYMBOL_SCALE_MAX, Math.max(SYMBOL_SCALE_MIN, s));
-    s = Math.round(s * 100) / 100;
-    if (Math.abs(s - 1) < SNAP_TO_ONE) s = 1;
-    useEditorStore.getState().previewPlacement(id, { scale: s });
-    onLive({ scale: s, at: [p[0], p[1] - 10] });
-  };
-
-  const finish = (e: React.PointerEvent<SVGRectElement>, commit: boolean) => {
-    const g = drag.current;
-    if (!g || e.pointerId !== g.pointerId) return;
-    drag.current = null;
-    const el = e.target as SVGRectElement;
-    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-    onLive(null);
-    useEditorStore.getState().endGesture(commit);
+    trackGrip(e, cursor, {
+      move(ev) {
+        const p = viewport.screenToSvg(ev.clientX, ev.clientY);
+        const d = Math.hypot(p[0] - opposite[0], p[1] - opposite[1]);
+        let s = (scale * d) / startDist;
+        s = Math.min(SYMBOL_SCALE_MAX, Math.max(SYMBOL_SCALE_MIN, s));
+        s = Math.round(s * 100) / 100;
+        if (Math.abs(s - 1) < SNAP_TO_ONE) s = 1;
+        previewPlacement(id, { scale: s });
+        onLive({ scale: s, at: [p[0], p[1] - 10] });
+      },
+      up() {
+        onLive(null);
+        endGesture(true);
+      },
+      cancel() {
+        onLive(null);
+        endGesture(false);
+      },
+    });
   };
 
   return (
@@ -171,9 +148,6 @@ function ScaleGrip({
       height={HANDLE_SIZE}
       style={{ cursor }}
       onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={(e) => finish(e, true)}
-      onPointerCancel={(e) => finish(e, false)}
     />
   );
 }
