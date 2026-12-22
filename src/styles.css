@@ -1096,6 +1096,13 @@
     display: inline;
     pointer-events: auto;
   }
+  /* …except on an overview: there the dots, which never get smaller than a
+     few px, drown the symbols. The wire and place tools and the selected
+     device still show theirs. */
+  .ole-canvas-root[data-overview]:not(.tool-wire, .tool-place)
+    .ole-terminal:not([data-on-selected='true']) {
+    display: none;
+  }
   .ole-element:hover .ole-element-hit {
     fill: transparent;
   }

@@ -1,0 +1,136 @@
+/**
+ * The phone's bottom bar: Place always asks what to place, Wire and Place say
+ * how to leave them, and Undo is on the screen.
+ *
+ * @vitest-environment jsdom
+ */
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ContextMenuHost } from '../../src/components/ContextMenu';
+import { FloatingToolbar } from '../../src/components/FloatingToolbar';
+import { LibraryPopover } from '../../src/components/LibraryPopover';
+import { RightPanel } from '../../src/components/RightPanel';
+import { BottomBarContext } from '../../src/hooks/bottom-bar';
+import { TierContext } from '../../src/hooks/editor-tier';
+import { useLocale } from '../../src/i18n';
+import { useEditorStore } from '../../src/store';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+Element.prototype.scrollIntoView = () => {};
+
+const S = () => useEditorStore.getState();
+let host: HTMLDivElement;
+let root: Root;
+
+function mount(coarse: boolean) {
+  window.matchMedia = ((q: string) => ({
+    matches: coarse && q === '(pointer: coarse)',
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia;
+  act(() =>
+    root.render(
+      <TierContext.Provider value="mini">
+        <BottomBarContext.Provider
+          value={{ mode: 'dense', width: 360, widths: {}, report: () => {} }}
+        >
+          <ContextMenuHost>
+            <FloatingToolbar />
+            <LibraryPopover />
+            <RightPanel />
+          </ContextMenuHost>
+        </BottomBarContext.Provider>
+      </TierContext.Provider>,
+    ),
+  );
+}
+const btn = (label: string) =>
+  [...host.querySelectorAll('button')].find(
+    (b) => b.getAttribute('aria-label') === label || b.textContent === label,
+  );
+const click = (label: string) => act(() => btn(label)!.click());
+const library = () => host.querySelector('[role="dialog"]');
+const pick = (kind: string) =>
+  act(() => host.querySelector<HTMLElement>(`[data-kind="${kind}"]`)!.click());
+
+beforeEach(() => {
+  useLocale.setState({ locale: 'en' });
+  S().setDiagram({ version: '1', elements: [], layout: {}, wires: [] });
+  S().setActiveTool('pan');
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe('phone bottom bar', () => {
+  it('Place opens the library every time', () => {
+    mount(true);
+    click('Place');
+    pick('breaker');
+    expect(library()).toBeNull();
+    click('Done');
+    click('Place');
+    expect(library()).not.toBeNull();
+    expect(S().placeKind).toBeNull();
+    pick('fuse');
+    click('Change symbol');
+    expect(library()).not.toBeNull();
+  });
+
+  it('keeps library and property sheet away while placing', () => {
+    mount(true);
+    click('Place');
+    pick('breaker');
+    act(() => {
+      S().addElement('breaker', [0, 0]);
+    });
+    expect(S().selection).toHaveLength(1);
+    expect(host.querySelector('.ole-inspector-sheet')).toBeNull();
+    expect(library()).toBeNull();
+    click('Done');
+    expect(host.querySelector('.ole-inspector-sheet')).toBeNull();
+    act(() => S().setSelection([S().diagram.elements[0].id]));
+    expect(host.querySelector('.ole-inspector-sheet')).not.toBeNull();
+  });
+
+  it('undo and redo are one tap away', () => {
+    mount(true);
+    expect(btn('Undo')).toBeUndefined();
+    act(() => {
+      S().addElement('breaker', [0, 0]);
+      S().clearSelection();
+    });
+    click('Undo');
+    expect(S().diagram.elements).toHaveLength(0);
+    click('Redo');
+    expect(S().diagram.elements).toHaveLength(1);
+  });
+
+  it('More and View do not share an icon', () => {
+    mount(true);
+    expect(btn('More')!.querySelector('svg')!.innerHTML).not.toBe(
+      btn('View')!.querySelector('svg')!.innerHTML,
+    );
+  });
+
+  it('a mouse gets none of this', () => {
+    mount(false);
+    act(() => {
+      S().addElement('breaker', [0, 0]);
+      S().clearSelection();
+      S().setActiveTool('wire');
+    });
+    expect(btn('Undo')).toBeUndefined();
+    expect(btn('Done')).toBeUndefined();
+    act(() => S().setActiveTool('place', { placeKind: 'fuse' }));
+    act(() => S().setActiveTool('pan'));
+    click('Place');
+    expect(S().placeKind).toBe('fuse');
+  });
+});

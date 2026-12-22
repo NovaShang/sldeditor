@@ -11,8 +11,13 @@
 
 import { getViewportApi } from './viewport-bus';
 import type { ViewportApi } from './useViewport';
+import { BREAKPOINTS } from '../hooks/editor-tier';
+import { isCoarsePointer } from '../hooks/use-media-query';
 
 const FIT_PADDING_PX = 60;
+/** Side padding on an upright phone, where 60 px a side is a third of the
+ *  screen and nothing stands beside the drawing. */
+const PHONE_SIDE_PADDING_PX = 16;
 /** Clearance kept between the fitted drawing and the bottom toolbar row. */
 const CHROME_GAP_PX = 16;
 const MIN_SCALE = 0.1;
@@ -82,6 +87,20 @@ export function unionRects(
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
+}
+
+function sidePadding(width: number): number {
+  return width < BREAKPOINTS.dense && isCoarsePointer() ? PHONE_SIDE_PADDING_PX : FIT_PADDING_PX;
+}
+
+/** The zoom each viewport's last fit chose. */
+const fitScales = new WeakMap<ViewportApi, number>();
+
+/** Whether the view still has the zoom a fit gave it, i.e. the user has not
+ *  zoomed by hand since. Panning does not count. */
+export function isAtFitScale(api: ViewportApi): boolean {
+  const fitted = fitScales.get(api);
+  return fitted !== undefined && Math.abs(api.getViewport().scale / fitted - 1) < 1e-6;
 }
 
 function getCanvasRoot(): HTMLElement | null {
@@ -166,6 +185,7 @@ export function fitToContentWith(api: ViewportApi, root: HTMLElement): boolean {
   if (nodes.length === 0) {
     const { x0, x1 } = visibleSpan(rect);
     api.setViewport({ tx: (x0 + x1) / 2, ty: rect.height / 2, scale: 1 });
+    fitScales.set(api, api.getViewport().scale);
     return true;
   }
   const bounds = unionRects(
@@ -180,7 +200,7 @@ export function fitToContentWith(api: ViewportApi, root: HTMLElement): boolean {
   const { x0, x1 } = visibleSpan(rect);
   const { y0, y1 } = visibleBand(rect);
   const targetScale = clamp(
-    Math.min((x1 - x0 - FIT_PADDING_PX * 2) / contentW, (y1 - y0) / contentH),
+    Math.min((x1 - x0 - sidePadding(rect.width) * 2) / contentW, (y1 - y0) / contentH),
     MIN_SCALE,
     MAX_FIT_SCALE,
   );
@@ -191,6 +211,7 @@ export function fitToContentWith(api: ViewportApi, root: HTMLElement): boolean {
     ty: (y0 + y1) / 2 - targetScale * cy,
     scale: targetScale,
   });
+  fitScales.set(api, api.getViewport().scale);
   return true;
 }
 
@@ -243,7 +264,7 @@ export function fitToWorldRect(rect: { x: number; y: number; w: number; h: numbe
   const { x0, x1 } = visibleSpan(box);
   const { y0, y1 } = visibleBand(box);
   const scale = clamp(
-    Math.min((x1 - x0 - FIT_PADDING_PX * 2) / rect.w, (y1 - y0) / rect.h),
+    Math.min((x1 - x0 - sidePadding(box.width) * 2) / rect.w, (y1 - y0) / rect.h),
     MIN_SCALE,
     MAX_FIT_SCALE,
   );
@@ -252,5 +273,6 @@ export function fitToWorldRect(rect: { x: number; y: number; w: number; h: numbe
     ty: (y0 + y1) / 2 - scale * (rect.y + rect.h / 2),
     scale,
   });
+  fitScales.set(api, api.getViewport().scale);
   return true;
 }

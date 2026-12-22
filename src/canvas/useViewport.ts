@@ -18,6 +18,7 @@ import {
   touchGestureViewport,
   type TouchGestureBase,
 } from './touch-gesture';
+import { PIN_DOT_MIN_SCALE } from './wire-drag';
 import { publishScale } from './zoom-bus';
 import { isTypingKeyEvent } from '../lib/text-entry';
 
@@ -79,6 +80,7 @@ export function useViewport(
     }
     if (host) {
       host.style.setProperty('--canvas-scale', String(vp.current.scale));
+      host.toggleAttribute('data-overview', vp.current.scale < PIN_DOT_MIN_SCALE);
     }
     if (shared) publishScale(vp.current.scale);
     if (listeners.current.size > 0) {

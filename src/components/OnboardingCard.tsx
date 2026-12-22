@@ -23,7 +23,8 @@ import { useOnboarding } from '../hooks/use-onboarding';
 import { useT } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
 import { touchKey } from '../i18n/touch-terms';
-import { useCoarsePointer } from '../hooks/use-media-query';
+import { useCoarsePointer, usePhoneLandscape } from '../hooks/use-media-query';
+import { cn } from '../lib/utils';
 import { hasContent, isCircuitDiagram } from '../model';
 import { useEditorStore } from '../store';
 
@@ -35,6 +36,9 @@ export function OnboardingCard() {
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
   // Fingers tap tools and the canvas; there is no library "on the left".
   const coarse = useCoarsePointer();
+  // A phone on its side: the steps go side by side, between the top bar and
+  // the toolbar, and scroll before they push the button out of reach.
+  const landscape = usePhoneLandscape();
   // On the transition only, not whenever the card is up: a `reset()` over a
   // drawing is somebody asking for the card. Layout effect: never one painted
   // frame of the card on top of a drawing.
@@ -49,7 +53,21 @@ export function OnboardingCard() {
     <div
       role="dialog"
       aria-label={t('onboard.title')}
-      className="ole-glass pointer-events-none absolute left-1/2 top-1/2 z-10 w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border p-5 shadow-md"
+      className={cn(
+        'ole-glass pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 rounded-2xl border border-border shadow-md',
+        landscape
+          ? 'flex w-[min(680px,calc(100vw-2rem))] flex-col p-3'
+          : 'top-1/2 w-[min(420px,calc(100vw-2rem))] -translate-y-1/2 p-5',
+      )}
+      style={
+        landscape
+          ? {
+              top: 'calc(max(68px, 8px + var(--ole-top-inset, 0px)) + var(--ole-safe-top, 0px))',
+              maxHeight:
+                'calc(100% - max(68px, 8px + var(--ole-top-inset, 0px)) - var(--ole-safe-top, 0px) - var(--ole-bottom-inset, 0px) - var(--ole-safe-bottom, 0px) - 5rem)',
+            }
+          : undefined
+      }
     >
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">{t('onboard.title')}</h2>
@@ -62,7 +80,13 @@ export function OnboardingCard() {
           <X className="size-3.5" />
         </button>
       </div>
-      <ol className="mt-3 space-y-2.5">
+      <ol
+        className={
+          landscape
+            ? 'pointer-events-auto mt-2 grid min-h-0 grid-cols-3 gap-3 overflow-y-auto'
+            : 'mt-3 space-y-2.5'
+        }
+      >
         <Step
           n={1}
           icon={<Shapes />}
@@ -79,13 +103,16 @@ export function OnboardingCard() {
           n={3}
           icon={circuit ? <Equal /> : <Minus />}
           title={t(termKey('onboard.step3.title', circuit))}
-          body={t(termKey('onboard.step3.body', circuit))}
+          body={t(touchKey(termKey('onboard.step3.body', circuit), coarse))}
         />
       </ol>
       <button
         type="button"
         onClick={dismiss}
-        className="pointer-events-auto mt-4 w-full rounded-md bg-primary py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+        className={cn(
+          'pointer-events-auto w-full shrink-0 rounded-md bg-primary py-1.5 text-xs font-medium text-primary-foreground pointer-coarse:min-h-11 hover:bg-primary/90',
+          landscape ? 'mt-2' : 'mt-4',
+        )}
       >
         {t('onboard.dismiss')}
       </button>

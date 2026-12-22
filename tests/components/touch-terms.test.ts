@@ -11,6 +11,8 @@ import { touchKey } from '../../src/i18n/touch-terms';
 const MOUSE_KEYS: LocaleKey[] = [
   'onboard.step1.body',
   'onboard.step2.body',
+  'onboard.step3.body',
+  'onboard.rail.body',
   'mode.placeNoKind',
   'mode.selectEmpty',
   'mode.selectWithSel',
@@ -51,6 +53,7 @@ describe('touchKey', () => {
       for (const k of MOUSE_KEYS) {
         const text = (table as Partial<Record<LocaleKey, string>>)[touchKey(k, true)];
         expect(text, `${lang} ${k}`).toBeTruthy();
+        expect(text, `${lang} ${k}`).not.toMatch(/[(（][A-Z][)）]/);
         if (lang === 'en' || lang === 'zh') {
           expect(text).not.toMatch(mouse);
           expect(text).not.toMatch(spaceBar);
