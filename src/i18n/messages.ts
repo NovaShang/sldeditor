@@ -452,10 +452,7 @@ const base = {
     'quickInsert.typeToSearch': "输入名称搜索，如“线圈”“常开”",
     'quickInsert.keys': "↑↓ 选择 · 回车放置 · Esc 关闭",
 
-    'io.parseFailed': 'JSON 解析失败：{err}',
-    'io.notObject': '文件不是 JSON 对象',
-    'io.versionMismatch': '版本不兼容：期望 "1"，实际 {actual}',
-    'io.elementsMissing': 'elements 字段缺失或不是数组',
+    'io.notADrawing': '这里只能打开从本编辑器保存的 .json 图纸文件。',
 
     'compile.duplicateId': '元件 ID 重复："{id}"',
     'compile.unknownKind': '未知元件类型 kind="{kind}"',
@@ -944,10 +941,7 @@ const base = {
     'quickInsert.typeToSearch': "Type to search, e.g. “coil”, “NO contact”",
     'quickInsert.keys': "↑↓ choose · Enter place · Esc close",
 
-    'io.parseFailed': 'JSON parse failed: {err}',
-    'io.notObject': 'File is not a JSON object',
-    'io.versionMismatch': 'Version mismatch: expected "1", got {actual}',
-    'io.elementsMissing': '`elements` is missing or not an array',
+    'io.notADrawing': 'Only drawings saved from this editor as .json files can be opened here.',
 
     'compile.duplicateId': 'Duplicate element id: "{id}"',
     'compile.unknownKind': 'Unknown element kind="{kind}"',

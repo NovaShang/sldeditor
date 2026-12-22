@@ -6,7 +6,7 @@
 import { useEffect } from 'react';
 import { fitToContentSoon } from '../canvas';
 import { useLocale, useT } from '../i18n';
-import { openDiagram, saveDiagram } from '../lib/file-io';
+import { NotADrawingError, openDiagram, saveDiagram } from '../lib/file-io';
 import {
   hasDiagramContent,
   isDraftPersistenceOn,
@@ -79,7 +79,11 @@ export function useFileActions(): FileActions {
         fitToContentSoon();
       }
     } catch (e) {
-      alert(t('topbar.file.openFailed', { err: (e as Error).message }));
+      alert(
+        e instanceof NotADrawingError
+          ? e.message
+          : t('topbar.file.openFailed', { err: (e as Error).message }),
+      );
     }
   };
 

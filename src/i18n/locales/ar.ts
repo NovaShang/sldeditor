@@ -443,10 +443,7 @@ export const ui: UiTable = {
   'quickInsert.typeToSearch': "اكتب للبحث، مثل «ملف»، «تلامس مفتوح»",
   'quickInsert.keys': "↑↓ اختيار · Enter وضع · Esc إغلاق",
 
-  'io.parseFailed': 'فشل تحليل JSON: {err}',
-  'io.notObject': 'الملف ليس كائن JSON',
-  'io.versionMismatch': 'عدم تطابق الإصدار: المتوقع "1"، والفعلي {actual}',
-  'io.elementsMissing': 'الحقل `elements` مفقود أو ليس مصفوفة',
+  'io.notADrawing': 'يمكن هنا فتح الرسومات المحفوظة من هذا المحرر بصيغة ‎.json فقط.',
 
   'compile.duplicateId': 'معرّف عنصر مكرر: "{id}"',
   'compile.unknownKind': 'نوع عنصر غير معروف kind="{kind}"',

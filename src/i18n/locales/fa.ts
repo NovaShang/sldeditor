@@ -443,10 +443,7 @@ export const ui: UiTable = {
   'quickInsert.typeToSearch': "برای جستجو تایپ کنید، مثلاً «بوبین»",
   'quickInsert.keys': "↑↓ انتخاب · Enter قرار دادن · Esc بستن",
 
-  'io.parseFailed': 'تجزیه JSON ناموفق بود: {err}',
-  'io.notObject': 'فایل یک شیء JSON نیست',
-  'io.versionMismatch': 'عدم تطابق نسخه: مقدار مورد انتظار "1"، مقدار دریافتی {actual}',
-  'io.elementsMissing': '`elements` وجود ندارد یا آرایه نیست',
+  'io.notADrawing': 'اینجا فقط نقشه‌هایی باز می‌شوند که از همین ویرایشگر با قالب ‎.json ذخیره شده باشند.',
 
   'compile.duplicateId': 'شناسه عنصر تکراری: "{id}"',
   'compile.unknownKind': 'نوع عنصر ناشناخته kind="{kind}"',

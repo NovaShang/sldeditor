@@ -443,10 +443,7 @@ export const ui: UiTable = {
   'quickInsert.typeToSearch': "入力して検索（例:「コイル」「a接点」）",
   'quickInsert.keys': "↑↓ 選択 · Enter 配置 · Esc 閉じる",
 
-  'io.parseFailed': 'JSONの解析に失敗しました：{err}',
-  'io.notObject': 'ファイルがJSONオブジェクトではありません',
-  'io.versionMismatch': 'バージョン不一致："1" が必要ですが、{actual} でした',
-  'io.elementsMissing': '`elements` が存在しないか、配列ではありません',
+  'io.notADrawing': 'ここで開けるのは、このエディターから .json で保存した図面だけです。',
 
   'compile.duplicateId': '要素IDが重複しています："{id}"',
   'compile.unknownKind': '不明な要素種別 kind="{kind}"',

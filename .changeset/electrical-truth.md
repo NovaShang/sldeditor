@@ -15,3 +15,4 @@ Drawings that say what is electrically true, and print so they can be read.
 - New busbars show their name and voltage; `Bus.showName` switches it.
 - The energy meter and the motor starter reach their connection points.
 - Power fields start in kW or kVA; small loads keep a decimal; the export menu is off while nothing is drawn; a saved file is named after the drawing; a relay's contacts say which sheet they are on; names and shortcuts read correctly in right-to-left languages; long names wrap in the library.
+- Opening a file that is not a drawing (a picture, PDF, DXF or damaged JSON) says in one sentence what can be opened, and leaves the drawing as it is.

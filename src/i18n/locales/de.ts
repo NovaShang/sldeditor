@@ -443,10 +443,7 @@ export const ui: UiTable = {
   'quickInsert.typeToSearch': "Tippen zum Suchen, z. B. „Spule“, „Schließer“",
   'quickInsert.keys': "↑↓ wählen · Enter platzieren · Esc schließen",
 
-  'io.parseFailed': 'JSON-Parsing fehlgeschlagen: {err}',
-  'io.notObject': 'Datei ist kein JSON-Objekt',
-  'io.versionMismatch': 'Versionskonflikt: erwartet „1“, erhalten {actual}',
-  'io.elementsMissing': '`elements` fehlt oder ist kein Array',
+  'io.notADrawing': 'Hier lassen sich nur Zeichnungen öffnen, die in diesem Editor als .json gespeichert wurden.',
 
   'compile.duplicateId': 'Doppelte Element-ID: „{id}“',
   'compile.unknownKind': 'Unbekannter Elementtyp kind="{kind}"',

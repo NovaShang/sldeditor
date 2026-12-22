@@ -443,10 +443,7 @@ export const ui: UiTable = {
   'quickInsert.typeToSearch': "Tapez pour chercher, p. ex. « bobine », « contact NO »",
   'quickInsert.keys': "↑↓ choisir · Entrée placer · Échap fermer",
 
-  'io.parseFailed': 'Échec de l\'analyse JSON : {err}',
-  'io.notObject': 'Le fichier n\'est pas un objet JSON',
-  'io.versionMismatch': 'Version incompatible : attendu « 1 », obtenu {actual}',
-  'io.elementsMissing': '`elements` est manquant ou n\'est pas un tableau',
+  'io.notADrawing': 'Seuls les schémas enregistrés depuis cet éditeur au format .json peuvent être ouverts ici.',
 
   'compile.duplicateId': 'Identifiant d\'élément dupliqué : « {id} »',
   'compile.unknownKind': 'Type d\'élément inconnu kind=« {kind} »',
