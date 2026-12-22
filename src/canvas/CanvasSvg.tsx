@@ -257,20 +257,6 @@ export function CanvasSvg() {
           disabled: !hasContent(s.diagram),
         },
         { type: 'separator' },
-        ...(groupId && groupSize > 1
-          ? [
-              {
-                label: t('menu.disconnectAll', { n: groupSize }),
-                icon: Unplug,
-                destructive: true,
-                onSelect: () => {
-                  const st = useEditorStore.getState();
-                  st.setSelectedNode(groupId);
-                  st.deleteSelectedNode();
-                },
-              },
-            ]
-          : []),
         {
           label: wireId ? t('menu.disconnect') : t('menu.delete'),
           shortcut: 'Del',
@@ -291,6 +277,20 @@ export function CanvasSvg() {
           },
           disabled: !hasSelection && !wireId && !sheetSelected,
         },
+        ...(groupId && groupSize > 1
+          ? [
+              {
+                label: t('menu.disconnectAll', { n: groupSize }),
+                icon: Unplug,
+                destructive: true,
+                onSelect: () => {
+                  const st = useEditorStore.getState();
+                  st.setSelectedNode(groupId);
+                  st.deleteSelectedNode();
+                },
+              },
+            ]
+          : []),
       ];
       contextMenu.open(clientX, clientY, items);
     },

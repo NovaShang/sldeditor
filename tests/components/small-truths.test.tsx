@@ -9,7 +9,8 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ElementHoverLabel } from '../../src/canvas/ElementHoverLabel';
-import { publishHoverElement, publishHoverPin } from '../../src/canvas/hover-bus';
+import { publishHoverElement, publishHoverPin, subscribeHoverPin } from '../../src/canvas/hover-bus';
+import { CanvasSvg } from '../../src/canvas';
 import { ContextMenuHost } from '../../src/components/ContextMenu';
 import { ExportMenu } from '../../src/components/ExportMenu';
 import { PropertyPanel } from '../../src/components/PropertyPanel';
@@ -106,5 +107,32 @@ describe('the hover tag', () => {
     expect(document.querySelector('[data-pin-name]')).toBeNull();
     act(() => publishHoverElement(null));
     vi.useRealTimers();
+  });
+
+  // Outside the wire tool a pin lets the pointer through to the body.
+  it('finds the pin from the body around it', () => {
+    store().setDiagram({
+      version: '1',
+      elements: [{ id: 'INV1', kind: 'inverter' }],
+      layout: { INV1: { at: [0, 0] } },
+    });
+    const el = mount(
+      <ContextMenuHost>
+        <CanvasSvg />
+      </ContextMenuHost>,
+    );
+    el.querySelectorAll('.ole-terminal').forEach((c) => {
+      const x = c.getAttribute('data-terminal-id') === 'INV1.t_ac' ? 100 : 200;
+      c.getBoundingClientRect = () => ({ left: x, top: 100, width: 6, height: 6 }) as DOMRect;
+    });
+    const seen: (string | null)[] = [];
+    const off = subscribeHoverPin((r) => seen.push(r));
+    const body = el.querySelector('.ole-element[data-element-id="INV1"]')!;
+    const move = (x: number) =>
+      body.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: x, clientY: 106 }));
+    move(105);
+    move(150);
+    off();
+    expect(seen).toEqual(['INV1.t_ac', null]);
   });
 });
