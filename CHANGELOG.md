@@ -1,5 +1,22 @@
 # sldeditor
 
+## 0.48.0
+
+### Minor Changes
+
+- [#103](https://github.com/NovaShang/sldeditor/pull/103) [`eb66e7b`](https://github.com/NovaShang/sldeditor/commit/eb66e7bf830d0fc0bdd78f068ea5101ad5fd7650) Thanks [@NovaShang](https://github.com/NovaShang)! - A drawing is no longer lost when something else takes its place.
+  - File > Open asks before it replaces a drawing, and New and Open both count buses, notes, tables and sheets, not only devices.
+  - The last five replaced drawings are kept in the browser and can be brought back from the File menu.
+  - Each browser tab keeps its own drawing across a reload. A tab saves only when its drawing changes, and a different drawing from another tab is kept before the shared draft is overwritten.
+  - `setDiagram` forgets the open file, so saving after loading a template asks where to save instead of overwriting that file.
+  - New API: `setDraftPersistence`, `stashDraft`, `listDraftBackups`, `restoreDraftBackup`, `hasDiagramContent`; `useFileActions` gains `listBackups`, `onRestore` and `labels.restore`.
+
+- [#104](https://github.com/NovaShang/sldeditor/pull/104) [`1fe7c66`](https://github.com/NovaShang/sldeditor/commit/1fe7c667ff32a19985aa32c86b9cd86c80d0c25f) Thanks [@NovaShang](https://github.com/NovaShang)! - - Select all (Ctrl/Cmd+A and the canvas menu) selects everything drawn: buses, junctions, notes, frames and tables as well as devices, so copy, paste and delete after it are complete.
+  - Numeric fields read a comma as the decimal mark in every language and browser: `7,4` is 7.4 and `0,4` kV is 0.4 kV. `1.250,5` is 1250.5. Text that could mean two values, such as `1,250`, is not guessed: like anything that is not a number it stays in the box, marked, with a line that says what to write, and the drawing keeps the old value.
+  - The quick-start card no longer covers a drawing. It shows on a blank canvas only and leaves as soon as something is drawn or loaded. `useOnboarding` is unchanged; `reset()` still brings the card back.
+  - `data-ole-occludes`, the attribute that keeps fits clear of a side panel, is now documented for host panels, and an empty canvas is centred beside the panel too.
+  - Symbol search knows the everyday trade words of all 11 languages, lists partial matches of longer queries below the full ones, and says when a symbol exists only in the other drawing type, with a button to switch.
+
 ## 0.47.1
 
 ### Patch Changes
