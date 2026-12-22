@@ -404,6 +404,7 @@ export const ui: UiTable = {
   'menu.disconnect': 'Diese Leitung trennen',
   'menu.delete': 'Löschen',
   'menu.insertSymbol': "Symbol einfügen…",
+  'menu.disconnectAll': 'Alle {n} hier verbundenen Leitungen trennen',
   'contacts.add': "Kontakt hinzufügen",
   'contacts.addHint': "Weiterer Kontakt von {tag} mit den nächsten freien Anschlussnummern",
   'contacts.no': "Schließer hinzufügen",

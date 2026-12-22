@@ -404,6 +404,7 @@ export const ui: UiTable = {
   'menu.disconnect': 'Déconnecter ce fil',
   'menu.delete': 'Supprimer',
   'menu.insertSymbol': "Insérer un symbole…",
+  'menu.disconnectAll': 'Déconnecter les {n} fils reliés ici',
   'contacts.add': "Ajouter un contact",
   'contacts.addHint': "Autre contact de {tag}, avec ses prochains numéros de bornes libres",
   'contacts.no': "Ajouter un contact NO",

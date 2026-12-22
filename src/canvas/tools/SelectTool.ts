@@ -61,6 +61,8 @@ import {
   publishInsertPreview,
   type InsertPlan,
 } from '../insert-on-wire';
+import { dropMoved, previewJoins } from '../join-feedback';
+import { planTouchingPins } from '../../store/touching-pins';
 import { endOwner } from '../../store/group-move';
 import { isCircuitDiagram } from '../../model/diagram-type';
 import type { Tool, ToolContext } from './types';
@@ -101,6 +103,20 @@ function inLinePlan(
   const lib = el ? store.internal.library.get(el.kind) : undefined;
   const scale = d.originals.get(d.loose)?.scale;
   return planInsertOnWire(lib, cursor, insertTol(), scale ? { scale } : {});
+}
+
+/** Where the dragged devices' pins would connect if dropped at this offset. */
+function joinPoints(d: DragState, dx: number, dy: number): [number, number][] {
+  if (d.originals.size === 0) return [];
+  const { diagram, internal } = useEditorStore.getState();
+  const layout = { ...(diagram.layout ?? {}) };
+  for (const [id, p] of d.originals) {
+    layout[id] = { ...p, at: [p.at[0] + dx, p.at[1] + dy] };
+  }
+  const dropped = [...d.originals.keys(), ...d.busOriginals.keys(), ...d.junctionOriginals.keys()];
+  return planTouchingPins(internal, { ...diagram, layout }, dropped, {
+    magnet: d.annotationOriginals.size === 0,
+  }).touches.map((t) => t.at);
 }
 
 /** The rail-branch route to a landing (see `railBranchPath`), with the
@@ -606,7 +622,12 @@ export const SelectTool: Tool = {
       const sheetNode = sheetGroup(ctx, drag.sheetId);
       if (sheetNode) sheetNode.setAttribute('transform', `translate(${dx} ${dy})`);
       // A loose device over a wire: light up the conductor(s) it would cut.
-      if (drag.moved) publishInsertPreview(inLinePlan(drag, cur));
+      // Otherwise ring the pins that would connect if it were let go here.
+      if (drag.moved) {
+        const inLine = inLinePlan(drag, cur);
+        publishInsertPreview(inLine);
+        previewJoins(inLine || drag.sheetId ? [] : joinPoints(drag, dx, dy));
+      }
       return;
     }
 
@@ -745,6 +766,7 @@ export const SelectTool: Tool = {
           : null;
         const inLine = inLinePlan(drag, cur);
         publishInsertPreview(null);
+        previewJoins([]);
         if (inLine && drag.loose) {
           const id = drag.loose;
           const store = useEditorStore.getState();
@@ -778,7 +800,7 @@ export const SelectTool: Tool = {
           for (const id of drag.annotationOriginals.keys()) {
             annDeltas.set(id, [dx, dy]);
           }
-          useEditorStore.getState().moveElements(deltas, annDeltas);
+          dropMoved(deltas, annDeltas);
         }
         // Clear bus / junction preview transforms — the store update repaints.
         for (const id of drag.busOriginals.keys()) {
@@ -863,6 +885,7 @@ export const SelectTool: Tool = {
     }
     if (drag && e.pointerId === drag.pointerId) {
       publishInsertPreview(null);
+      previewJoins([]);
       // Reset the live preview transforms so the elements snap back to
       // their pre-drag placements (the store wasn't mutated yet).
       for (const [id, orig] of drag.originals) {

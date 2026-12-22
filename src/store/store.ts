@@ -95,6 +95,7 @@ import { sheetContentIds } from '../canvas/sheet-hit';
 import { libraryById } from '../element-library';
 import { familyOf } from '../lib/kind-families';
 import { endOwner, translateManualWirePaths } from './group-move';
+import { connectTouchingPins } from './touching-pins';
 import { pruneOrphanedJunctions } from './prune-junctions';
 import { pruneStaleLayout } from '../model/stale-layout';
 import { removeBindingsForTargets } from '../runtime/bindings';
@@ -346,11 +347,16 @@ export interface EditorState {
    * single dispatch, so one drag gesture is one undo entry. Manual wire
    * routes whose *both* endpoints are in `deltas` travel with the move (see
    * `translateManualWirePaths`).
+   *
+   * `connect`: this is a drop by hand, so pins it brings together are
+   * connected in the same undo step (see `touching-pins`). Returns the points
+   * where that happened.
    */
   moveElements: (
     deltas: Map<ElementId, [number, number]>,
     annotationDeltas?: Map<AnnotationId, [number, number]>,
-  ) => void;
+    opts?: { connect?: boolean },
+  ) => [number, number][];
   /** Delete everything selected — elements, buses, junctions *and*
    *  annotations — in one undo entry. */
   deleteSelection: () => void;
@@ -717,6 +723,13 @@ function sheetInkBox(
     }
   }
   return box;
+}
+
+/** The wires on one electrical node: what `deleteSelectedNode` takes away,
+ *  and the count the right-click menu announces before it does. */
+export function wiresOfNode(d: DiagramFile, internal: InternalModel, nodeId: NodeId): Wire[] {
+  const members = new Set<WireEnd>(internal.nodes.get(nodeId)?.terminals ?? []);
+  return (d.wires ?? []).filter((w) => members.has(w.ends[0]) || members.has(w.ends[1]));
 }
 
 const createEditorState: StateCreator<EditorState> = (set, get) => ({
@@ -1424,10 +1437,20 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     });
   },
 
-  moveElements: (deltas, annotationDeltas) => {
-    if (deltas.size === 0 && !annotationDeltas?.size) return;
+  moveElements: (deltas, annotationDeltas, opts) => {
+    if (deltas.size === 0 && !annotationDeltas?.size) return [];
     const internal = get().internal;
-    get().dispatch((d) => applyMoves(d, internal, deltas, annotationDeltas));
+    let joined: [number, number][] = [];
+    get().dispatch((d) => {
+      const moved = applyMoves(d, internal, deltas, annotationDeltas);
+      if (!opts?.connect) return moved;
+      const r = connectTouchingPins(internal, moved, [...deltas.keys()], {
+        magnet: !annotationDeltas?.size,
+      });
+      joined = r.points;
+      return r.diagram;
+    });
+    return joined;
   },
 
   deleteSelection: () => {
@@ -1531,8 +1554,6 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     if (!selectedNode) return;
     const node = internal.nodes.get(selectedNode);
     if (!node) return;
-    const memberSet = new Set<WireEnd>(node.terminals);
-
     const affectedElementIds = new Set<ElementId>();
     for (const end of node.terminals) {
       const dot = end.indexOf('.');
@@ -1549,9 +1570,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
       }
 
       const oldWires = d.wires ?? [];
-      const wires = oldWires.filter(
-        (w) => !memberSet.has(w.ends[0]) && !memberSet.has(w.ends[1]),
-      );
+      const gone = new Set(wiresOfNode(d, internal, selectedNode));
+      const wires = oldWires.filter((w) => !gone.has(w));
       const junctions = pruneOrphanedJunctions(oldWires, wires, d.junctions ?? []);
       return {
         ...d,
@@ -1687,10 +1707,10 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     const diagram = get().diagram;
     // On a circuit diagram a new device is tagged the IEC 81346 way (-Q1,
     // -KM2, -S3…) unless the caller names it.
-    const { id, name } =
-      extra?.name === undefined ? newPlacedElement(diagram, kind) : { id: newElementId(diagram, kind) };
+    const { id, ...given } = newPlacedElement(diagram, kind);
+    if (extra?.name !== undefined) delete given.name;
     get().dispatch((d) => {
-      const newElement: Element = { id, kind, ...(name ? { name } : {}), ...(extra ?? {}) };
+      const newElement: Element = { id, kind, ...given, ...(extra ?? {}) };
       return {
         ...d,
         elements: [...d.elements, newElement],

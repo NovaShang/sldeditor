@@ -29,6 +29,8 @@ import { newPlacedElement } from '../store/id-allocator';
 import { isCircuitDiagram } from '../model/diagram-type';
 import { snap } from './grid';
 import { dropElementInLine, planInsertOnWire } from './insert-on-wire';
+import { connectTouchingPins } from '../store/touching-pins';
+import { flashJoins } from './join-feedback';
 import { emitGesture } from '../store/gesture-events';
 
 const PROXIMITY_PX = 30;
@@ -66,13 +68,19 @@ export function dropElement(
   if (!target) {
     const placedAt = freePlacementAt(lib, at);
     const taps = planRailTaps(lib, placedAt);
+    const { id: newId, ...given } = newPlacedElement(diagram, kind);
     if (taps.length === 0) {
-      const id = store.addElement(kind, placedAt);
-      return { newElementId: id, attachedToBus: false };
+      // Set down free: pins that land on other pins connect.
+      placeConnected(newId, true, (d) => ({
+        ...d,
+        elements: [...d.elements, { id: newId, kind, ...given }],
+        layout: { ...(d.layout ?? {}), [newId]: { at: placedAt } },
+      }));
+      store.setSelection([newId]);
+      return { newElementId: newId, attachedToBus: false };
     }
-    const { id: newId, name } = newPlacedElement(diagram, kind);
-    store.dispatch((d) => {
-      const newElement: Element = { id: newId, kind, ...(name ? { name } : {}) };
+    placeConnected(newId, false, (d) => {
+      const newElement: Element = { id: newId, kind, ...given };
       const wires: Wire[] = taps.map((l) => {
         const pin = `${newId}.${l.pin}` as TerminalRef;
         return { id: wireIdFromEnds(l.from, pin), ends: [l.from, pin] };
@@ -91,7 +99,7 @@ export function dropElement(
 
   const { busId, busAt, axis } = target;
   const tapPin = pickTapTerminal(lib, axis);
-  const { id: newId, name } = newPlacedElement(diagram, kind);
+  const { id: newId, ...given } = newPlacedElement(diagram, kind);
 
   const tapLocal = lib.terminals.find((t) => t.id === tapPin);
   const dropX = axis === 'x' ? at[0] : busAt[0];
@@ -100,8 +108,8 @@ export function dropElement(
     ? [snap(dropX) - tapLocal.x, snap(dropY) - tapLocal.y]
     : [snap(at[0]), snap(at[1])];
 
-  store.dispatch((d) => {
-    const newElement: Element = { id: newId, kind, ...(name ? { name } : {}) };
+  placeConnected(newId, false, (d) => {
+    const newElement: Element = { id: newId, kind, ...given };
     const placement: Placement = { at: placedAt };
     const newEnd = `${newId}.${tapPin}` as TerminalRef;
     const wire: Wire = {
@@ -118,6 +126,22 @@ export function dropElement(
 
   store.setSelection([newId]);
   return { newElementId: newId, attachedToBus: true };
+}
+
+/**
+ * Commit a placement, with the new device's pins connected to the ones they
+ * land on, as one undo step. `magnet`: nothing else fixes where it stands (no
+ * tap, no wire), so it may move the last few units onto the pin it met.
+ */
+function placeConnected(id: ElementId, magnet: boolean, place: (d: DiagramFile) => DiagramFile): void {
+  const store = useEditorStore.getState();
+  let points: [number, number][] = [];
+  store.dispatch((d) => {
+    const r = connectTouchingPins(store.internal, place(d), [id], { magnet });
+    points = r.points;
+    return r.diagram;
+  });
+  flashJoins(points);
 }
 
 interface NearestBus {
@@ -628,10 +652,10 @@ export function dropElementFromTerminal(
 
   const plan = planPlaceFromTerminal(lib, sourceRef, cursorAt);
   if (!plan) return null;
-  const { id: newId, name } = newPlacedElement(diagram, kind);
+  const { id: newId, ...given } = newPlacedElement(diagram, kind);
 
-  store.dispatch((d) => {
-    const newElement: Element = { id: newId, kind, ...(name ? { name } : {}) };
+  placeConnected(newId, false, (d) => {
+    const newElement: Element = { id: newId, kind, ...given };
     const placement: Placement = { at: plan.placedAt };
     const wires: Wire[] = plan.links.map((l) => {
       const newPinRef = `${newId}.${l.pin}` as TerminalRef;

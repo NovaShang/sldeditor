@@ -389,6 +389,7 @@ export const ui: UiTable = {
   'menu.disconnect': 'Desconectar este cable',
   'menu.delete': 'Eliminar',
   'menu.insertSymbol': "Insertar símbolo…",
+  'menu.disconnectAll': 'Desconectar los {n} cables unidos aquí',
   'contacts.add': "Añadir contacto",
   'contacts.addHint': "Otro contacto de {tag}, con sus siguientes números de borne libres",
   'contacts.no': "Añadir contacto NA",

@@ -389,6 +389,7 @@ export const ui: UiTable = {
   'menu.disconnect': 'נתק תיל זה',
   'menu.delete': 'מחק',
   'menu.insertSymbol': "הוספת סמל…",
+  'menu.disconnectAll': 'ניתוק כל {n} החוטים המחוברים כאן',
   'contacts.add': "הוספת מגע",
   'contacts.addHint': "מגע נוסף של {tag}, עם מספרי ההדקים הפנויים הבאים",
   'contacts.no': "הוספת מגע פתוח (NO)",

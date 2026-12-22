@@ -404,6 +404,7 @@ export const ui: UiTable = {
   'menu.disconnect': 'قطع این سیم',
   'menu.delete': 'حذف',
   'menu.insertSymbol': "درج نماد…",
+  'menu.disconnectAll': 'قطع همهٔ {n} سیم متصل در اینجا',
   'contacts.add': "افزودن کنتاکت",
   'contacts.addHint': "کنتاکت دیگری از {tag} با شماره ترمینال‌های آزاد بعدی",
   'contacts.no': "افزودن کنتاکت باز (NO)",

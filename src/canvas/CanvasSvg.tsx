@@ -21,13 +21,14 @@ import {
   Search,
   Trash2,
   Undo2,
+  Unplug,
 } from 'lucide-react';
 import { useContextMenu, type ContextMenuEntry } from '../components/ContextMenu';
 import { addContactItems } from '../components/contact-actions';
 import { openQuickInsert } from '../components/quick-insert-state';
 import { useT } from '../i18n';
 import { hasContent } from '../model';
-import { useEditorStore } from '../store';
+import { useEditorStore, wiresOfNode } from '../store';
 import { setViewportApi } from './viewport-bus';
 import { dropElement } from './drop-on-bus';
 import { selectAll } from './select-all';
@@ -45,6 +46,7 @@ import { ElementLayer } from './ElementLayer';
 import { MarqueeOverlay } from './MarqueeOverlay';
 import { PlaceGhost } from './PlaceGhost';
 import { InsertPreview } from './InsertPreview';
+import { JoinLayer } from './JoinLayer';
 import { SelectionOverlay } from './SelectionOverlay';
 import { SheetLayer } from './SheetLayer';
 import { hitSheet } from './sheet-hit';
@@ -53,7 +55,7 @@ import { HealthLayer } from './HealthLayer';
 import { TerminalLayer } from './TerminalLayer';
 import { WireLayer } from './WireLayer';
 import { WirePreview } from './WirePreview';
-import { hitAnnotation, hitElement, hitElementLabel, hitNode } from './hit-test';
+import { hitAnnotation, hitElement, hitElementLabel, hitNode, hitWire } from './hit-test';
 import { dispatchSyntheticPointerCancel } from './synthetic-pointer-cancel';
 import { exitDrawingState } from './useKeyboardShortcuts';
 import { useHoverHighlight } from './useHoverHighlight';
@@ -139,9 +141,12 @@ export function CanvasSvg() {
           store.setSelection([elementId]);
         }
       } else {
+        // A wire: select the one under the pointer, as a left click does. A
+        // potential picked beforehand (Alt-click) stays picked — the menu
+        // names both the wire and the whole group either way.
         const nodeId = hitNode(target);
         if (nodeId && store.selectedNode !== nodeId) {
-          store.setSelectedNode(nodeId);
+          store.setSelectedWire(hitWire(target));
         } else if (!nodeId) {
           // Right-click on a sheet's border / title block: select the sheet
           // so the menu's Delete removes it, same as the Delete key.
@@ -155,7 +160,10 @@ export function CanvasSvg() {
       const hasAnnotationSelection = s.selectedAnnotations.length > 0;
       // Cut/copy/delete cover both channels; rotate/mirror are element-only.
       const hasSelection = hasElementSelection || hasAnnotationSelection;
-      const hasNodeSelection = s.selectedNode != null;
+      const wireId = hasSelection || !hitNode(target) ? null : hitWire(target);
+      // Every wire on the same potential: one busbar's worth of feeders.
+      const groupId = wireId ? hitNode(target) : null;
+      const groupSize = groupId ? wiresOfNode(s.diagram, s.internal, groupId).length : 0;
       const sheetSelected = s.selectedSheet;
       const hasClipboard = !!s.clipboard;
       const selectionIds = new Set(s.selection);
@@ -249,8 +257,22 @@ export function CanvasSvg() {
           disabled: !hasContent(s.diagram),
         },
         { type: 'separator' },
+        ...(groupId && groupSize > 1
+          ? [
+              {
+                label: t('menu.disconnectAll', { n: groupSize }),
+                icon: Unplug,
+                destructive: true,
+                onSelect: () => {
+                  const st = useEditorStore.getState();
+                  st.setSelectedNode(groupId);
+                  st.deleteSelectedNode();
+                },
+              },
+            ]
+          : []),
         {
-          label: hasNodeSelection && !hasSelection ? t('menu.disconnect') : t('menu.delete'),
+          label: wireId ? t('menu.disconnect') : t('menu.delete'),
           shortcut: 'Del',
           icon: Trash2,
           destructive: true,
@@ -261,10 +283,13 @@ export function CanvasSvg() {
             // (selecting it cleared the others); removing it keeps its
             // contents on the canvas.
             if (sheetSelected) st.removeSheet(sheetSelected);
-            else if (hasNodeSelection && !hasSelection) st.deleteSelectedNode();
+            else if (wireId) {
+              st.setSelectedWire(wireId);
+              st.deleteSelectedWire();
+            }
             else st.deleteSelection();
           },
-          disabled: !hasSelection && !hasNodeSelection && !sheetSelected,
+          disabled: !hasSelection && !wireId && !sheetSelected,
         },
       ];
       contextMenu.open(clientX, clientY, items);
@@ -415,6 +440,7 @@ export function CanvasSvg() {
           <AnnotationDraftPreview />
           <PlaceGhost />
           <InsertPreview />
+          <JoinLayer />
           <MarqueeOverlay />
         </g>
       </svg>

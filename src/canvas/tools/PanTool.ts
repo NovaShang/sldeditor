@@ -27,6 +27,7 @@ import type { ResolvedPlacement } from '../../compiler';
 import type { BusId, ElementId } from '../../model';
 import { useEditorStore } from '../../store';
 import { snap } from '../grid';
+import { dropMoved } from '../join-feedback';
 import { hitAnnotation, hitElement, hitNode, hitWire } from '../hit-test';
 import { publishMarquee, publishMarqueeAnchor, type MarqueeRect } from '../marquee-bus';
 import { hitsInRect } from '../marquee-hit';
@@ -232,7 +233,7 @@ export const PanTool: Tool = {
         for (const id of pan.elementDrag.busOriginals.keys()) {
           deltas.set(id, [ddx, ddy]);
         }
-        useEditorStore.getState().moveElements(deltas);
+        dropMoved(deltas);
       }
       // Clear bus preview transforms — store update repaints at the new at.
       for (const id of pan.elementDrag.busOriginals.keys()) {

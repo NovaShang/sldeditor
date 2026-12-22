@@ -404,6 +404,7 @@ export const ui: UiTable = {
   'menu.disconnect': 'فصل هذا السلك',
   'menu.delete': 'حذف',
   'menu.insertSymbol': "إدراج رمز…",
+  'menu.disconnectAll': 'فصل كل الأسلاك المتصلة هنا ({n})',
   'contacts.add': "إضافة تلامس",
   'contacts.addHint': "تلامس آخر لـ {tag} بأرقام الأطراف الحرة التالية",
   'contacts.no': "إضافة تلامس مفتوح (NO)",

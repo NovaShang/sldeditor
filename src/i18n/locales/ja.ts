@@ -404,6 +404,7 @@ export const ui: UiTable = {
   'menu.disconnect': 'この配線を切断',
   'menu.delete': '削除',
   'menu.insertSymbol': "シンボルを挿入…",
+  'menu.disconnectAll': 'ここでつながる {n} 本の線をすべて切断',
   'contacts.add': "接点を追加",
   'contacts.addHint': "{tag} の接点をもう一つ追加（次の空き端子番号）",
   'contacts.no': "a接点を追加",

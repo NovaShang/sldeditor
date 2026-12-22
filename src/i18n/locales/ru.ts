@@ -389,6 +389,7 @@ export const ui: UiTable = {
   'menu.disconnect': 'Отключить этот провод',
   'menu.delete': 'Удалить',
   'menu.insertSymbol': "Вставить символ…",
+  'menu.disconnectAll': 'Отсоединить все соединённые здесь провода: {n}',
   'contacts.add': "Добавить контакт",
   'contacts.addHint': "Ещё один контакт {tag} со следующими свободными номерами выводов",
   'contacts.no': "Добавить НО контакт",
