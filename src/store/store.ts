@@ -102,11 +102,11 @@ import { nextContactPins, pinLabelsOnRename, pinLabelsWith } from '../lib/contac
 import {
   DRAFT_KEY,
   DRAFT_VERSION,
-  currentDraftId,
   hasDiagramContent,
   loadDraft,
   peekDraft,
   pushBackup,
+  pushOwnDraft,
   readBackup,
   saveDraft,
   saveTabDraft,
@@ -2277,7 +2277,7 @@ function persistDraft(s: EditorState): void {
       hasDiagramContent(previous) &&
       JSON.stringify(previous) !== JSON.stringify(s.diagram)
     ) {
-      pushBackup(previous, currentDraftId());
+      pushOwnDraft(previous);
     }
     startNewDraft();
     inheritedDoc = null;
@@ -2286,7 +2286,7 @@ function persistDraft(s: EditorState): void {
     // keep the drawing the user came back to. Once per page load, or placing
     // and undoing one symbol would flush the ring.
     const fuller = previous.elements.length >= inheritedDoc.elements.length ? previous : inheritedDoc;
-    pushBackup(fuller, currentDraftId());
+    pushOwnDraft(fuller);
     startNewDraft();
     inheritedDoc = null;
   }
@@ -2358,10 +2358,10 @@ export const isDraftPersistenceOn = (): boolean => draftsOn;
 export function stashDraft(): boolean {
   if (liveIsDraft()) {
     const { diagram } = useEditorStore.getState();
-    return hasDiagramContent(diagram) && pushBackup(diagram, currentDraftId());
+    return hasDiagramContent(diagram) && pushOwnDraft(diagram);
   }
   const draft = storedDraft();
-  return hasDiagramContent(draft) && pushBackup(draft, peekDraft()?.draftId);
+  return hasDiagramContent(draft) && pushBackup(draft, peekDraft()?.draftId, true);
 }
 
 /**

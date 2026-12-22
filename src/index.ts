@@ -247,6 +247,7 @@ export {
   useFileActions,
   useFileShortcuts,
   type FileActions,
+  type FileBackupItem,
 } from './hooks/use-file-actions';
 export { ExportMenu } from './components/ExportMenu';
 

@@ -8,11 +8,11 @@
  *  - `ole-editor-backups` (localStorage): a short ring of previous drawings.
  *    A drawing goes in before something else takes its place.
  *
- * Every draft carries a `draftId`, minted per page load and again whenever the
- * document is replaced, never reused across tabs (a duplicated tab copies
- * sessionStorage, so an id read from storage proves nothing). The ring keeps
- * one entry per id: two tabs edited in turn take one place each, not one per
- * switch.
+ * Every draft carries a `draftId`, minted at a page's first edit and again
+ * whenever the document is replaced, so no two pages write under the same id
+ * (a duplicated tab copies sessionStorage, so an id read from storage proves
+ * nothing). The ring keeps one entry per id: two tabs edited in turn take one
+ * place each, not one per switch.
  *
  * This module owns the storage only. `store.ts` decides when to call it.
  * Storage can be blocked, full or corrupt at any time: nothing here throws.
@@ -126,12 +126,13 @@ function readBackups(): StoredBackup[] {
 /**
  * Put a drawing at the front of the ring. An entry with the same content or
  * from the same draft gives way to it; the oldest are dropped to fit. Returns
- * false (ring unchanged) when storage will not take it.
+ * false (ring unchanged) when storage will not take it. `mayBeOlder`: another
+ * page may have carried this draft further, so its entry stays.
  */
-export function pushBackup(diagram: DiagramFile, draftId?: string): boolean {
+export function pushBackup(diagram: DiagramFile, draftId?: string, mayBeOlder = false): boolean {
   const json = JSON.stringify(diagram);
   const kept = readBackups().filter(
-    (b) => !(draftId && b.draftId === draftId) && JSON.stringify(b.diagram) !== json,
+    (b) => (mayBeOlder || !draftId || b.draftId !== draftId) && JSON.stringify(b.diagram) !== json,
   );
   const list = [{ id: newId(), draftId, savedAt: Date.now(), diagram }, ...kept].slice(0, MAX_BACKUPS);
   for (;;) {
@@ -159,6 +160,8 @@ export function readBackup(id: string): DiagramFile | null {
 // ---- This tab's draft ------------------------------------------------------
 
 let draftId = newId();
+/** Loaded and not edited here yet: the id is still that of the page that wrote it. */
+let borrowedId = false;
 /** The shared slot as this tab last read or wrote it. Anything else found
  *  there was written by another tab. */
 let lastShared: string | null = null;
@@ -166,9 +169,13 @@ let lastShared: string | null = null;
 /** The document was replaced: what follows is a different drawing. */
 export function startNewDraft(): void {
   draftId = newId();
+  borrowedId = false;
 }
 
-export const currentDraftId = (): string => draftId;
+/** Put this tab's drawing into the ring. */
+export function pushOwnDraft(diagram: DiagramFile): boolean {
+  return pushBackup(diagram, draftId, borrowedId);
+}
 
 /** This tab's stored draft (else the latest of any tab), without adopting it. */
 export function peekDraft(): DraftPayload | null {
@@ -181,6 +188,10 @@ export function peekDraft(): DraftPayload | null {
 export function loadDraft(): DraftPayload | null {
   startNewDraft();
   const draft = peekDraft();
+  if (draft?.draftId) {
+    draftId = draft.draftId;
+    borrowedId = true;
+  }
   const rawShared = read('localStorage', DRAFT_KEY);
   const shared = parsePayload(rawShared);
   // Only a slot holding the very drawing we load is ours to overwrite.
@@ -196,6 +207,7 @@ const serialize = (state: DraftPayload['state']): string =>
 
 /** Write this tab's draft. Returns false when no storage took it. */
 export function saveDraft(state: DraftPayload['state']): boolean {
+  if (borrowedId) startNewDraft();
   const raw = serialize(state);
   const shared = saveShared(state.diagram, raw);
   const own = write('sessionStorage', DRAFT_KEY, raw);

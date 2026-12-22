@@ -26,7 +26,7 @@ export default function App() {
 }
 ```
 
-That's it. The editor mounts a full canvas with toolbars and panels. State (current diagram, viewport, undo stack) persists to `localStorage` automatically, so a page refresh doesn't lose work.
+That's it. The editor mounts a full canvas with toolbars and panels. The current diagram is saved in the browser as you draw, so a page refresh doesn't lose work; each tab keeps its own (see [Drafts](./api.md#drafts-and-previous-drawings)).
 
 ### Why the explicit `style.css` import?
 
@@ -80,7 +80,7 @@ useEditorStore.getState().setDiagram(newDiagram);
 fitToContentSoon();
 ```
 
-See [api.md](./api.md) for the full store surface.
+If the document lives in your backend, call `setDraftPersistence(false)` first so it never mixes with the user's local draft. See [api.md](./api.md) for the full store surface.
 
 ## Theme + locale
 
