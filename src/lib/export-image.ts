@@ -64,6 +64,7 @@ import {
   placeLabel,
   resolveLabelFontSize,
 } from './element-labels';
+import { outlinePdfText } from './text-outlines';
 import { placeWireLabels } from './wire-labels';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -113,6 +114,13 @@ export interface ExportOptions {
    * knock-outs, not ink, and are left alone.
    */
   minStrokeWidth?: number;
+  /**
+   * The SVG is on its way into a PDF set with the built-in fonts: signs they
+   * lack (the Δ in a residual-current device, Ω, ≥, → …) are drawn as
+   * outlines, placed for Helvetica, so the page can stay vector with real
+   * text. Default false: an SVG file keeps its text whole.
+   */
+  pdfText?: boolean;
 }
 
 export function buildExportSvg(
@@ -349,7 +357,8 @@ export function buildExportSvg(
   }
 
   out.push('</svg>');
-  return out.join('\n');
+  const svg = out.join('\n');
+  return opts.pdfText ? outlinePdfText(svg) : svg;
 }
 
 /**

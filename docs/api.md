@@ -249,6 +249,8 @@ import {
 } from 'sldeditor';
 ```
 
+`buildExportSvg(model, { pdfText: true })` prepares the SVG for a PDF set with the built-in fonts (jsPDF, svg2pdf.js): signs those fonts lack, such as Δ, Ω, ≥, √ and →, are drawn as outlines, so the page can stay vector with selectable text. Text in a script of its own (Chinese, Cyrillic, Arabic…) is left as it is and still needs a font.
+
 ### Before you print
 
 A wide drawing shrunk onto A4 prints its labels at half a millimetre, and enlarging them can run them into each other. Ask before you write the file:
