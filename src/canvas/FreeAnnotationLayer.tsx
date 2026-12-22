@@ -476,7 +476,6 @@ function CellEditor({
     if (isImeKey(e.nativeEvent)) return;
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      markTypingEnded();
       edit.finish();
     } else if (e.key === 'Enter') {
       e.preventDefault();
@@ -486,7 +485,6 @@ function CellEditor({
       moveTo(row, e.shiftKey ? col - 1 : col + 1);
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      markTypingEnded();
       edit.onEscape();
     }
   }
@@ -635,7 +633,6 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
     const done = e.key === 'Enter' && (e.ctrlKey || e.metaKey);
     if (!done && e.key !== 'Escape') return;
     e.preventDefault();
-    markTypingEnded();
     if (done) edit.finish();
     else edit.onEscape();
   }

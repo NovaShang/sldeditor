@@ -11,7 +11,7 @@ import { isTypingKeyEvent } from '../lib/text-entry';
 import { requestSheetDelete } from '../components/sheet-delete';
 import { openQuickInsertAtPointer } from '../components/quick-insert-state';
 import { isDragging } from './gesture';
-import { finishTextEdit, isTypingTail } from './text-edit';
+import { finishTextEdit, takeTypingTail } from './text-edit';
 import { selectAll } from './select-all';
 
 /**
@@ -98,9 +98,15 @@ export function useKeyboardShortcuts(): void {
       // and never gets here (see `gesture.ts`).
       if (isDragging()) return;
 
-      // Still typing after Enter closed a name or a note.
-      if (e.key !== 'Escape' && !e.metaKey && !e.ctrlKey && isTypingTail()) return;
+      // Perhaps still typing, after Enter closed a name.
+      if (takeTypingTail(e, () => run(e))) {
+        e.preventDefault();
+        return;
+      }
+      run(e);
+    };
 
+    const run = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       const store = useEditorStore.getState();
 

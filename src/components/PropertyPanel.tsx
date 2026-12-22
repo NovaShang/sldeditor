@@ -62,7 +62,8 @@ import { sheetIndexAt } from '../model';
 import { pinLabelOf } from '../model/diagram-type';
 import { addContactItems } from './contact-actions';
 import { useContextMenu } from './ContextMenu';
-import { ESC_KEEPS_TEXT, isImeKey, markTypingEnded } from '../canvas/text-edit';
+import { ESC_KEEPS_TEXT, isImeKey, markTypingEnded, onLeavingPage } from '../canvas/text-edit';
+import { showEditedBus } from '../store/bus-label';
 
 export function PropertyPanel() {
   const t = useT();
@@ -407,11 +408,7 @@ function BusInspector({ bus }: { bus: Bus }) {
   const id = bus.id;
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
   const onName = (v: string) => {
-    const name = v.trim();
-    updateBusEntry(id, {
-      name: name === '' ? undefined : name,
-      ...(name === '' ? {} : showEditedBus(bus, circuit)),
-    });
+    useEditorStore.getState().renameBus(id, v.trim() || undefined);
   };
   const nameShown = circuit ? bus.showName !== false : bus.showName === true;
   return (
@@ -444,15 +441,6 @@ function BusInspector({ bus }: { bus: Bus }) {
       <BusParams bus={bus} circuit={circuit} />
     </div>
   );
-}
-
-/**
- * A busbar from an older drawing says nothing about its label and is drawn
- * without one. Once the user writes its name or voltage they expect to see it,
- * so the label comes on in the same step. One hidden on purpose stays hidden.
- */
-function showEditedBus(bus: Bus, circuit: boolean): Partial<Bus> {
-  return !circuit && bus.showName === undefined ? { showName: true } : {};
 }
 
 function BusParams({ bus, circuit }: { bus: Bus; circuit: boolean }) {
@@ -1666,6 +1654,7 @@ function useDraft(value: string, commit: (text: string) => void) {
   };
   const flushRef = useRef(flush);
   flushRef.current = flush;
+  useEffect(() => onLeavingPage(() => flushRef.current()), []);
 
   // External change (undo/redo, the assistant): adopt it unless the user is
   // typing here — resetting mid-edit would clobber keystrokes.
@@ -1703,7 +1692,7 @@ function endFieldEdit(
   el: HTMLElement | null,
 ): void {
   if (key === 'Escape' && !ESC_KEEPS_TEXT) draft.revert();
-  markTypingEnded();
+  if (key === 'Enter') markTypingEnded();
   el?.blur();
 }
 
@@ -1848,6 +1837,7 @@ function TextAreaRow({
   };
   const flushRef = useRef(flush);
   flushRef.current = flush;
+  useEffect(() => onLeavingPage(() => flushRef.current()), []);
 
   // Flush on unmount so nothing is lost when the panel closes while the
   // textarea still holds uncommitted text.
@@ -1872,6 +1862,9 @@ function TextAreaRow({
         onBlur={() => {
           focused.current = false;
           flush();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !isImeKey(e.nativeEvent)) e.currentTarget.blur();
         }}
         className="w-full resize-none rounded-md border border-border/60 bg-background/50 px-2 py-1 text-[11px] focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
       />

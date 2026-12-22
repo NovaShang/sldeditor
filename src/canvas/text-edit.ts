@@ -117,25 +117,82 @@ export function isImeKey(e: KeyboardEvent): boolean {
   return e.isComposing || e.keyCode === 229;
 }
 
-// ---- Keys typed on after the edit has ended ---------------------------------
+// ---- Fields outside the canvas -------------------------------------------------
 
+const leaving = new Set<() => void>();
+
+/** Register a text field's "save what is typed so far"; returns the undo. */
+export function onLeavingPage(save: () => void): () => void {
+  leaving.add(save);
+  return () => {
+    leaving.delete(save);
+  };
+}
+
+/** The page is closing or going to the background: text still in a panel field
+ *  goes into the drawing. The field keeps its focus and its text. */
+export function saveFieldsBeforeLeaving(): void {
+  for (const save of leaving) save();
+}
+
+// ---- Keys typed on after Enter has ended a name ---------------------------------
+
+/** How long after Enter a key may still belong to the name. */
 const TAIL_MS = 500;
-let tailUntil = 0;
+/** Keys closer together than this are typing, not commands. */
+const RUN_GAP_MS = 200;
+/** However fast somebody types, shortcuts are back after this. */
+const RUN_MAX_MS = 1500;
 
-/** An edit was ended from the keyboard. */
+let tail: { since: number; run: number | null; held: { act: () => void; timer: number } | null } | null =
+  null;
+
+/** Enter has ended a name. Esc and Ctrl/Cmd+Enter are deliberate endings:
+ *  nobody types on after those, so they do not come here. */
 export function markTypingEnded(): void {
-  tailUntil = Date.now() + TAIL_MS;
+  if (tail?.held) clearTimeout(tail.held.timer);
+  tail = { since: Date.now(), run: null, held: null };
 }
 
 /**
- * True for a key that still belongs to the typing: someone who pressed Enter
- * and typed on would otherwise mirror, delete or switch tools. Lasts until the
- * first pause of half a second.
+ * Somebody may press Enter and type on; those letters must not mirror, delete
+ * or switch tools. One letter alone is a command though, so the first is held
+ * for a moment: when another follows at once both were typing and are dropped,
+ * otherwise it acts. True when the key has been dealt with here.
  */
-export function isTypingTail(): boolean {
-  if (Date.now() >= tailUntil) return false;
-  markTypingEnded();
+export function takeTypingTail(e: KeyboardEvent, act: () => void): boolean {
+  if (!tail) return false;
+  const now = Date.now();
+  const erases = e.key === 'Backspace' || e.key === 'Delete';
+  if (e.ctrlKey || e.metaKey || e.altKey || (e.key.length !== 1 && !erases)) {
+    releaseHeldKey();
+    return false;
+  }
+  if (tail.held || tail.run !== null) {
+    if (tail.held) clearTimeout(tail.held.timer);
+    const typing = tail.held || (now - tail.run! < RUN_GAP_MS && now - tail.since < RUN_MAX_MS);
+    if (typing) {
+      tail = { since: tail.since, run: now, held: null };
+      return true;
+    }
+    tail = null;
+    return false;
+  }
+  if (now - tail.since >= TAIL_MS) {
+    tail = null;
+    return false;
+  }
+  if (!erases) tail.held = { act, timer: window.setTimeout(releaseHeldKey, RUN_GAP_MS) };
   return true;
+}
+
+/** Let a held key act now: the pointer is about to use the tool it picks. */
+export function releaseHeldKey(): void {
+  const held = tail?.held;
+  tail = null;
+  if (!held) return;
+  clearTimeout(held.timer);
+  held.act();
 }
 
 /**

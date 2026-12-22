@@ -21,6 +21,7 @@ import {
   annotationKind,
   type Annotation,
   type AnnotationId,
+  type Bus,
   type BusId,
   type ElementId,
   type JunctionId,
@@ -28,6 +29,8 @@ import {
   type WireEnd,
 } from '../../model';
 import { tableCellAt } from '../../lib/annotation-geom';
+import { busNameBase, busNameBox, placeBusNames } from '../../lib/circuit-marks';
+import { resolveLabelFontSize } from '../../lib/element-labels';
 import { snap } from '../grid';
 import {
   hitAnnotation,
@@ -148,6 +151,27 @@ function labelNode(ctx: ToolContext, id: ElementId): SVGGElement | null {
   );
 }
 
+/**
+ * Where a bus label stands now, as a `Bus.labelOffset`. One placed
+ * automatically may be at another spot, aligned another way, than the one the
+ * offset counts from; measured on the drawn text, so it does not jump by the
+ * difference when it is dropped.
+ */
+function busLabelOrigin(ctx: ToolContext, bus: Bus): [number, number] {
+  if (bus.labelOffset) return bus.labelOffset;
+  const { internal, diagram } = useEditorStore.getState();
+  const fs = resolveLabelFontSize(diagram.meta?.labelFontSize);
+  const base = busNameBase(internal, bus.id, fs);
+  const now = placeBusNames(internal, fs, diagram.meta?.labelMode ?? 'all').find((n) => n.busId === bus.id);
+  if (!base || !now) return [0, 0];
+  const share = { start: 0, middle: 0.5, end: 1 };
+  const text = labelNode(ctx, bus.id)?.querySelector('text');
+  const box = busNameBox(now, fs);
+  const width = text?.getBBox?.().width ?? box.x1 - box.x0;
+  const dx = now.x - base.x + (share[base.anchor] - share[now.anchor]) * width;
+  return [Math.round(dx * 100) / 100, Math.round((now.y - base.y) * 100) / 100];
+}
+
 interface DragState {
   pointerId: number;
   startSvg: [number, number];
@@ -216,8 +240,9 @@ interface LabelDragState {
   pointerId: number;
   id: ElementId;
   startSvg: [number, number];
-  /** `Element.labelOffset` at press time; the drag delta is added to it. */
+  /** `labelOffset` at press time; the drag delta is added to it. */
   origin: [number, number];
+  isBus: boolean;
   moved: boolean;
 }
 
@@ -260,13 +285,15 @@ export const SelectTool: Tool = {
       e.preventDefault();
       e.stopPropagation();
       const el = store.diagram.elements.find((x) => x.id === labelId);
-      if (!el) return;
+      const bus = el ? undefined : store.diagram.buses?.find((x) => x.id === labelId);
+      if (!el && !bus) return;
       if (!store.selection.includes(labelId)) store.setSelection([labelId]);
       labelDrag = {
         pointerId: e.pointerId,
         id: labelId,
         startSvg: ctx.viewport.screenToSvg(e.clientX, e.clientY),
-        origin: [el.labelOffset?.[0] ?? 0, el.labelOffset?.[1] ?? 0],
+        origin: el ? (el.labelOffset ?? [0, 0]) : busLabelOrigin(ctx, bus!),
+        isBus: !!bus,
         moved: false,
       };
       return;
@@ -669,9 +696,10 @@ export const SelectTool: Tool = {
         // Back at the library's own anchor → drop the field rather than
         // storing a zero, so a diagram nobody has nudged still serialises
         // exactly the way it did before this field existed.
-        useEditorStore.getState().updateElement(labelDrag.id, {
-          labelOffset: next[0] === 0 && next[1] === 0 ? undefined : next,
-        });
+        // Not for a bus: without the field its label looks for a free spot, and
+        // this one was put down by hand.
+        const home = !labelDrag.isBus && next[0] === 0 && next[1] === 0;
+        useEditorStore.getState().setLabelOffset(labelDrag.id, home ? undefined : next);
       }
       labelDrag = null;
       return;
@@ -990,7 +1018,8 @@ export const SelectTool: Tool = {
     // double-clicking the device: rename it.
     const labelId = hitElementLabel(e.target);
     const id = labelId ?? hitElement(e.target);
-    if (id) {
+    // A joint has no name to edit.
+    if (id && !store.internal.junctions.has(id)) {
       e.preventDefault();
       e.stopPropagation();
       // On the label the caret goes under the pointer; from the device body
