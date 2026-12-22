@@ -208,6 +208,8 @@ export {
   listDraftBackups,
   restoreDraftBackup,
   hasDiagramContent,
+  isUntouchedTemplate,
+  withBackupRoom,
 } from './store';
 export type { DraftBackup } from './store';
 

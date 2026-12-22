@@ -275,8 +275,10 @@ export interface EditorState {
 
   // ---- Mutation API ----------------------------------------------------
   /** Replace the document: clears undo and forgets the open file, so the next
-   *  save asks where to. The drawing it replaces goes to the draft backups. */
-  setDiagram: (diagram: DiagramFile) => void;
+   *  save asks where to. The drawing it replaces goes to the draft backups.
+   *  `template`: the document is a template, not the user's work; until its
+   *  first edit it gives way without a place among them. */
+  setDiagram: (diagram: DiagramFile, opts?: { template?: boolean }) => void;
   setFileSession: (session: FileSession | null) => void;
   loadDiagramFromFile: (diagram: DiagramFile, session: FileSession) => void;
 
@@ -738,9 +740,14 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   clipboard: null,
   clipboardPasteIndex: 0,
 
-  setDiagram: (input) => {
+  setDiagram: (input, opts) => {
     // The old annotation frame becomes sheet 1 the first time it is opened.
-    const diagram = normalizeLoaded(input);
+    let diagram = normalizeLoaded(input);
+    if (opts?.template) {
+      // A copy: the mark must not stick to an object the host uses again.
+      diagram = { ...diagram };
+      templatesAsTheyCame.add(diagram);
+    }
     set({
       diagram,
       internal: compile(diagram),
@@ -2212,7 +2219,27 @@ let draftUnsaved = false;
 /** The draft as this page found it, until the canvas is first emptied. */
 let inheritedDoc: DiagramFile | null = null;
 
+/** Documents put on a canvas as a template. An edit makes a new document, so
+ *  one found in here is unchanged (undoing back to it counts). */
+const templatesAsTheyCame = new WeakSet<DiagramFile>();
+
+/** The drawing is a template exactly as it came: nothing the user would miss,
+ *  so it is never put among the previous drawings. Default: the canvas. */
+export function isUntouchedTemplate(d: DiagramFile = useEditorStore.getState().diagram): boolean {
+  return templatesAsTheyCame.has(d);
+}
+
+/** `loadDraft` for the store, keeping the draft's template mark. */
+let loadedUntouched = false;
+function loadMarkedDraft() {
+  const draft = loadDraft();
+  loadedUntouched = draft?.untouched === true;
+  return draft;
+}
+
 function adoptDraft(diagram: DiagramFile): void {
+  if (loadedUntouched) templatesAsTheyCame.add(diagram);
+  loadedUntouched = false;
   draftDoc = diagram;
   draftUnsaved = false;
   inheritedDoc = hasDiagramContent(diagram) ? diagram : null;
@@ -2229,6 +2256,7 @@ function persistDraft(s: EditorState): void {
   if (replaced) {
     if (
       hasDiagramContent(previous) &&
+      !isUntouchedTemplate(previous) &&
       JSON.stringify(previous) !== JSON.stringify(s.diagram)
     ) {
       pushOwnDraft(previous);
@@ -2240,12 +2268,12 @@ function persistDraft(s: EditorState): void {
     // keep the drawing the user came back to. Once per page load, or placing
     // and undoing one symbol would flush the ring.
     const fuller = previous.elements.length >= inheritedDoc.elements.length ? previous : inheritedDoc;
-    pushOwnDraft(fuller);
+    if (!isUntouchedTemplate(fuller)) pushOwnDraft(fuller);
     startNewDraft();
     inheritedDoc = null;
   }
   draftDoc = s.diagram;
-  draftUnsaved = !saveDraft(persistedState(s));
+  draftUnsaved = !saveDraft(persistedState(s), isUntouchedTemplate(s.diagram));
 }
 
 export const useEditorStore = create<EditorState>()(
@@ -2255,7 +2283,7 @@ export const useEditorStore = create<EditorState>()(
       name: DRAFT_KEY,
       version: DRAFT_VERSION,
       storage: {
-        getItem: () => loadDraft() as { state: PersistedState; version: number } | null,
+        getItem: () => loadMarkedDraft() as { state: PersistedState; version: number } | null,
         setItem: (): void => persistDraft(useEditorStore.getState()),
         removeItem: () => {},
       },
@@ -2293,9 +2321,10 @@ export function setDraftPersistence(on: boolean): void {
     draftsOn = false;
     return;
   }
-  const stored = draftUnsaved ? null : loadDraft()?.state.diagram;
+  const stored = draftUnsaved ? null : loadMarkedDraft()?.state.diagram;
   const unsaved = draftUnsaved;
-  useEditorStore.getState().setDiagram(stored ?? draftDoc);
+  const template = !stored && isUntouchedTemplate(draftDoc);
+  useEditorStore.getState().setDiagram(stored ?? draftDoc, { template });
   adoptDraft(useEditorStore.getState().diagram);
   draftUnsaved = unsaved;
   draftsOn = true;
@@ -2307,14 +2336,16 @@ export const isDraftPersistenceOn = (): boolean => draftsOn;
  * Put the current draft into the ring of previous drawings. While persistence
  * is off or the editor is read-only the canvas shows something else, so the
  * stored draft is taken instead. True when the drawing is in the ring; false
- * when there is nothing to keep or storage refused it.
+ * when there is nothing to keep (an empty canvas, a template as it came: see
+ * `isUntouchedTemplate`) or storage refused it.
  */
 export function stashDraft(): boolean {
   if (liveIsDraft()) {
     const { diagram } = useEditorStore.getState();
-    return hasDiagramContent(diagram) && pushOwnDraft(diagram);
+    return hasDiagramContent(diagram) && !isUntouchedTemplate(diagram) && pushOwnDraft(diagram);
   }
   const draft = storedDraft();
+  if (isUntouchedTemplate(draft) || (!draftUnsaved && peekDraft()?.untouched)) return false;
   return hasDiagramContent(draft) && pushBackup(draft, peekDraft()?.draftId, true);
 }
 
@@ -2328,7 +2359,8 @@ export function restoreDraftBackup(id: string): boolean {
   if (!liveIsDraft()) return false;
   const diagram = readBackup(id);
   if (!diagram) return false;
-  if (hasDiagramContent(useEditorStore.getState().diagram) && !stashDraft()) return false;
+  const { diagram: current } = useEditorStore.getState();
+  if (hasDiagramContent(current) && !isUntouchedTemplate(current) && !stashDraft()) return false;
   useEditorStore.getState().setDiagram(diagram);
   return true;
 }
@@ -2340,7 +2372,7 @@ export function restoreDraftBackup(id: string): boolean {
 export function keepTabDraft(): void {
   const s = useEditorStore.getState();
   if (!liveIsDraft() || s.diagram !== draftDoc || !hasDiagramContent(draftDoc)) return;
-  saveTabDraft(persistedState(s));
+  saveTabDraft(persistedState(s), isUntouchedTemplate(s.diagram));
 }
 
 /**

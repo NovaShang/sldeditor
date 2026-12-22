@@ -129,14 +129,23 @@ describe('one tab', () => {
     expect((await tab.reload()).title()).toBe('a');
   });
 
-  it('keeps five, newest first, without duplicates or empty canvases', async () => {
+  it('keeps thirty, newest first, without duplicates or empty canvases', async () => {
     const tab = await openTab();
-    for (const n of ['1', '2', '3', '4', '5', '6', '7']) tab.set(drawing(n));
-    expect(titles(tab)).toEqual(['6', '5', '4', '3', '2']);
-    tab.set(drawing('4'));
+    for (let n = 1; n <= 33; n++) tab.set(drawing(String(n)));
+    expect(titles(tab)).toHaveLength(30);
+    expect(titles(tab).slice(0, 3)).toEqual(['32', '31', '30']);
+    tab.set(drawing('30'));
     tab.set({ version: '1', elements: [] });
-    tab.set(drawing('8'));
-    expect(titles(tab)).toEqual(['4', '7', '6', '5', '3']);
+    tab.set(drawing('34'));
+    expect(titles(tab).slice(0, 4)).toEqual(['30', '33', '32', '31']);
+    expect(titles(tab)).toHaveLength(30);
+  });
+
+  it('tells untitled drawings apart by the first names in them', async () => {
+    const tab = await openTab();
+    tab.set({ version: '1', elements: [{ id: 'a', kind: 'load', name: 'M1\n5 kW' }, { id: 'b', kind: 'load' }], buses: [{ id: 'x', name: 'Main' }] });
+    tab.set(drawing('next'));
+    expect(tab.backups()[0]).toMatchObject({ title: null, names: ['Main', 'M1'] });
   });
 
   it('keeps the drawing a page started with when everything is deleted', async () => {
@@ -284,6 +293,91 @@ describe('read-only and host documents', () => {
     tab.edit();
     expect((await tab.reload()).as((m) => m.useEditorStore.getState().diagram.elements)).toHaveLength(2);
   });
+});
+
+describe('templates', () => {
+  type Tab = Awaited<ReturnType<typeof openTab>>;
+  const template = (tab: Tab, name: string) =>
+    tab.as((m) => m.useEditorStore.getState().setDiagram(drawing(name), { template: true }));
+  const untouched = (tab: Tab) => tab.as((m) => m.isUntouchedTemplate());
+
+  it('looking through them files the own drawing once and no template', async () => {
+    const tab = await openTab();
+    tab.set(drawing('mine'));
+    for (let i = 0; i < 40; i++) template(tab, `t${i}`);
+    expect(untouched(tab)).toBe(true);
+    expect(tab.as((m) => m.stashDraft())).toBe(false);
+    tab.as((m) => m.useEditorStore.getState().loadDiagramFromFile(drawing('file'), { name: 'f.json' }));
+    expect(titles(tab)).toEqual(['mine']);
+  });
+
+  it('is the user’s own from the first edit on, and a template again after undo', async () => {
+    const tab = await openTab();
+    template(tab, 't');
+    tab.edit();
+    expect(untouched(tab)).toBe(false);
+    tab.as((m) => m.useEditorStore.getState().undo());
+    expect(untouched(tab)).toBe(true);
+    tab.edit();
+    tab.set(drawing('next'));
+    expect(titles(tab)).toEqual(['t']);
+  });
+
+  it('is still one after a reload, a trip to a host document, and in a second tab', async () => {
+    let tab = await openTab();
+    template(tab, 't');
+    tab = await tab.reload();
+    expect(untouched(tab)).toBe(true);
+    tab.as((m) => {
+      m.setDraftPersistence(false);
+      m.useEditorStore.getState().setDiagram(drawing('cloud'));
+      expect(m.stashDraft()).toBe(false);
+      m.setDraftPersistence(true);
+    });
+    expect(tab.title()).toBe('t');
+    expect(untouched(tab)).toBe(true);
+
+    const second = await openTab();
+    expect(untouched(second)).toBe(true);
+    second.set(drawing('other'));
+    // …and a tab that finds somebody else's untouched template in its place.
+    template(tab, 't2');
+    second.edit();
+    expect(titles(second)).toEqual(['other']);
+    expect(titles(second)).not.toContain('t2');
+  });
+
+  it('restoring from one needs no room for it', async () => {
+    const tab = await openTab();
+    tab.set(drawing('mine'));
+    template(tab, 't');
+    const [mine] = tab.backups();
+    expect(tab.as((m) => m.restoreDraftBackup(mine.id))).toBe(true);
+    expect(tab.title()).toBe('mine');
+    expect(titles(tab)).toEqual(['mine']);
+  });
+});
+
+it('withBackupRoom: a host write takes its room from the oldest drawings', async () => {
+  const tab = await openTab();
+  for (const n of ['1', '2', '3', '4', '5']) tab.set(drawing(n, 20));
+  const size = [...local.map.values()].reduce((sum, v) => sum + v.length, 0);
+  local.quota = size + 10;
+  const save = (chars: number) => () => {
+    try {
+      local.setItem('host', 'x'.repeat(chars));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  expect(tab.as((m) => m.withBackupRoom(save(800)))).toBe(true);
+  expect(titles(tab)[0]).toBe('4');
+  expect(titles(tab).length).toBeLessThan(4);
+  const left = titles(tab);
+  // Hopeless: nothing is thrown away for it.
+  expect(tab.as((m) => m.withBackupRoom(save(1e6)))).toBe(false);
+  expect(titles(tab)).toEqual(left);
 });
 
 describe('storage trouble', () => {

@@ -408,10 +408,10 @@ function BusInspector({ bus }: { bus: Bus }) {
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
   const onName = (v: string) => {
     const name = v.trim();
-    // A bar named for the first time shows its name; one that has carried a
-    // name unseen until now (an older drawing) keeps it to itself.
-    const first = !bus.name && name !== '' && bus.showName === undefined && !circuit;
-    updateBusEntry(id, { name: name === '' ? undefined : name, ...(first ? { showName: true } : {}) });
+    updateBusEntry(id, {
+      name: name === '' ? undefined : name,
+      ...(name === '' ? {} : showEditedBus(bus, circuit)),
+    });
   };
   const nameShown = circuit ? bus.showName !== false : bus.showName === true;
   return (
@@ -441,18 +441,28 @@ function BusInspector({ bus }: { bus: Bus }) {
         value={bus.color}
         onChange={(c) => updateBusEntry(id, { color: c === 'default' ? undefined : c })}
       />
-      <BusParams bus={bus} />
+      <BusParams bus={bus} circuit={circuit} />
     </div>
   );
 }
 
-function BusParams({ bus }: { bus: Bus }) {
+/**
+ * A busbar from an older drawing says nothing about its label and is drawn
+ * without one. Once the user writes its name or voltage they expect to see it,
+ * so the label comes on in the same step. One hidden on purpose stays hidden.
+ */
+function showEditedBus(bus: Bus, circuit: boolean): Partial<Bus> {
+  return !circuit && bus.showName === undefined ? { showName: true } : {};
+}
+
+function BusParams({ bus, circuit }: { bus: Bus; circuit: boolean }) {
   const onCommit = (key: string, next: ParamValue | undefined) => {
     const params = { ...(bus.params ?? {}) };
     if (next === undefined || next === '') delete params[key];
     else params[key] = next;
     updateBusEntry(bus.id, {
       params: Object.keys(params).length > 0 ? params : undefined,
+      ...(key === 'Un' && next !== undefined ? showEditedBus(bus, circuit) : {}),
     });
   };
   const cur = bus.params ?? {};

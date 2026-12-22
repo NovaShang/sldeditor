@@ -191,9 +191,17 @@ export function placeBusNames(
   return out;
 }
 
+/**
+ * A number with a voltage unit: "10 kV", "10-kV", "480VAC", "0,4 кВ", "400 В",
+ * "10千伏". Not a power ("100 kVA", "100 кВА"), and not the Russian word "в"
+ * ("секция 2 в щите"): a Cyrillic volt is always a capital.
+ */
+const SAYS_VOLTAGE =
+  /\p{Nd}[\s\p{Pd}]*(?:(?:[kKmM]?[vV](?:[aAdD][cC])?|[kK]ilo[vV]olts?|[vV]olts?|[кКмМ]?В|вольт|киловольт)(?!\p{L})|千?伏|کیلوولت|كيلوفولت|ولت|فولت|וולט|קילוולט|ק"ו)/u;
+
 /** "Bus A · 10kV"; the voltage is left out when the name says one already. */
 function barText(name: string, Un: unknown): string {
-  const volts = typeof Un === 'number' && Un > 0 && !/\d\s*k?V\b/i.test(name) ? `${Un}kV` : '';
+  const volts = typeof Un === 'number' && Un > 0 && !SAYS_VOLTAGE.test(name) ? `${Un}kV` : '';
   return [name, volts].filter(Boolean).join(' · ');
 }
 
