@@ -139,6 +139,25 @@ export const RATED_KINDS: Readonly<Record<string, { param: string; toKVA: number
   ups: { param: 'S', toKVA: 1 }, // kVA
 };
 
+/** Kinds in a conductor whose rated current `In` (A) must carry the load. */
+export const CURRENT_RATED_KINDS: ReadonlySet<string> = new Set([
+  'breaker',
+  'fuse',
+  'gfci-breaker',
+  'rcd',
+  'disconnector',
+]);
+
+/**
+ * Tags of contacts a hand or a machine part moves: S (switches, push-buttons;
+ * SA, SB, SQ in other habits) and B (position and level switches, sensors),
+ * IEC 81346-2. A two-way light switch is drawn with the changeover contact of
+ * a relay, and is nobody's relay.
+ */
+export function isActuatedTag(tag: string): boolean {
+  return /^[sb][a-z]?\d/i.test(tag);
+}
+
 /**
  * Circuit diagrams: devices that work BY TAG. A contact is drawn where it
  * switches, its coil where it is powered, and the only thing tying the two

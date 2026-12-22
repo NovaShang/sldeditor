@@ -26,6 +26,8 @@ import type { DiagramFile, ParamValue } from '../model';
 import { isCircuitDiagram } from '../model/diagram-type';
 import type { InternalModel } from '../compiler/internal-model';
 import {
+  CURRENT_RATED_KINDS,
+  isActuatedTag,
   LOAD_KINDS,
   normalizeTag,
   OFF_SUPPLY_CATEGORIES,
@@ -71,6 +73,11 @@ export type HealthCode =
   | 'label-mismatch'
   /** Known downstream load already exceeds the rating. */
   | 'overload'
+  /** A breaker, fuse, RCD or disconnector rated below what one load behind
+   *  it draws at the least. */
+  | 'rating-below-load'
+  /** A DC-only device (PV, battery…) wired to a converter's AC side. */
+  | 'dc-on-ac'
   /** Circuit diagram: a contact whose tag no coil (or overload relay)
    *  carries — nothing on the drawing operates it. */
   | 'contact-without-operator'
@@ -87,6 +94,7 @@ const SINGLE_LINE_ONLY: ReadonlySet<HealthCode> = new Set<HealthCode>([
   'supply-disconnected',
   'feeder-end',
   'overload',
+  'rating-below-load',
   'voltage-mix',
   'ratio-mismatch',
 ]);
@@ -133,6 +141,13 @@ export interface HealthReport {
   loads: LoadSummary[];
   /** At least one origin (grid, generator, PV, battery…) on the drawing. */
   hasOrigin: boolean;
+  /**
+   * How far the current ratings could be judged: devices with a rated current
+   * to compare (`total`), and those where it was set beside a load
+   * (`compared`) because rating, voltage and load were all known. "Nothing
+   * found" means little without it.
+   */
+  ratings: { compared: number; total: number };
   /** The drawing has electrical content at all (elements or buses). */
   hasModel: boolean;
 }
@@ -605,6 +620,52 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
     });
   }
 
+  // 4b. DC-only devices on an AC side. Certain by the symbols alone: followed
+  //     from the converter's AC pin through switches and fuses only. A net
+  //     with a busbar on it is left alone — a battery hung on an AC board
+  //     usually stands for a unit with its own inverter.
+  const currentOf = (id: string, i: number) => m.elements.get(id)?.libraryDef?.terminals[i]?.current;
+  const dcOnly = (id: string) => {
+    const ts = m.elements.get(id)?.libraryDef?.terminals ?? [];
+    return ts.length > 0 && ts.every((t) => t.current === 'dc');
+  };
+  const barNodes = new Set<string>(g.busNode.values());
+  for (const id of m.elements.keys()) {
+    if (kindOf(id) === 'busbar') for (const n of g.devNodes.get(id) ?? []) if (n) barNodes.add(n);
+  }
+  const onAc = new Set<string>();
+  for (const [conv, re] of m.elements) {
+    const ts = re.libraryDef?.terminals ?? [];
+    // Only a converter that shows both sides: on a UPS block the battery has
+    // no pin of its own to go to.
+    if (!ts.some((t) => t.current === 'ac') || !ts.some((t) => t.current === 'dc')) continue;
+    (g.devNodes.get(conv) ?? []).forEach((start, i) => {
+      if (!start || currentOf(conv, i) !== 'ac') return;
+      const nodes = new Set<string>([start]);
+      const found = new Set<string>();
+      for (const n of nodes) {
+        for (const d of g.nodeDevs.get(n) ?? []) {
+          if (dcOnly(d)) found.add(d);
+          else if (SERIES_PINS[kindOf(d)] && !VOLTAGE_BOUNDARY_KINDS.has(kindOf(d))) {
+            for (const n2 of g.devNodes.get(d) ?? []) if (n2) nodes.add(n2);
+          }
+        }
+      }
+      if ([...nodes].some((n) => barNodes.has(n))) return;
+      for (const d of found) {
+        if (onAc.has(d)) continue;
+        onAc.add(d);
+        issues.push({
+          id: `dc-on-ac:${d}`,
+          code: 'dc-on-ac',
+          severity: 'warning',
+          targets: [d, conv],
+          data: { other: conv },
+        });
+      }
+    });
+  }
+
   // 5. Transformer ratio vs the voltage on each side.
   for (const [id, re] of m.elements) {
     if (re.element.kind !== 'transformer-2w') continue;
@@ -660,6 +721,8 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
 
   // 7. Load roll-up behind buses, transformers and UPSs.
   const loads: LoadSummary[] = [];
+  const ratings = { compared: 0, total: 0 };
+  if (!circuit) for (const id of m.elements.keys()) if (CURRENT_RATED_KINDS.has(kindOf(id))) ratings.total++;
   if (hasOrigin && !circuit) {
     const loadRating = (id: string): { kw: number; kva: number } | null => {
       const re = m.elements.get(id)!;
@@ -751,6 +814,54 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
       const rating = num(re.element.params?.[rated.param]);
       units.push({ id, down: loadsBehind, ...(rating && rating > 0 ? { ratingKVA: rating * rated.toKVA } : {}) });
     }
+    // Rated current of what sits in the conductor, against the load behind
+    // it. Everything here leans towards silence: the current is the least the
+    // load can draw (three-phase at the highest voltage given for this part,
+    // unity power factor unless the load states its own), and loads are not
+    // added up, because which of them run together is not on the drawing. One
+    // load that alone is too much for the device is certain.
+    for (const [id, re] of m.elements) {
+      if (!CURRENT_RATED_KINDS.has(re.element.kind)) continue;
+      const rated = num(re.element.params?.In);
+      const pair = SERIES_PINS[re.element.kind];
+      if (!rated || !(rated > 0) || !pair) continue;
+      const a = nodeOfPin(id, pair[0]);
+      const b = nodeOfPin(id, pair[1]);
+      if (!a || !b || a === b) continue;
+      const kv = Math.max(0, ...(zoneVolts.get(zoneOf.get(a) ?? -1) ?? []).map((v) => v.kv));
+      if (!(kv > 0)) continue;
+      // Downstream is the side without a supply. Both or neither: a tie, a
+      // ring, a PV feeder — the load is not this device's alone.
+      const sides = [behind([a], id, null), behind([b], id, null)].filter((devs) => !hasOriginIn(devs));
+      if (sides.length !== 1) continue;
+      let most: { id: string; kw: number; amps: number } | null = null;
+      for (const d of sides[0]) {
+        const r = LOAD_KINDS.has(kindOf(d)) ? loadRating(d) : null;
+        if (!r) continue;
+        const pf = num(m.elements.get(d)?.element.params?.cosphi);
+        const amps = r.kw / (Math.sqrt(3) * kv * (pf && pf > 0 && pf <= 1 ? pf : 1));
+        if (!most || amps > most.amps) most = { id: d, kw: r.kw, amps };
+      }
+      if (!most) continue;
+      ratings.compared++;
+      if (most.amps > rated * 1.01) {
+        issues.push({
+          id: `rating-below-load:${id}`,
+          code: 'rating-below-load',
+          severity: 'warning',
+          targets: [id, most.id],
+          data: {
+            other: most.id,
+            rating: rated,
+            load: Math.round(most.amps),
+            kw: most.kw,
+            a: kv,
+            ...(most.amps > rated * 10 ? { units: 1 } : {}),
+          },
+        });
+      }
+    }
+
     // Units that feed the same loads run in parallel (two transformers onto
     // one bus, or onto two halves joined by a closed tie): the load is shared,
     // not carried by each in full. The 10-25 walkthrough found both of a pair
@@ -813,7 +924,7 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
   const kept = circuit ? issues.filter((i) => !SINGLE_LINE_ONLY.has(i.code)) : issues;
   const dismissed = new Set(diagram.meta?.healthDismissed ?? []);
   for (const i of kept) if (dismissed.has(i.id)) i.dismissed = true;
-  return { issues: kept, loads, hasOrigin, hasModel };
+  return { issues: kept, loads, ratings, hasOrigin, hasModel };
 }
 
 /**
@@ -840,6 +951,8 @@ function tagIssues(m: InternalModel): HealthIssue[] {
     if (family === 'coil') coils.set(tag, [...(coils.get(tag) ?? []), id]);
     else if (family === 'protection') protection.add(tag);
     const owners = OPERATED_KINDS[kind];
+    // Worked by hand or by the machine: no coil to look for.
+    if (owners && !kind.startsWith('contactor') && isActuatedTag(tag)) continue;
     if (owners) {
       contacts.push({ id, tag });
       if (owners.includes('coil')) coilOperated.add(tag);

@@ -15,7 +15,7 @@ import { usePanels } from '../hooks/use-panels';
 import { useHostActions } from '../hooks/use-host-actions';
 import { useT } from '../i18n';
 import { useHealth } from '../health/use-health';
-import { issueText, markerPoint, targetBox } from '../health/present';
+import { formatLoad, issueText, markerPoint, targetBox } from '../health/present';
 import type { HealthIssue } from '../health';
 
 /** Bound the marker count on pathological drawings (hundreds of broken
@@ -56,7 +56,7 @@ export function HealthLayer() {
     if (l.known === 0) return [];
     const box = targetBox(internal, l.targetId);
     if (!box) return [];
-    const kw = Math.round(l.knownKW);
+    const kw = formatLoad(l.knownKW);
     const pct = l.loadingPct === undefined ? '' : ` · ${Math.round(l.loadingPct)}%`;
     const partial = l.known < l.total ? ` · ${t('health.figurePartial', { k: l.known, t: l.total })}` : '';
     const isBus = internal.buses.has(l.targetId) || internal.elements.get(l.targetId)?.element.kind === 'busbar';

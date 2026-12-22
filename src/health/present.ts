@@ -59,12 +59,19 @@ function nameList(internal: InternalModel, ids: string[], t: T): string {
 const fmt = (v: string | number | undefined) =>
   typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : (v ?? '');
 
+/** A load figure: one decimal below 10, where rounding 5.5 kW to 6 changes
+ *  what the drawing says, whole numbers above. */
+export function formatLoad(v: number): string {
+  return String(v < 10 ? Math.round(v * 10) / 10 : Math.round(v));
+}
+
 export function issueText(t: T, internal: InternalModel, issue: HealthIssue): string {
   const d = issue.data ?? {};
   const params: Record<string, string | number> = {
     name: issue.targets[0] ? targetLabel(internal, issue.targets[0], t) : '',
     names: nameList(internal, issue.targets, t),
-    other: typeof d.touching === 'string' ? targetName(internal, d.touching, t) : '',
+    other: ((id) => (typeof id === 'string' ? targetName(internal, id, t) : ''))(d.touching ?? d.other),
+    kw: fmt(d.kw),
     count: fmt(d.count),
     total: fmt(d.total),
     a: fmt(d.a),

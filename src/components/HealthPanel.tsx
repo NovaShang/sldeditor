@@ -16,7 +16,7 @@ import { useHostActions } from '../hooks/use-host-actions';
 import { useT, type LocaleKey } from '../i18n';
 import { cn } from '../lib/utils';
 import { openProblems, useHealth } from '../health/use-health';
-import { centerPoint, issueText, targetName } from '../health/present';
+import { centerPoint, formatLoad, issueText, targetName } from '../health/present';
 import { centerOnWorld } from '../canvas/fit-to-content';
 import type { HealthIssue, LoadSummary } from '../health';
 import type { InternalModel } from '../compiler/internal-model';
@@ -213,9 +213,9 @@ function HealthMenuPopover({
 
 /** "380 kW · 422 kVA · 609 A": current only where the voltage is known. */
 function loadFigures(internal: InternalModel, l: LoadSummary): string {
-  const parts = [`${Math.round(l.knownKW)} kW`, `${Math.round(l.knownKVA)} kVA`];
+  const parts = [`${formatLoad(l.knownKW)} kW`, `${formatLoad(l.knownKVA)} kVA`];
   const un = busVoltage(internal, l.targetId);
-  if (un) parts.push(`${Math.round(l.knownKVA / (Math.sqrt(3) * un))} A`);
+  if (un) parts.push(`${formatLoad(l.knownKVA / (Math.sqrt(3) * un))} A`);
   return parts.join(' · ');
 }
 
@@ -377,7 +377,14 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
       </div>
       <div ref={listRef} className="flex max-h-[55vh] flex-col gap-1 overflow-y-auto">
         {problems.length === 0 ? (
-          <div className="px-2 py-1.5 text-[11px] text-muted-foreground">{t('health.none')}</div>
+          <div className="flex flex-col gap-1 px-2 py-1.5 text-[11px] leading-snug text-muted-foreground">
+            <span className="text-foreground">{t('health.none')}</span>
+            <span>{t(showLoads ? 'health.checked' : 'health.checkedCircuit')}</span>
+            {report.ratings.total > 0 && (
+              <span>{t('health.checkedRatings', { k: report.ratings.compared, t: report.ratings.total })}</span>
+            )}
+            <span>{t('health.notChecked')}</span>
+          </div>
         ) : (
           <>
             <div className="px-2 pt-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
