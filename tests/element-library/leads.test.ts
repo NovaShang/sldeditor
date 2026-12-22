@@ -36,6 +36,13 @@ function segments(svg: string): [Pt, Pt][] {
       const pts = v.filter((_, i) => i % 2 === 0).map((x, i): Pt => [x, v[2 * i + 1]]);
       chain(el.tagName === 'polygon' ? [...pts, pts[0]] : pts);
     }
+    if (el.tagName === 'path') {
+      // The end points of each command: a lead ends in one.
+      for (const m of el.getAttribute('d')!.matchAll(/(-?[\d.]+)[ ,]+(-?[\d.]+)(?=\s*(?:[A-Za-z]|$))/g)) {
+        const at: Pt = [Number(m[1]), Number(m[2])];
+        out.push([at, at]);
+      }
+    }
     if (el.tagName === 'circle' || el.tagName === 'ellipse') {
       const [rx, ry] = [n('r') || n('rx'), n('r') || n('ry')];
       chain(Array.from({ length: 73 }, (_, i): Pt => [n('cx') + rx * Math.cos((i * Math.PI) / 36), n('cy') + ry * Math.sin((i * Math.PI) / 36)]));

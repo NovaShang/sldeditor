@@ -288,4 +288,9 @@ export { checkHealth, parseRatio, sameVoltageLevel } from './health';
 export type { HealthCode, HealthIssue, HealthReport, HealthSeverity, LoadSummary } from './health';
 export type { HealthEvent } from './hooks/use-host-actions';
 export type { GestureId, ToolUseEvent } from './hooks/use-tool-use';
+// Will it read on paper: label height and collisions for a sheet or for an
+// export without sheets, and the paper that solves both (`applyPrintPlan` on
+// the store puts it in place).
+export { advisePrint, checkPrint } from './lib/print-check';
+export type { PrintCheck, PrintPlan } from './lib/print-check';
 export { sheetExportRegion, sheetMinStroke, sheetExportOptions } from './lib/export-sheets';

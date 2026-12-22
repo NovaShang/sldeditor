@@ -25,7 +25,7 @@ import {
   type BusGeometry,
 } from '../compiler';
 import type { FileSession } from '../lib/file-io';
-import { annotationBBox, type AnnotationDraft } from '../lib/annotation-geom';
+import type { AnnotationDraft } from '../lib/annotation-geom';
 import type {
   Annotation,
   AnnotationId,
@@ -71,10 +71,8 @@ import {
   UNITS_PER_MM,
   DEFAULT_LABEL_FONT,
   clampSheetScale,
-  fitBoxToSheet,
   fitScale,
   labelFontForPrint,
-  legibleLabelFont,
   migrateLegacyFrame,
   nextSheetId,
   normalizeTitleBlockFields,
@@ -87,14 +85,11 @@ import {
   type TitleBlockShared,
 } from '../model/sheet';
 import { computeContentBbox } from '../lib/export-image';
-import { targetBox } from '../health/present';
-import { elementLabelBoxes, labelBlockWidth, resolveLabelFontSize } from '../lib/element-labels';
-import { placeWireLabels } from '../lib/wire-labels';
-import { pinLabelFontSize, placeBusNames, placePinLabels } from '../lib/circuit-marks';
 import { sheetContentIds } from '../canvas/sheet-hit';
 import { libraryById } from '../element-library';
 import { familyOf } from '../lib/kind-families';
 import { endOwner, translateManualWirePaths } from './group-move';
+import { planSheetFit, sheetContentBox, type PrintPlan } from '../lib/print-check';
 import { connectTouchingPins } from './touching-pins';
 import { pruneOrphanedJunctions } from './prune-junctions';
 import { pruneStaleLayout } from '../model/stale-layout';
@@ -448,6 +443,13 @@ export interface EditorState {
   /** Set the document label size so labels print at the target size on
    *  this sheet. */
   enlargeLabelsForPrint: (id: string) => void;
+  /**
+   * Put the drawing on paper the way `advisePrint` worked out: frame, paper
+   * and label size, in one undo step. `id` names the sheet to change; without
+   * it a sheet is added (or, when the drawing has one already, that one is
+   * used). Returns the sheet's id.
+   */
+  applyPrintPlan: (plan: PrintPlan, id?: string) => string;
   updateTitleBlock: (patch: Partial<TitleBlockShared>) => void;
   /**
    * Switch the document between single-line and circuit diagram. Only the
@@ -631,98 +633,16 @@ function drawingBox(
   return Number.isFinite(b.minX) && b.maxX > b.minX ? b : null;
 }
 
-/** Bounds of what a sheet holds (inside or overlapping it), for fitting;
- *  `null` sheet = everything on the canvas. */
-function sheetContentBox(
-  d: DiagramFile,
-  internal: InternalModel,
-  sheet: Sheet | null,
-): { minX: number; minY: number; maxX: number; maxY: number } | null {
-  const r = sheet ? sheetRect(sheet) : null;
-  const overlaps = (b: { minX: number; minY: number; maxX: number; maxY: number }) =>
-    !r || (b.maxX >= r.x && b.minX <= r.x + r.w && b.maxY >= r.y && b.minY <= r.y + r.h);
-  let box: { minX: number; minY: number; maxX: number; maxY: number } | null = null;
-  const add = (b: { minX: number; minY: number; maxX: number; maxY: number }) => {
-    box = box
-      ? { minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY), maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY) }
-      : { ...b };
+/** What a new sheet's title block starts with: the drawing's own title and
+ *  today's date. Both are ordinary text, there to be changed. */
+function newSheetFields(d: DiagramFile): Pick<Sheet, 'title' | 'date'> {
+  const title = d.meta?.title?.trim();
+  const now = new Date();
+  const two = (n: number) => String(n).padStart(2, '0');
+  return {
+    ...(title ? { title } : {}),
+    date: `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`,
   };
-  for (const id of [...internal.elements.keys(), ...internal.buses.keys(), ...internal.junctions.keys()]) {
-    const b = targetBox(internal, id);
-    if (b && overlaps(b)) add(b);
-  }
-  // Full annotation extent (a line's points, a table's cells, text width),
-  // the same measure the inspector's overflow warning uses — otherwise Fit
-  // could leave that warning showing.
-  for (const a of d.annotations ?? []) {
-    const b = annotationBBox(a);
-    if (overlaps(b)) add(b);
-  }
-  return box;
-}
-
-type WorldBox = { minX: number; minY: number; maxX: number; maxY: number };
-
-/**
- * The printed ink of what a sheet holds — devices and their labels, buses,
- * junctions, wires, wire labels, circuit pin / rail names and annotations —
- * with labels measured at `labelFontSize`; `null` sheet = everything on the
- * canvas. This, not `sheetContentBox`, is what "Fit drawing to sheet" frames:
- * a symbol box leaves out the label, which on the right-most feeder of a
- * one-line sticks out past the symbol by a whole label width.
- */
-function sheetInkBox(
-  d: DiagramFile,
-  internal: InternalModel,
-  sheet: Sheet | null,
-  labelFontSize: number,
-): WorldBox | null {
-  const r = sheet ? sheetRect(sheet) : null;
-  const overlaps = (b: WorldBox) =>
-    !r || (b.maxX >= r.x && b.minX <= r.x + r.w && b.maxY >= r.y && b.minY <= r.y + r.h);
-  let box: WorldBox | null = sheetContentBox(d, internal, sheet);
-  const add = (b: WorldBox) => {
-    box = box
-      ? { minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY), maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY) }
-      : { ...b };
-  };
-  const mode = d.meta?.labelMode;
-  // A label goes with its device: in when the device is on this sheet.
-  for (const [id, l] of elementLabelBoxes(internal, { labelMode: mode, labelFontSize, sheets: d.sheets })) {
-    const b = targetBox(internal, id);
-    if (b && overlaps(b)) add({ minX: l.x1, minY: l.y1, maxX: l.x2, maxY: l.y2 });
-  }
-  for (const w of internal.wireRenders.values()) {
-    if (w.path.length === 0) continue;
-    const xs = w.path.map((p) => p[0]);
-    const ys = w.path.map((p) => p[1]);
-    const b = { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
-    if (overlaps(b)) add(b);
-  }
-  if ((mode ?? 'all') !== 'off') {
-    const fs = resolveLabelFontSize(labelFontSize);
-    for (const p of placeWireLabels(internal.wireRenders, fs).values()) {
-      const [lx, ly] = p.world;
-      const w = labelBlockWidth(p.lines, fs);
-      const x0 = p.textAnchor === 'middle' ? lx - w / 2 : lx;
-      const b = { minX: x0, minY: ly - fs, maxX: x0 + w, maxY: ly + (p.lines.length - 1) * p.lineHeight };
-      if (overlaps(b)) add(b);
-    }
-    const pinFs = pinLabelFontSize(fs);
-    for (const p of placePinLabels(internal, fs)) {
-      const w = labelBlockWidth([p.text], pinFs);
-      const x0 = p.anchor === 'end' ? p.x - w : p.x;
-      const b = { minX: x0, minY: p.y - pinFs, maxX: x0 + w, maxY: p.y };
-      if (overlaps(b)) add(b);
-    }
-    for (const n of placeBusNames(internal, fs)) {
-      const w = labelBlockWidth([n.text], fs);
-      const x0 = n.anchor === 'end' ? n.x - w : n.x - w / 2;
-      const b = { minX: x0, minY: n.y - fs, maxX: x0 + w, maxY: n.y };
-      if (overlaps(b)) add(b);
-    }
-  }
-  return box;
 }
 
 /** The wires on one electrical node: what `deleteSelectedNode` takes away,
@@ -1818,6 +1738,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
         orientation,
         at: [Math.round(r.x + r.w + SHEET_GAP_MM * UNITS_PER_MM * scale), Math.round(r.y)],
         ...(scale !== 1 ? { scale } : {}),
+        ...newSheetFields(diagram),
       };
     } else {
       // First page: frame what is already drawn, enlarging the frame (never
@@ -1825,7 +1746,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
       const box = drawingBox(diagram, internal);
       const scale = box ? fitScale(box.maxX - box.minX, box.maxY - box.minY, paper, orientation) : 1;
       const at = sheetAroundBox(box ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 }, paper, orientation, scale);
-      sheet = { id, paper, orientation, at, ...(scale !== 1 ? { scale } : {}) };
+      sheet = { id, paper, orientation, at, ...(scale !== 1 ? { scale } : {}), ...newSheetFields(diagram) };
     }
     get().dispatch((d) => ({ ...d, sheets: [...(d.sheets ?? []), sheet] }));
     get().setSelectedSheet(id);
@@ -1912,22 +1833,15 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     const scope = sheets.length === 1 ? null : sheet;
     const paper = opts?.paper ?? sheet.paper;
     const current = diagram.meta?.labelFontSize ?? DEFAULT_LABEL_FONT;
-    // The labels' size in drawing units can depend on the scale being chosen
-    // (`labels: true` raises it until it prints legibly), and the scale on the
-    // labels' extent. Iterate to the fixed point: the font only ever grows
-    // with the scale and the scale with the font, and the font is capped, so
-    // this settles in a few rounds.
-    let labelFontSize: number | undefined;
-    let fit: SheetFit | null = null;
-    for (let i = 0; i < 8; i++) {
-      const box = sheetInkBox(diagram, internal, scope, labelFontSize ?? current);
-      if (!box || (box.maxX <= box.minX && box.maxY <= box.minY)) return null;
-      fit = fitBoxToSheet(box, paper, opts?.orientation ?? sheet.orientation, sheet.orientation);
-      const next = opts?.labels ? legibleLabelFont(current, fit.scale) : undefined;
-      if (next === labelFontSize || (next !== undefined && labelFontSize !== undefined && next <= labelFontSize)) break;
-      labelFontSize = next;
-    }
+    const fit = planSheetFit(diagram, internal, scope, {
+      paper,
+      orientation: opts?.orientation ?? sheet.orientation,
+      prefer: sheet.orientation,
+      labelFontSize: current,
+      labels: opts?.labels,
+    });
     if (!fit) return null;
+    const labelFontSize = fit.labelFontSize;
     get().dispatch((d) => {
       const next: DiagramFile = {
         ...d,
@@ -1941,7 +1855,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
       if (labelFontSize !== undefined) next.meta = { ...d.meta, labelFontSize };
       return next;
     });
-    return { ...fit, paper, ...(labelFontSize !== undefined ? { labelFontSize } : {}) };
+    return { ...fit, paper };
   },
 
   enlargeLabelsForPrint: (id) => {
@@ -1949,6 +1863,31 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     if (!sheet) return;
     const size = Math.min(32, Math.max(5, labelFontForPrint(sheet.scale)));
     get().dispatch((d) => ({ ...d, meta: { ...d.meta, labelFontSize: size } }));
+  },
+
+  applyPrintPlan: (plan, wanted) => {
+    const sheets = get().diagram.sheets ?? [];
+    const old = sheets.find((sh) => sh.id === wanted) ?? (sheets.length === 1 ? sheets[0] : undefined);
+    const id = old?.id ?? nextSheetId(sheets);
+    get().dispatch((d) => {
+      const next: Sheet = {
+        ...(old ?? { id, ...newSheetFields(d) }),
+        paper: plan.paper,
+        orientation: plan.orientation,
+        at: plan.at,
+        scale: plan.scale,
+      };
+      if (next.scale === 1) delete next.scale;
+      const meta: DiagramMeta = { ...d.meta, labelFontSize: plan.labelFontSize };
+      if (plan.labelFontSize === DEFAULT_LABEL_FONT) delete meta.labelFontSize;
+      return {
+        ...d,
+        sheets: old ? (d.sheets ?? []).map((sh) => (sh.id === id ? next : sh)) : [...(d.sheets ?? []), next],
+        meta,
+      };
+    });
+    get().setSelectedSheet(id);
+    return id;
   },
 
   updateTitleBlock: (patch) => {
