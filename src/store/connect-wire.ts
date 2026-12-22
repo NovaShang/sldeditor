@@ -27,6 +27,11 @@ export function withNewWire(
   to: WireEndSpec,
   opts?: { path?: [number, number][] },
 ): { diagram: DiagramFile; wireId: WireId | null } {
+  // Pulled from a pin along its own wire: they are joined already, and a tap
+  // would only leave a joint nobody sees.
+  const onOwnWire = (a: WireEndSpec, b: WireEndSpec) =>
+    'end' in a && 'onWire' in b && !!d.wires?.find((w) => w.id === b.onWire)?.ends.includes(a.end);
+  if (onOwnWire(from, to) || onOwnWire(to, from)) return { diagram: d, wireId: null };
   let working = d;
   const usedIds = new Set<string>([
     ...working.elements.map((e) => e.id),

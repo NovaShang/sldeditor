@@ -9,53 +9,69 @@
  *
  * `routeWires` keeps the plain route wherever it says the truth. Only a wire
  * it would draw through a symbol, over a foreign pin or along another net's
- * conductor gets a way round (`avoid-route.ts`). That rule covers saved
- * drawings too: they carry no path for automatic wires, so a wire that read
- * correctly keeps its exact line and one that read wrongly is corrected.
+ * conductor gets a way round (`avoid-route.ts`), and only in documents that
+ * ask for it: older ones keep every line, see `wire-routing.ts`.
  */
 
 import type { Wire, WireEnd, WireId } from '../model';
 import { avoidRoute, type RouteEnd } from './avoid-route';
 import type { InternalModel } from './internal-model';
-import { addRuns, buildScene, conflictCount, findCrossWired, pathConflicts, standsClear, type Pt, type Rect } from './wire-clearance';
+import { addRuns, buildScene, conflictCount, pathConflicts, standsClear, type Pt, type Rect, type Scene } from './wire-clearance';
 
 export interface WireRoute {
   wireId: WireId;
   path: Pt[];
 }
 
+export interface RoutedWires {
+  routes: Map<WireId, Pt[]>;
+  /** Wires whose plain route is not clear, whichever way they are drawn now. */
+  unclear: Set<WireId>;
+}
+
+/** The plain route of every wire, as all documents were drawn before 0.50. */
+export function plainRoutes(wires: readonly Wire[], model: InternalModel): Map<WireId, Pt[]> {
+  return new Map(
+    wires.flatMap((wire) => {
+      const plain = routeWire(wire, model)?.path;
+      return plain ? [[wire.id, plain] as const] : [];
+    }),
+  );
+}
+
 /**
  * Routes for `wires` (those without a path of their own), given the paths
- * that are already settled (hand-drawn ones). Hand-drawn wires and plain
- * routes that are clear come first and stay put; the rest find their way
- * around them, in document order.
+ * that are already settled (hand-drawn ones). Hand-drawn wires, plain routes
+ * that are clear and wires marked `route: 'plain'` come first and stay put;
+ * the rest find their way around them, in document order.
  */
 export function routeWires(
   wires: readonly Wire[],
   settled: readonly { wire: Wire; path: readonly Pt[] }[],
   model: InternalModel,
   labelBoxes?: () => Iterable<Rect>,
-): Map<WireId, Pt[]> {
-  const out = new Map<WireId, Pt[]>();
-  if (wires.length === 0) return out;
+): RoutedWires {
+  const routes = plainRoutes(wires, model);
+  const unclear = new Set<WireId>();
+  if (routes.size === 0) return { routes, unclear };
   const scene = buildScene(model, labelBoxes);
   const node = (w: Wire) => model.terminalToNode.get(w.ends[0]);
   for (const { wire, path } of settled) addRuns(scene, path, node(wire));
-  const plains = wires.flatMap((wire) => {
-    const plain = routeWire(wire, model)?.path;
-    return plain ? [{ wire, plain }] : [];
-  });
-  findCrossWired(scene, [
-    ...settled.map(({ wire, path }) => ({ ends: wire.ends, path })),
-    ...plains.map(({ wire, plain }) => ({ ends: wire.ends, path: plain })),
-  ]);
-  const blocked: { wire: Wire; plain: Pt[] }[] = [];
-  for (const { wire, plain } of plains) {
-    out.set(wire.id, plain);
-    if (conflictCount(pathConflicts(scene, plain, wire.ends)) > 0) blocked.push({ wire, plain });
-    else addRuns(scene, plain, node(wire));
+  const blocked: Wire[] = [];
+  for (const wire of wires) {
+    const plain = routes.get(wire.id);
+    if (!plain) continue;
+    const c = pathConflicts(scene, plain, wire.ends);
+    if (conflictCount(c) > 0 || c.near > 0) {
+      unclear.add(wire.id);
+      blocked.push(wire);
+    } else addRuns(scene, plain, node(wire));
   }
-  for (const { wire, plain } of blocked) {
+  const kept = (w: Wire) => w.route === 'plain';
+  for (const wire of blocked) if (kept(wire)) addRuns(scene, routes.get(wire.id)!, node(wire));
+  for (const wire of blocked) {
+    if (kept(wire)) continue;
+    const plain = routes.get(wire.id)!;
     // The plain route runs from the free end when the other one is a bus.
     const ends = isBus(wire.ends[0], model) ? [wire.ends[1], wire.ends[0]] : wire.ends;
     const way = avoidRoute(
@@ -65,15 +81,22 @@ export function routeWires(
     );
     // Only a real improvement moves a wire. The plain route is judged again:
     // the wires settled since count too.
-    const was = pathConflicts(scene, plain, wire.ends);
-    const better =
-      way &&
-      conflictCount(pathConflicts(scene, way, wire.ends)) < conflictCount(was) &&
-      (was.symbols.size > 0 || (isStepAside(plain, way) && standsClear(scene, way, wire.ends)));
-    if (better) out.set(wire.id, way);
-    addRuns(scene, better ? way : plain, node(wire));
+    const path = way && isBetter(scene, plain, way, wire) ? way : plain;
+    routes.set(wire.id, path);
+    addRuns(scene, path, node(wire));
   }
-  return out;
+  return { routes, unclear };
+}
+
+function isBetter(scene: Scene, plain: readonly Pt[], way: readonly Pt[], wire: Wire): boolean {
+  const was = pathConflicts(scene, plain, wire.ends);
+  const is = pathConflicts(scene, way, wire.ends);
+  const [before, after] = [conflictCount(was), conflictCount(is)];
+  if (after < before) {
+    return was.symbols.size > 0 || (isStepAside(plain, way, 1) && standsClear(scene, way, wire.ends));
+  }
+  // Only too close to a symbol: a small jog, where there is room for one.
+  return after === before && is.near < was.near && isStepAside(plain, way, 2) && standsClear(scene, way, wire.ends);
 }
 
 /**
@@ -81,10 +104,10 @@ export function routeWires(
  * small step aside and no more: people build busbars out of wires end to end,
  * and a wire sent on a tour round one reads worse than two on one line.
  */
-function isStepAside(plain: readonly Pt[], way: readonly Pt[]): boolean {
+function isStepAside(plain: readonly Pt[], way: readonly Pt[], corners: number): boolean {
   const length = (path: readonly Pt[]) =>
     path.reduce((sum, p, i) => (i ? sum + Math.abs(p[0] - path[i - 1][0]) + Math.abs(p[1] - path[i - 1][1]) : 0), 0);
-  return way.length <= plain.length + 1 && length(way) <= length(plain) * 1.2 + 40;
+  return way.length <= plain.length + corners && length(way) <= length(plain) * 1.2 + 40;
 }
 
 function routeEnd(end: WireEnd, at: Pt, model: InternalModel): RouteEnd {

@@ -241,6 +241,9 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
   const problems = openProblems(report);
   const notes = report.issues.filter((i) => i.severity === 'info' && !i.dismissed);
   const dismissed = report.issues.filter((i) => i.dismissed);
+  // Paths drawn by hand are not in here: replacing one is a choice per wire.
+  const crossing = report.issues.filter((i) => i.reroute === 'route' && !i.dismissed);
+  const crossingWires = new Set(crossing.map((i) => i.wire!.id)).size;
 
   useEffect(() => {
     if (!focus) return;
@@ -272,6 +275,11 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
   const connect = (issue: HealthIssue, target: string) => {
     useEditorStore.getState().mergeJunctionInto(issue.targets[0], target);
     useHostActions.getState().onHealthEvent?.({ type: 'fix', issueId: issue.id, code: issue.code });
+  };
+  /** Draw wires round what they cross: one undo step for all of them. */
+  const reroute = (issues: HealthIssue[]) => {
+    useEditorStore.getState().rerouteWires([...new Set(issues.map((i) => i.wire!.id))]);
+    for (const i of issues) useHostActions.getState().onHealthEvent?.({ type: 'fix', issueId: i.id, code: i.code });
   };
   const setDismissed = (issue: HealthIssue, d: boolean) => {
     useEditorStore.getState().setHealthDismissed(issue.id, d);
@@ -308,6 +316,16 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
           className="shrink-0 rounded bg-primary px-1.5 py-0.5 text-[10px] text-primary-foreground hover:opacity-90"
         >
           {t('health.connect')}
+        </button>
+      )}
+      {action === 'dismiss' && issue.reroute && (
+        <button
+          type="button"
+          onClick={() => reroute([issue])}
+          title={issue.reroute === 'path' ? t('health.reroutePathHint') : undefined}
+          className="max-w-24 shrink-0 rounded bg-primary px-1.5 py-0.5 text-[10px] text-primary-foreground hover:opacity-90"
+        >
+          {t(issue.reroute === 'path' ? 'health.reroutePath' : 'health.reroute')}
         </button>
       )}
       {action && (
@@ -393,6 +411,20 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
             </div>
             {grouped(problems, 'dismiss')}
           </>
+        )}
+        {crossingWires > 0 && (
+          <div className="mx-2 my-1 flex items-center gap-2 rounded-md border border-border/60 p-2">
+            <span className="min-w-0 flex-1 text-[11px] leading-snug text-muted-foreground">
+              {t('health.rerouteHint', { n: crossingWires })}
+            </span>
+            <button
+              type="button"
+              onClick={() => reroute(crossing)}
+              className="shrink-0 rounded-md bg-primary px-2 py-1 text-[11px] text-primary-foreground hover:opacity-90"
+            >
+              {t('health.rerouteAll')}
+            </button>
+          </div>
         )}
         {showLoads && report.loads.length > 0 && (
           <>

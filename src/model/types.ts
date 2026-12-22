@@ -177,6 +177,22 @@ export interface DiagramMeta {
    * ending on another) never hop — only strictly interior crossings do.
    */
   wireHops?: boolean;
+  /**
+   * How automatic wires (those without a `path`) find their way.
+   *
+   * - absent: every one runs the plain way, straight or with one corner,
+   *   whatever lies under it. This is how all documents were drawn before the
+   *   field existed, and how a document without it is drawn for good.
+   * - `'around'`: a wire whose plain way would cross a symbol, a foreign pin
+   *   or another net's conductor goes round it. Wires marked
+   *   `route: 'plain'` are left out.
+   *
+   * The editor adds it with the first edit after which the two differ, and
+   * marks the wires that were there and not touched (`compiler/wire-routing`),
+   * so opening a document never moves a line. A document written by a program
+   * and loaded as a file has to set it to get the routing.
+   */
+  wireRouting?: 'around';
 }
 
 export interface Element {
@@ -278,6 +294,13 @@ export interface Wire {
   ends: [WireEnd, WireEnd];
   /** Optional manual route path. Absent → auto-route. */
   path?: [number, number][];
+  /**
+   * `'plain'`: keep the plain automatic way, across whatever it crosses, in a
+   * document with `meta.wireRouting: 'around'`. Marks lines of an older
+   * document that nobody has touched since; gone as soon as the wire, or a
+   * device it ends on, is changed. No meaning together with `path`.
+   */
+  route?: 'plain';
   /**
    * Optional display label rendered at the wire's midpoint (e.g. phase
    * designations "L1" / "L2" / "L3" / "N" / "PE"). Pure decoration — has no

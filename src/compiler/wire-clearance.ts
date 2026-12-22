@@ -11,10 +11,12 @@
  * symbol standard must never move a wire.
  */
 
+import { allTerminals } from '../model/library';
 import type { LibraryEntry, Orientation, TerminalRef, Wire, WireEnd, WireId } from '../model';
 import type { InternalModel } from './internal-model';
 import { LIBRARY } from './library-index';
-import { transformPoint } from './transforms';
+import { sidewaysRoom } from './symbol-ink';
+import { transformOrientation, transformPoint } from './transforms';
 
 export type Pt = [number, number];
 
@@ -30,9 +32,13 @@ export interface Rect {
 const BODY_INSET = 3;
 /** Shortest stretch inside somebody else's body that counts. */
 const MIN_CROSS = 2;
-/** The same for a symbol the wire ends on: going back along its own short
- *  lead reads fine, going through the symbol does not. */
-const MIN_CROSS_OWN = 24;
+/** A pin deeper inside its symbol than this is reached from the nearest side,
+ *  whatever the library says about its direction. */
+const DEEP_PIN = 24;
+/** A wire passing a symbol closer than this looks stuck to it. */
+export const NEAR_BODY = 5;
+/** Shortest stretch beside a symbol that is worth moving a wire for. */
+const MIN_BESIDE = 8;
 /** Two lines closer than this read as one. */
 const VISIBLE = 4;
 /** Shortest shared run with another conductor that reads as a joint. */
@@ -115,8 +121,6 @@ export interface Scene {
   /** Names and ratings beside the symbols. Built on first use: only a wire
    *  that needs a way round ever asks. */
   labels: () => Buckets<Rect>;
-  /** Two-pin devices wired the wrong way round, see `findCrossWired`. */
-  crossWired: ReadonlySet<string>;
 }
 
 export const legRect = (a: Pt, b: Pt, pad = 0): Rect => ({
@@ -164,7 +168,6 @@ export function buildScene(m: InternalModel, labelBoxes: () => Iterable<Rect> = 
       }
       return labels;
     },
-    crossWired: new Set(),
   };
   for (const id of m.elements.keys()) {
     const rect = bodyRect(m, id);
@@ -238,6 +241,14 @@ export function sharedLength(a: Pt, b: Pt, c: Pt, d: Pt, tol = ON_LINE): number 
   );
 }
 
+/** Middle of the stretch two legs have in common. */
+function sharedMiddle(a: Pt, b: Pt, c: Pt, d: Pt): Pt {
+  const u = Math.abs(a[1] - b[1]) <= ON_LINE ? 0 : 1;
+  const lo = Math.max(Math.min(a[u], b[u]), Math.min(c[u], d[u]));
+  const hi = Math.min(Math.max(a[u], b[u]), Math.max(c[u], d[u]));
+  return u === 0 ? [(lo + hi) / 2, a[1]] : [a[0], (lo + hi) / 2];
+}
+
 export interface SymbolConflict {
   pins: TerminalRef[];
   /** The wire ends on a pin of this symbol. */
@@ -254,6 +265,11 @@ export interface PathConflicts {
   joints: number;
   /** Other conductors the path runs on top of. */
   shared: number;
+  /** Where the first of those joints and conductors lies. */
+  at?: Pt;
+  /** Symbols the path passes too closely. Nothing false, so not a conflict,
+   *  but worth a step aside where there is room. */
+  near: number;
 }
 
 export const conflictCount = (c: PathConflicts): number => {
@@ -262,23 +278,71 @@ export const conflictCount = (c: PathConflicts): number => {
   return n;
 };
 
+const dirOf = (a: Pt, b: Pt): Orientation =>
+  Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) ? (b[0] >= a[0] ? 'e' : 'w') : b[1] >= a[1] ? 's' : 'n';
+const OPPOSITE: Record<Orientation, Orientation> = { n: 's', s: 'n', e: 'w', w: 'e' };
+
+/**
+ * How far a wire may go from pin `end` in direction `d`: any distance the way
+ * the pin faces, none back into the symbol, and sideways as far as the
+ * symbol's strokes leave it free.
+ */
+export function roomFrom(scene: Scene, end: WireEnd, d: Orientation): number {
+  const exit = pinExit(scene, end);
+  if (!exit || d === exit) return Infinity;
+  if (d === OPPOSITE[exit]) return 0;
+  const m = scene.model;
+  const t = m.terminals.get(end as TerminalRef)!;
+  const re = m.elements.get(t.elementId);
+  const place = m.layout.get(t.elementId);
+  const lib = re && (LIBRARY.get(re.element.kind) ?? re.libraryDef);
+  const pin = re?.libraryDef && allTerminals(re.libraryDef).find((p) => p.id === t.pin);
+  if (!lib || !place || !pin) return Infinity;
+  const local = (['n', 'e', 's', 'w'] as const).find((o) => transformOrientation(o, place) === d)!;
+  return sidewaysRoom(lib, t.pin, [pin.x, pin.y], local) * (place.scale ?? 1);
+}
+
 /**
  * What `path` (the wire between `ends`) is drawn over. Points and conductors
  * of the wire's own net are no conflict: touching them says nothing false.
  */
 export function pathConflicts(scene: Scene, path: readonly Pt[], ends: readonly WireEnd[]): PathConflicts {
-  const out: PathConflicts = { symbols: new Map(), joints: 0, shared: 0 };
+  const out: PathConflicts = { symbols: new Map(), joints: 0, shared: 0, near: 0 };
   const node = scene.model.terminalToNode.get(ends[0]);
   const owners = ends.map(pinOwner);
   const through = new Map<Body, { len: number; at: Pt; most: number }>();
+  const beside = new Set<string>();
   const seen = new Set<unknown>();
+  // The legs at the wire's own pins: which way they leave decides.
+  const leaving: [leg: number, owner: string][] = [];
+  for (const end of ends) {
+    const pin = scene.model.terminals.get(end as TerminalRef);
+    if (!pin || path.length < 2) continue;
+    const first = Math.hypot(path[0][0] - pin.world[0], path[0][1] - pin.world[1]) < 0.5;
+    const [i, a, b] = first
+      ? [0, path[0], path[1]]
+      : [path.length - 2, path[path.length - 1], path[path.length - 2]];
+    leaving.push([i, pin.elementId]);
+    const len = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
+    if (len < 0.5 || len <= roomFrom(scene, end, dirOf(a, b))) continue;
+    out.symbols.set(pin.elementId, { pins: [], own: true, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] });
+  }
   for (let i = 0; i + 1 < path.length; i++) {
     const [a, b] = [path[i], path[i + 1]];
     const box = legRect(a, b, ON_LINE);
-    for (const body of scene.bodies.near(box)) {
-      const len = insideLength(a, b, body.rect);
-      if (len <= 0) continue;
+    for (const body of scene.bodies.near(legRect(a, b, NEAR_BODY))) {
       const r = body.rect;
+      const len = insideLength(a, b, r);
+      if (leaving.some(([leg, id]) => leg === i && id === body.id)) continue;
+      if (len <= 0) {
+        const wide = { x1: r.x1 - NEAR_BODY, y1: r.y1 - NEAR_BODY, x2: r.x2 + NEAR_BODY, y2: r.y2 + NEAR_BODY };
+        const flat = Math.abs(a[1] - b[1]) <= ON_LINE;
+        const [v, lo, hi] = flat ? [a[1], wide.y1, wide.y2] : [a[0], wide.x1, wide.x2];
+        // Up to the symbol's own extent: beside it, not past its corner.
+        const along = insideLength(a, b, flat ? { ...wide, x1: r.x1, x2: r.x2 } : { ...wide, y1: r.y1, y2: r.y2 });
+        if (v > lo && v < hi && along > MIN_BESIDE) beside.add(body.id);
+        continue;
+      }
       const mid: Pt = [
         (Math.max(box.x1, r.x1) + Math.min(box.x2, r.x2)) / 2,
         (Math.max(box.y1, r.y1) + Math.min(box.y2, r.y2)) / 2,
@@ -299,6 +363,7 @@ export function pathConflicts(scene: Scene, path: readonly Pt[], ends: readonly 
       seen.add(p);
       if (!p.ref.includes('.')) {
         out.joints++;
+        out.at ??= p.at;
         continue;
       }
       const s = out.symbols.get(p.owner);
@@ -307,29 +372,29 @@ export function pathConflicts(scene: Scene, path: readonly Pt[], ends: readonly 
     }
     for (const r of scene.runs.near(box)) {
       if (seen.has(r) || (r.node !== undefined && r.node === node) || (r.bus && ends.includes(r.bus))) continue;
-      if (sharedLength(a, b, r.a, r.b) <= MIN_SHARED || withinCrossWired(scene, owners, a, b, r)) continue;
+      if (sharedLength(a, b, r.a, r.b) <= MIN_SHARED) continue;
       seen.add(r);
       out.shared++;
+      out.at ??= sharedMiddle(a, b, r.a, r.b);
     }
   }
-  for (const id of owners) if (id && (scene.crossWired.has(id) || isLineEnd(scene.model, id))) out.symbols.delete(id);
   for (const [body, t] of through) {
-    if (owners.includes(body.id) && (scene.crossWired.has(body.id) || isLineEnd(scene.model, body.id))) continue;
     const own = owners.includes(body.id);
-    if ((own ? t.most <= MIN_CROSS_OWN : t.len <= MIN_CROSS) || out.symbols.has(body.id)) continue;
+    if (t.len <= MIN_CROSS || out.symbols.has(body.id)) continue;
     // A pin of the wire lies inside: the two symbols overlap, which is about
     // them and not about the wire's way.
     if (!own && ends.some((e) => pinWithin(scene, e, body.rect))) continue;
-    if (own && ends.some((e) => pinOwner(e) === body.id && staysAtLead(scene, path, e, body.rect))) continue;
     const inside = !own && [path[0], path[path.length - 1]].some((p) => within(p, body.rect));
     out.symbols.set(body.id, { pins: [], own, at: t.at, ...(inside ? { inside } : {}) });
   }
+  for (const id of beside) if (!out.symbols.has(id)) out.near++;
   return out;
 }
 
 /** A two-pin load (socket, heater) at the end of its feeder, wired to the far
  *  pin only: the line meets the load at the near pin on its way, and either
- *  pin says the same. */
+ *  pin says the same. New wires go to the pin they were drawn to; an old line
+ *  like this is no news to anybody. */
 function isLineEnd(m: InternalModel, id: string): boolean {
   if (m.elements.get(id)?.libraryDef?.category !== 'load') return false;
   const pins = mainPins(m, id);
@@ -337,18 +402,17 @@ function isLineEnd(m: InternalModel, id: string): boolean {
 }
 
 /**
- * Set `scene.crossWired`: devices in line whose two pins are wired the wrong way round: the wire on
+ * Devices in line whose two pins are wired the wrong way round: the wire on
  * the upper pin goes down through the symbol and the one on the lower pin
- * goes up. The picture still says what is meant, a device in series, and two
- * loops round it would not, so the router leaves such a pair alone. (The
- * drawing check does name the wires: turning the symbol puts it right.) Only
- * as a pair: when one of the wires has to go round something else anyway, the
- * device is routed like any other.
+ * goes up. In an old drawing the picture still says what is meant, a device
+ * in series, and two loops round it would not: the check names the wires, but
+ * turning the symbol is what puts them right, not another route. Only as a
+ * pair: when one of the wires crosses something else too, neither counts.
  */
 export function findCrossWired(
   scene: Scene,
   paths: readonly { ends: readonly WireEnd[]; path: readonly Pt[] }[],
-): void {
+): ReadonlySet<string> {
   const m = scene.model;
   const runsOver = new Map<WireEnd, boolean>();
   for (const { ends, path } of paths) {
@@ -370,57 +434,21 @@ export function findCrossWired(
     const id = pinOwner(end)!;
     if (over && mainPins(m, id).every((p) => runsOver.get(p))) out.add(id);
   }
-  scene.crossWired = out;
   for (let changed = out.size > 0; changed; ) {
     changed = false;
     for (const { ends, path } of paths) {
       const mine = ends.map(pinOwner).filter((id): id is string => !!id && out.has(id));
-      if (mine.length === 0 || pathConflicts(scene, path, ends).symbols.size === 0) continue;
+      if (mine.length === 0) continue;
+      if ([...pathConflicts(scene, path, ends).symbols.keys()].every((id) => out.has(id))) continue;
       for (const id of mine) out.delete(id);
       changed = true;
     }
   }
-}
-
-/** The two wires of a cross-wired device overlap across its symbol: that much
- *  shared line belongs to the picture of it. */
-function withinCrossWired(scene: Scene, owners: (string | undefined)[], a: Pt, b: Pt, run: Run): boolean {
-  return owners.some((id) => {
-    const r = id && scene.crossWired.has(id) ? scene.bodyOf.get(id)?.rect : undefined;
-    if (!r) return false;
-    const [p, q] = [legRect(a, b), legRect(run.a, run.b)];
-    return (
-      Math.max(p.x1, q.x1) >= r.x1 - BODY_INSET &&
-      Math.min(p.x2, q.x2) <= r.x2 + BODY_INSET &&
-      Math.max(p.y1, q.y1) >= r.y1 - BODY_INSET &&
-      Math.min(p.y2, q.y2) <= r.y2 + BODY_INSET
-    );
-  });
+  return out;
 }
 
 const mainPins = (m: InternalModel, id: string): TerminalRef[] =>
   (m.elementToTerminals.get(id) ?? []).filter((ref) => !m.terminals.get(ref)?.role);
-
-/** The wire turns off its own pin's lead without getting to the symbol proper
- *  or to a neighbouring lead: odd to look at, but it says the truth. */
-function staysAtLead(scene: Scene, path: readonly Pt[], end: WireEnd, r: Rect): boolean {
-  const m = scene.model;
-  const pin = m.terminals.get(end as TerminalRef);
-  if (!pin) return false;
-  const mates = (m.elementToTerminals.get(pin.elementId) ?? []).filter(
-    (ref) => m.terminals.get(ref)?.orientation === pin.orientation,
-  );
-  if (mates.length > 1) return false;
-  const v = pin.orientation === 'n' || pin.orientation === 's' ? 1 : 0;
-  const [lo, hi] = v === 1 ? [r.y1, r.y2] : [r.x1, r.x2];
-  for (let i = 0; i + 1 < path.length; i++) {
-    if (insideLength(path[i], path[i + 1], r) <= 0) continue;
-    for (const p of [path[i], path[i + 1]]) {
-      if (Math.abs(Math.max(lo, Math.min(hi, p[v])) - pin.world[v]) > MIN_CROSS_OWN) return false;
-    }
-  }
-  return true;
-}
 
 /**
  * The way a wire leaves a pin. The library's word, unless that way leads
@@ -437,7 +465,7 @@ export function pinExit(scene: Scene, end: WireEnd): Orientation | null {
     w: t.world[0] - r.x1,
     e: r.x2 - t.world[0],
   };
-  if (depth[t.orientation] <= MIN_CROSS_OWN) return t.orientation;
+  if (depth[t.orientation] <= DEEP_PIN) return t.orientation;
   return (Object.keys(depth) as Orientation[]).reduce((p, q) => (depth[q] < depth[p] ? q : p));
 }
 
@@ -452,6 +480,15 @@ export function standsClear(scene: Scene, path: readonly Pt[], ends: readonly Wi
     }
   }
   return true;
+}
+
+/** Over the symbol it ends on, and the drawing still says the truth: there is
+ *  no other pin to be mistaken for or, in an old drawing, either pin of the
+ *  last device on the line would do. */
+export function isHarmless(m: InternalModel, id: string, s: SymbolConflict, old: boolean): boolean {
+  if (!s.own) return false;
+  const single = (m.elements.get(id)?.libraryDef?.terminals.length ?? 0) < 2;
+  return (single && s.pins.length === 0) || (old && isLineEnd(m, id));
 }
 
 export interface MisreadWire {
@@ -473,8 +510,7 @@ export interface MisreadWire {
  * automatic ones that found no way round and hand-drawn ones alike. The same
  * report serves the drawing check and hosts that read a drawing back.
  *
- * Left out, because the drawing still says the truth: a wire over the symbol
- * it ends on when that symbol has no other pin to be mistaken for.
+ * Left out: what `isHarmless` says.
  */
 export function findMisreadWires(wires: readonly Wire[] | undefined, m: InternalModel): MisreadWire[] {
   const scene = buildScene(m);
@@ -482,9 +518,9 @@ export function findMisreadWires(wires: readonly Wire[] | undefined, m: Internal
   for (const w of wires ?? []) {
     const path = m.wireRenders.get(w.id)?.path;
     if (!path || path.length < 2) continue;
+    const old = !m.unclear || w.route === 'plain';
     for (const [elementId, s] of pathConflicts(scene, path, w.ends).symbols) {
-      const single = (m.elements.get(elementId)?.libraryDef?.terminals.length ?? 0) < 2;
-      if (s.own && single && s.pins.length === 0) continue;
+      if (isHarmless(m, elementId, s, old)) continue;
       out.push({ wireId: w.id, ends: w.ends, elementId, pins: s.pins, own: s.own, at: s.at });
     }
   }

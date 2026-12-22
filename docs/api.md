@@ -184,6 +184,23 @@ Types: `BusGeometry`, `ConnectivityNode`, `Diagnostic`, `InternalModel`, `Resolv
 
 ---
 
+### Wire routing in older and generated documents
+
+A wire without a `path` is automatic. How it runs is written in the document, so every renderer agrees:
+
+| Field | Meaning |
+|---|---|
+| `meta.wireRouting` absent | Every automatic wire takes the plain way, straight or with one corner, whatever lies under it. Documents from before 0.50 look exactly as they did, for good. |
+| `meta.wireRouting: 'around'` | A wire whose plain way would cross a symbol, a pin it is not joined to or another conductor goes round it. |
+| `route: 'plain'` on a wire | This wire keeps its plain way all the same: a line of an older drawing that nobody has touched. |
+
+You rarely set these. Every edit through the store (`dispatch` included) writes them when the two ways differ: new wires and wires of a moved device are routed, the others stay. Opening writes nothing. Two cases need a host's help:
+
+- You **generate a whole document and load it as a file** (`setDiagram`, the `diagram` prop) or only render it (`compile`): set `meta.wireRouting: 'around'` to get the routing.
+- You **put an older version back through `dispatch`**: `dispatch(() => keepWireRoutes(version))` keeps its lines; without it they count as new wires.
+
+`findReroutable(diagram, model)` says which wires would come out better, and `store.rerouteWires(ids)` routes them again in one undo step.
+
 ## ID allocation: `newBusId`, `newElementId`, `wireIdFromEnds`
 
 For embedders that mint diagram entities programmatically (importers, AI tool-calls):

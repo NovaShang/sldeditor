@@ -15,18 +15,14 @@
  * between their frame and their terminals, a gap of 4 and 5 units that read
  * as a broken connection. Two short lines each; nothing else moved.
  *
- * Wires that read wrongly are routed round what they crossed; the snapshots do
- * not change for it, see `CORRECTED` and `corrected-wires.ts`.
- *
  * @vitest-environment jsdom
  */
 
 import { describe, expect, it } from 'vitest';
-import { LIBRARY } from '../../src/compiler';
+import { compile, LIBRARY } from '../../src/compiler';
 import { buildExportDxf } from '../../src/lib/export-dxf';
 import { buildExportSvg } from '../../src/lib/export-image';
 import { entryFitsDiagramType, type DiagramFile, type DiagramType } from '../../src/model';
-import { compileWithOldLines, type CorrectedWires } from './corrected-wires';
 import { CIRCUIT_DIAGRAM } from '../../src/demo/circuit-diagram';
 
 /** The library as it stood when the snapshots were written: symbols added
@@ -62,21 +58,14 @@ const FIXTURES: [string, DiagramFile][] = [
   ['every-symbol-circuit', everySymbol('circuit')],
 ];
 
-const CORRECTED: Record<string, CorrectedWires> = {
-  'every-symbol-circuit': {
-    // Ran down through the symbol placed below the breaker.
-    'breaker1.t2 energy-meter1.t1': [[1400, 220], [1400, 480], [1600, 480], [1600, 686]],
-  },
-};
-
 describe('an existing drawing exports as it did', () => {
   for (const [name, file] of FIXTURES) {
     it(`${name}: SVG`, async () => {
-      const svg = buildExportSvg(compileWithOldLines(file, CORRECTED[name]), { title: name });
+      const svg = buildExportSvg(compile(file), { title: name });
       await expect(svg).toMatchFileSnapshot(`__snapshots__/existing-drawings/${name}.svg`);
     });
     it(`${name}: DXF`, async () => {
-      const dxf = buildExportDxf(compileWithOldLines(file, CORRECTED[name]), { title: name });
+      const dxf = buildExportDxf(compile(file), { title: name });
       await expect(dxf).toMatchFileSnapshot(`__snapshots__/existing-drawings/${name}.dxf`);
     });
   }

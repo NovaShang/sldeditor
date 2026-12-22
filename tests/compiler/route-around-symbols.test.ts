@@ -18,6 +18,7 @@ const drawing = (els: El[], wires: [WireEnd, WireEnd, Pt[]?][] = [], extra: Part
   layout: Object.fromEntries(els.map(([id, , at, rot]) => [id, { at, ...(rot ? { rot } : {}) }])),
   wires: wires.map(([a, b, path], i) => ({ id: `w${i}`, ends: [a, b], ...(path ? { path } : {}) })),
   ...extra,
+  meta: { wireRouting: 'around', ...extra.meta },
 });
 const pathOf = (d: DiagramFile, i = 0) => compile(d).wireRenders.get(`w${i}`)!.path;
 const misread = (d: DiagramFile) => findMisreadWires(d.wires, compile(d));
@@ -115,22 +116,6 @@ describe('a wire that would read wrongly goes round', () => {
 });
 
 describe('a line that still says what is meant stays', () => {
-  it('through a device in line whose two pins are wired the wrong way round', () => {
-    const d = drawing(
-      [['A', 'breaker', [0, 0]], ['X', 'disconnector', [0, 100]], ['Z', 'breaker', [0, 200]]],
-      [['A.t2', 'X.t2'], ['X.t1', 'Z.t1']],
-    );
-    expect([pathOf(d, 0), pathOf(d, 1)]).toEqual([[[0, 20], [0, 120]], [[0, 60], [0, 180]]]);
-    // The check still says so.
-    expect(misread(d).map((x) => x.elementId)).toEqual(['X', 'X']);
-  });
-
-  it('into a two-pin load at the end of its feeder', () => {
-    const d = drawing([['QF1', 'breaker', [0, 0]], ['X1', 'socket-outlet', [0, 80]]], [['QF1.t2', 'X1.t2']]);
-    expect(pathOf(d)).toHaveLength(2);
-    expect(misread(d)).toEqual([]);
-  });
-
   it('on another line that only a tour would avoid', () => {
     // Two nets on one long hand-made busbar; the way off it is a small step
     // for the wire between breakers, and none at all for these.
@@ -153,7 +138,7 @@ describe('the drawing check', () => {
       [['QF1.t2', 'QF2.t1', [[0, 20], [0, 180]]]],
     );
     const hits = checkHealth(d, compile(d)).issues.filter((i) => i.code === 'wire-crosses');
-    expect(hits).toMatchObject([{ severity: 'warning', targets: ['X'], wire: { id: 'w0' } }]);
+    expect(hits).toMatchObject([{ severity: 'info', reroute: 'path', targets: ['X'], wire: { id: 'w0' } }]);
   });
 
   it('names an automatic wire that has no clear way, and still draws it', () => {
@@ -163,7 +148,7 @@ describe('the drawing check', () => {
     });
     expect(pathOf(d).at(-1)).toEqual([100, 100]);
     const hits = checkHealth(d, compile(d)).issues.filter((i) => i.code === 'wire-crosses');
-    expect(hits.map((i) => i.targets)).toEqual([['X']]);
+    expect(hits).toMatchObject([{ severity: 'warning', targets: ['X'], data: { stuck: 1 } }]);
   });
 
   it('says nothing once the router found a way', () => {

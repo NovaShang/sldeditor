@@ -35,7 +35,7 @@ import { gridLayout } from './grid-layout';
 import { diagramTypeOf, isCircuitDiagram } from '../model/diagram-type';
 import { elementLabelBoxes } from '../lib/element-labels';
 import { computeWireHops, hoppedPath } from '../lib/wire-hops';
-import { routeWires, wireEndWorld } from './auto-route';
+import { plainRoutes, routeWires, wireEndWorld } from './auto-route';
 import { applySymbolStandard, mergeCustomKinds } from './library-index';
 import {
   emptyInternalModel,
@@ -47,6 +47,7 @@ import {
 } from './internal-model';
 import { transformOrientation, transformPoint } from './transforms';
 import { UnionFind } from './union-find';
+import { routesAround } from '../model/wire-routing';
 import { continuationKey, isContinuation } from '../lib/kind-families';
 
 /**
@@ -471,10 +472,18 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile): 
     const path = manual.get(wire.id);
     return path ? [{ wire, path }] : [];
   });
-  const routed = routeWires(automatic, settled, m, () => {
-    const { labelMode, labelFontSize } = diagram.meta ?? {};
-    return elementLabelBoxes(m, { labelMode, labelFontSize, sheets: diagram.sheets }).values();
-  });
+  let routed: ReadonlyMap<string, [number, number][]>;
+  if (routesAround(diagram)) {
+    const { routes, unclear } = routeWires(automatic, settled, m, () => {
+      const { labelMode, labelFontSize } = diagram.meta ?? {};
+      return elementLabelBoxes(m, { labelMode, labelFontSize, sheets: diagram.sheets }).values();
+    });
+    routed = routes;
+    m.unclear = unclear;
+  } else {
+    routed = plainRoutes(automatic, m);
+    delete m.unclear;
+  }
   // One pass in document order: it is the drawing order.
   for (const w of validWires) {
     const path = manual.get(w.id) ?? routed.get(w.id);
@@ -502,6 +511,16 @@ export function wiresWhenMoved(
 ): InternalModel['wireRenders'] | null {
   if (diagram.elements.some((e) => !diagram.layout?.[e.id])) return null;
   if (diagram.buses?.some((b) => !b.layout) || diagram.junctions?.some((j) => !j.layout?.at)) return null;
+  return redrawWires(diagram, model, deltas).wireRenders;
+}
+
+/** `model` with its wires drawn afresh for `diagram`, which has the same
+ *  devices and positions, `deltas` apart, and may differ in its wires' routes. */
+export function redrawWires(
+  diagram: DiagramFile,
+  model: InternalModel,
+  deltas: ReadonlyMap<string, readonly [number, number]> = new Map(),
+): InternalModel {
   const shift = (p: readonly [number, number], [dx, dy]: readonly [number, number]): [number, number] => [
     p[0] + dx,
     p[1] + dy,
@@ -528,7 +547,7 @@ export function wiresWhenMoved(
   }
   drawWires((diagram.wires ?? []).filter((w) => model.wireRenders.has(w.id)), m, diagram);
   if (diagram.meta?.wireHops === true) applyWireHops(m);
-  return m.wireRenders;
+  return m;
 }
 
 /** Give every hopping wire its `drawn` polyline (see `lib/wire-hops`). */

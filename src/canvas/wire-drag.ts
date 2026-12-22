@@ -9,6 +9,7 @@
  * junction (a "free end"). This is the single source of truth for that logic.
  */
 
+import { targetBox } from '../health/present';
 import { useEditorStore } from '../store';
 import type { WireEndSpec } from '../store';
 import type { TerminalRef, WireEnd } from '../model';
@@ -193,6 +194,30 @@ export function nearestConnectableWithin(
         ? [Math.max(c[0] - half, Math.min(c[0] + half, cursor[0])), c[1]]
         : [c[0], Math.max(c[1] - half, Math.min(c[1] + half, cursor[1]))];
     consider(id, p);
+  }
+  return best;
+}
+
+/** A press on a device's body starts at its nearest pin: a loose end inside
+ *  the symbol is never what was meant. By its box, since a symbol is mostly
+ *  thin strokes with nothing to hit between them. Null off every device, and
+ *  on a pin, joint, bus or wire, which have their own answer. */
+export function pinOfPressedDevice(under: Element | null, cursor: [number, number]): DragTarget | null {
+  if (under && (hitTerminal(under) || hitWire(under))) return null;
+  const m = useEditorStore.getState().internal;
+  const [x, y] = cursor;
+  let best: DragTarget | null = null;
+  let bestD = Infinity;
+  for (const [id, refs] of m.elementToTerminals) {
+    const box = refs.length ? targetBox(m, id) : null;
+    if (!box || x < box.minX || x > box.maxX || y < box.minY || y > box.maxY) continue;
+    for (const ref of refs) {
+      const { world } = m.terminals.get(ref)!;
+      const d = Math.hypot(world[0] - x, world[1] - y);
+      if (d >= bestD) continue;
+      bestD = d;
+      best = { spec: { end: ref }, world: [world[0], world[1]], ref, isBus: false, create: false };
+    }
   }
   return best;
 }
