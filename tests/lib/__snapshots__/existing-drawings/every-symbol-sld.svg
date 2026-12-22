@@ -1,0 +1,423 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-86 -24 1998 2870" width="1998" height="2870">
+  <title>every-symbol-sld</title>
+  <rect x="-86" y="-24" width="1998" height="2870" fill="#FFFFFF"/>
+  <g fill="none" stroke="black" stroke-width="1">
+    <polyline points="1600,180 1600,0"/>
+    <polyline points="1600,220 1600,686 1800,686"/>
+  </g>
+  <line id="B1" x1="0" y1="0" x2="1800" y2="0" stroke="black" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <g id="ammeter1" transform="translate(0 200)">
+    <ellipse cx="0" cy="-20" rx="20" ry="20" fill="none" stroke="black" stroke-width="1"/><text x="0" y="-15" text-anchor="middle" font-family="Liberation Sans, Arial, sans-serif" font-size="14">A</text>
+  </g>
+  <g id="arc-suppression-coil1" transform="translate(200 200)">
+    <line x1="0" y1="-30" x2="0" y2="-12" fill="none" stroke="black" stroke-width="1"/><path d="M 0 -12 A 4 4 0 0 1 0 -4 A 4 4 0 0 1 0 4 A 4 4 0 0 1 0 12" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="12" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="20" x2="10" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="-7" y1="24" x2="7" y2="24" fill="none" stroke="black" stroke-width="1"/><line x1="-4" y1="28" x2="4" y2="28" fill="none" stroke="black" stroke-width="1"/><line x1="-1.5" y1="32" x2="1.5" y2="32" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="arrester1" transform="translate(400 200)">
+    <line x1="0" y1="-20" x2="0" y2="-5" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="10" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><polygon points="-2,-8 2,-8 0,-2" fill="black" stroke="black" stroke-width="1"/><rect x="-5" y="-10" width="10" height="20" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="async-motor1" transform="translate(600 200)">
+    <ellipse cx="-30" cy="-30" rx="30" ry="30" fill="none" stroke="black" stroke-width="1"/><text x="-34" y="-24.8" font-family="Liberation Sans, Arial, sans-serif" font-size="14" fill="#000000">M</text><text x="-45" y="-7.8" font-family="Liberation Sans, Arial, sans-serif" font-size="14" fill="#000000">3</text><path d="M -25 -20 A 5 2.5 0 0 0 -35 -20" fill="none" stroke="black" stroke-width="1"/><path d="M -25 -20 A 5 2.5 0 0 0 -15 -20" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-80" x2="-30" y2="-60" fill="none" stroke="black" stroke-width="1"/><line x1="-50" y1="-80" x2="-50" y2="-53" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="-80" x2="-10" y2="-53" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="autotransformer1" transform="translate(800 200)">
+    <ellipse cx="-30" cy="-30" rx="30" ry="30" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-110" x2="-30" y2="-90" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="0" x2="-30" y2="20" fill="none" stroke="black" stroke-width="1"/><path d="M 0 -30 A 30 60 0 0 0 -30 -90" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="battery1" transform="translate(1000 200)">
+    <line x1="-10" y1="0" x2="0" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-5" x2="0" y2="5" fill="none" stroke="black" stroke-width="1"/><line x1="5" y1="-10" x2="5" y2="10" fill="none" stroke="black" stroke-width="1"/><line x1="5" y1="0" x2="15" y2="0" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="bell1" transform="translate(1200 200)">
+    <line x1="-30" y1="-10" x2="10" y2="-10" fill="none" stroke="black" stroke-width="1"/><path d="M 10 -10 A 20 20 0 0 0 -30 -10" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-10" x2="-20" y2="10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-10" x2="0" y2="10" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="break-contact1" transform="translate(1400 200)">
+    <line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="8" y2="-23" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="10" y2="-20" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="breaker1" transform="translate(1600 200)">
+    <polyline points="0,20 0,10 -5,-10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="2" y1="-8" x2="-2" y2="-12" fill="none" stroke="black" stroke-width="1"/><line x1="2" y1="-12" x2="-2" y2="-8" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="buchholz-relay1" transform="translate(1800 200)">
+    <rect x="-20" y="-60" width="40" height="30" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><rect x="-20" y="-30" width="40" height="30" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><rect x="-5" y="-20" width="10" height="10" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><line x1="5" y1="-20" x2="10" y2="-20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-55" x2="0" y2="-50" fill="none" stroke="black" stroke-width="1"/><path d="M 0 -50 A 10 5 0 0 0 0 -40" fill="none" stroke="black" stroke-width="1"/><path d="M 0 -40 A 10 5 0 0 0 0 -50" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="busduct1" transform="translate(0 460)">
+    <line x1="20" y1="0" x2="-20" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-5" x2="-20" y2="5" fill="none" stroke="black" stroke-width="1"/><line x1="20" y1="-5" x2="20" y2="5" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="busduct-tap1" transform="translate(200 460)">
+    <line x1="40" y1="0" x2="-40" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="-40" y1="-5" x2="-40" y2="5" fill="none" stroke="black" stroke-width="1"/><line x1="40" y1="-5" x2="40" y2="5" fill="none" stroke="black" stroke-width="1"/><ellipse cx="0" cy="0" rx="10" ry="10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="10" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="buzzer1" transform="translate(400 460)">
+    <line x1="-30" y1="-30" x2="10" y2="-30" fill="none" stroke="black" stroke-width="1"/><path d="M -30 -30 A 20 20 0 0 0 10 -30" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-12" x2="-20" y2="10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-12" x2="0" y2="10" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="capacitor1" transform="translate(600 460)">
+    <line x1="-5" y1="2" x2="5" y2="2" fill="none" stroke="black" stroke-width="1"/><line x1="-5" y1="-2" x2="5" y2="-2" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-2" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="changeover-contact1" transform="translate(800 460)">
+    <line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="-8" y2="-23" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-40" x2="-20" y2="-20" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-20" x2="-5" y2="-20" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="contactor1" transform="translate(1000 460)">
+    <line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="-8" y2="-23" fill="none" stroke="black" stroke-width="1"/><path d="M 0 -24.5 A 2.5 2.5 0 0 0 0 -19.5" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="continuation-in1" transform="translate(1200 460)">
+    <polygon points="-1,-4 -1,4 9,0" fill="none" stroke="black" stroke-width="1"/><line x1="9" y1="0" x2="12" y2="0" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="continuation-out1" transform="translate(1400 460)">
+    <polygon points="-9,-4 -9,4 2,0" fill="none" stroke="black" stroke-width="1"/><line x1="-9" y1="0" x2="-12" y2="0" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="converter-bidir1" transform="translate(1600 460)">
+    <line x1="-40" y1="0" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><rect x="-40" y="-40" width="40" height="40" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-10" x2="-4" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-6" x2="-14" y2="-6" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="-6" x2="-4" y2="-6" fill="none" stroke="black" stroke-width="1"/><path d="M -25 -30 A 5 2.5 0 0 0 -35 -30" fill="none" stroke="black" stroke-width="1"/><path d="M -25 -30 A 5 2.5 0 0 0 -15 -30" fill="none" stroke="black" stroke-width="1"/><polyline points="-28,-4 -32,0 -28,4" fill="none" stroke="black" stroke-width="1"/><polyline points="-16,-4 -12,0 -16,4" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="ct1" transform="translate(1800 460)">
+    <line x1="-30" y1="-60" x2="-30" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-30" x2="10" y2="-30" fill="none" stroke="black" stroke-width="1"/><ellipse cx="-30" cy="-30" rx="10" ry="10" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="-5" y1="-20" x2="5" y2="-40" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="dc-combiner1" transform="translate(0 720)">
+    <rect x="-25" y="-15" width="50" height="30" fill="none" stroke="black" stroke-width="1"/><line x1="-18" y1="-30" x2="-18" y2="-15" stroke="black" stroke-width="1" fill="none"/><line x1="-6" y1="-30" x2="-6" y2="-15" stroke="black" stroke-width="1" fill="none"/><line x1="6" y1="-30" x2="6" y2="-15" stroke="black" stroke-width="1" fill="none"/><line x1="18" y1="-30" x2="18" y2="-15" stroke="black" stroke-width="1" fill="none"/><line x1="0" y1="15" x2="0" y2="30" stroke="black" stroke-width="1" fill="none"/><text x="-9" y="5" font-family="Liberation Sans, Arial, sans-serif" font-size="7" fill="#000000">DC</text>
+  </g>
+  <g id="dc-dc-converter1" transform="translate(200 720)">
+    <line x1="-40" y1="0" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><rect x="-40" y="-40" width="40" height="40" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><line x1="-36" y1="-36" x2="-20" y2="-36" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-8" x2="-4" y2="-8" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-4" x2="-14" y2="-4" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="-4" x2="-4" y2="-4" fill="none" stroke="black" stroke-width="1"/><line x1="-36" y1="-32" x2="-30" y2="-32" fill="none" stroke="black" stroke-width="1"/><line x1="-26" y1="-32" x2="-20" y2="-32" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="dc-disconnector1" transform="translate(400 720)">
+    <line x1="0" y1="-30" x2="0" y2="-12" stroke="black" stroke-width="1" fill="none"/><line x1="0" y1="0" x2="0" y2="30" stroke="black" stroke-width="1" fill="none"/><line x1="0" y1="0" x2="-8" y2="-15" stroke="black" stroke-width="1" fill="none"/><line x1="6" y1="-4" x2="14" y2="-4" stroke="black" stroke-width="1" fill="none"/><line x1="6" y1="-1" x2="9" y2="-1" stroke="black" stroke-width="0.8" fill="none"/><line x1="11" y1="-1" x2="14" y2="-1" stroke="black" stroke-width="0.8" fill="none"/>
+  </g>
+  <g id="dc-motor1" transform="translate(600 720)">
+    <ellipse cx="-30" cy="-30" rx="30" ry="30" fill="none" stroke="black" stroke-width="1"/><text x="-34" y="-24.8" font-family="Liberation Sans, Arial, sans-serif" font-size="14" fill="#000000">M</text><line x1="-40" y1="-20" x2="-20" y2="-20" fill="none" stroke="black" stroke-width="1"/><line x1="-40" y1="-15" x2="-32" y2="-15" fill="none" stroke="black" stroke-width="1"/><line x1="-29" y1="-15" x2="-20" y2="-15" fill="none" stroke="black" stroke-width="1"/><line x1="-70" y1="-80" x2="-70" y2="-30" fill="none" stroke="black" stroke-width="1"/><line x1="-70" y1="-30" x2="-60" y2="-30" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-30" x2="10" y2="-30" fill="none" stroke="black" stroke-width="1"/><line x1="10" y1="-30" x2="10" y2="-50" fill="none" stroke="black" stroke-width="1"/><path d="M 10 -60 A 5 5 0 0 0 10 -50" fill="none" stroke="black" stroke-width="1"/><path d="M 10 -70 A 5 5 0 0 0 10 -60" fill="none" stroke="black" stroke-width="1"/><path d="M 10 -80 A 5 5 0 0 0 10 -70" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="diode1" transform="translate(800 720)">
+    <line x1="0" y1="-40" x2="0" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="-10" x2="10" y2="-10" fill="none" stroke="black" stroke-width="1"/><polygon points="-10,-30 10,-30 0,-10" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="disconnector1" transform="translate(1000 720)">
+    <line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="-8" y2="-23" fill="none" stroke="black" stroke-width="1"/><line x1="-3" y1="-20" x2="3" y2="-20" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="distance-relay1" transform="translate(1200 720)">
+    <rect x="-60" y="-40" width="60" height="40" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><text x="-42" y="-7.8" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">Z  &lt;</text>
+  </g>
+  <g id="earth1" transform="translate(1400 720)">
+    <line x1="-10" y1="0" x2="10" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-15" x2="0" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="-7" y1="5" x2="7" y2="5" fill="none" stroke="black" stroke-width="1"/><line x1="-4" y1="10" x2="4" y2="10" fill="none" stroke="black" stroke-width="1"/><line x1="0.5" y1="15" x2="-0.5" y2="15" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="earthing-switch1" transform="translate(1600 720)">
+    <line x1="0" y1="-30" x2="0" y2="-12" stroke="black" stroke-width="1" fill="none"/><line x1="0" y1="-12" x2="-9" y2="9" stroke="black" stroke-width="1" fill="none"/><line x1="-3" y1="-12" x2="3" y2="-12" stroke="black" stroke-width="1" fill="none"/><line x1="-10" y1="14" x2="10" y2="14" stroke="black" stroke-width="1" fill="none"/><line x1="-7" y1="19" x2="7" y2="19" stroke="black" stroke-width="1" fill="none"/><line x1="-4" y1="24" x2="4" y2="24" stroke="black" stroke-width="1" fill="none"/><line x1="-1.5" y1="29" x2="1.5" y2="29" stroke="black" stroke-width="1" fill="none"/>
+  </g>
+  <g id="energy-meter1" transform="translate(1800 720)">
+    <text x="-10" y="19.2" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">Wh</text><rect x="-20" y="-10" width="40" height="40" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><rect x="-20" y="-30" width="40" height="20" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="ev-charger1" transform="translate(0 980)">
+    <line x1="0" y1="-25" x2="0" y2="-15" stroke="black" stroke-width="1" fill="none"/><rect x="-15" y="-15" width="30" height="35" fill="none" stroke="black" stroke-width="1"/><rect x="-9" y="-8" width="14" height="6" fill="none" stroke="black" stroke-width="0.8"/><rect x="5" y="-7" width="2" height="4" fill="black"/><text x="-9" y="13" font-family="Liberation Sans, Arial, sans-serif" font-size="7" fill="#000000">EV</text>
+  </g>
+  <g id="frequency-meter1" transform="translate(200 980)">
+    <ellipse cx="0" cy="-20" rx="20" ry="20" fill="none" stroke="black" stroke-width="1"/><text x="-8" y="-8.8" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">Hz</text>
+  </g>
+  <g id="fuse1" transform="translate(400 980)">
+    <line x1="0" y1="-30" x2="0" y2="30" fill="none" stroke="black" stroke-width="1"/><rect x="-5" y="-15" width="10" height="30" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="fuse-switch-disconnector1" transform="translate(600 980)">
+    <line x1="0" y1="30" x2="0" y2="10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="10" x2="-5" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-13" x2="0" y2="-30" fill="none" stroke="black" stroke-width="1"/><line x1="-3" y1="6" x2="-6" y2="-5" fill="none" stroke="black" stroke-width="1"/><line x1="-2" y1="-6" x2="1" y2="5" fill="none" stroke="black" stroke-width="1"/><line x1="1" y1="5" x2="-3" y2="6" fill="none" stroke="black" stroke-width="1"/><line x1="-2" y1="-6" x2="-6" y2="-5" fill="none" stroke="black" stroke-width="1"/><ellipse cx="0" cy="-11" rx="1" ry="1" fill="none" stroke="black" stroke-width="1"/><line x1="-2" y1="-13" x2="2" y2="-13" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="generator1" transform="translate(800 980)">
+    <rect x="-40" y="-40" width="40" height="40" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><text x="-24" y="-8.8" font-family="Liberation Sans, Arial, sans-serif" font-size="14" fill="#000000">G</text>
+  </g>
+  <g id="genset1" transform="translate(1000 980)">
+    <rect x="-26" y="-20" width="52" height="40" fill="none" stroke="black" stroke-width="1"/><text x="0" y="4" text-anchor="middle" font-family="Liberation Sans, Arial, sans-serif" font-size="11" fill="#000000">GEN</text><line x1="0" y1="20" x2="0" y2="40" stroke="black" stroke-width="1" fill="none"/>
+  </g>
+  <g id="gfci-breaker1" transform="translate(1200 980)">
+    <text x="-14" y="13.8" font-family="Liberation Sans, Arial, sans-serif" font-size="6" fill="#000000">IΔ</text><line x1="2" y1="-12" x2="-2" y2="-8" fill="none" stroke="black" stroke-width="1"/><line x1="-2" y1="-12" x2="2" y2="-8" fill="none" stroke="black" stroke-width="1"/><polyline points="-5,-10 0,10 0,20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="-4" y1="-4" x2="-8" y2="-4" fill="none" stroke="black" stroke-width="0.4"/><line x1="-8" y1="-4" x2="-8" y2="-8" fill="none" stroke="black" stroke-width="0.4"/><line x1="-13" y1="-8" x2="-8" y2="-8" fill="none" stroke="black" stroke-width="0.4"/><line x1="-13" y1="-8" x2="-13" y2="-4" fill="none" stroke="black" stroke-width="0.4"/><line x1="-16" y1="-4" x2="-13" y2="-4" fill="none" stroke="black" stroke-width="0.4"/><path d="M -8 1 A 2.5 3.5 0 0 0 -13 1" fill="none" stroke="black" stroke-width="0.4"/><line x1="-8" y1="1" x2="-2" y2="1" fill="none" stroke="black" stroke-width="0.4"/><line x1="-16" y1="1" x2="-13" y2="1" fill="none" stroke="black" stroke-width="0.4"/>
+  </g>
+  <g id="grid-source1" transform="translate(1400 980)">
+    <circle cx="0" cy="-15" r="14" fill="none" stroke="black" stroke-width="1"/><text x="0" y="-12" text-anchor="middle" font-family="Liberation Sans, Arial, sans-serif" font-size="14">~</text><line x1="0" y1="-1" x2="0" y2="20" stroke="black" stroke-width="1" fill="none"/>
+  </g>
+  <g id="grounding-transformer1" transform="translate(1600 980)">
+    <line x1="-30" y1="-40" x2="-35" y2="-35" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-40" x2="-25" y2="-35" fill="none" stroke="black" stroke-width="1"/><ellipse cx="-30" cy="-90" rx="30" ry="30" fill="none" stroke="black" stroke-width="1"/><line x1="-35" y1="-35" x2="-40" y2="-38" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-150" x2="-30" y2="-120" fill="none" stroke="black" stroke-width="1"/><line x1="-25" y1="-35" x2="-25" y2="-30" fill="none" stroke="black" stroke-width="1"/><ellipse cx="-30" cy="-50" rx="30" ry="30" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-40" x2="-30" y2="-45" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-20" x2="-30" y2="10" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-45" x2="-25" y2="-48" fill="none" stroke="black" stroke-width="1"/><line x1="-40" y1="-130" x2="-20" y2="-140" fill="none" stroke="black" stroke-width="1"/><line x1="-40" y1="-135" x2="-20" y2="-145" fill="none" stroke="black" stroke-width="1"/><line x1="-40" y1="0" x2="-20" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="-40" y1="5" x2="-20" y2="-5" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-85" x2="-30" y2="-95" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-95" x2="-20" y2="-100" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-95" x2="-40" y2="-100" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-40" x2="-20" y2="-40" fill="none" stroke="black" stroke-width="1"/><ellipse cx="-30" cy="-40" rx="2" ry="2" fill="black" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="heater1" transform="translate(1800 980)">
+    <line x1="-20" y1="0" x2="-10" y2="0" fill="none" stroke="black" stroke-width="1"/><rect x="-10" y="-5" width="30" height="10" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><line x1="20" y1="0" x2="30" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="-5" y1="-5" x2="-5" y2="5" fill="none" stroke="black" stroke-width="1"/><line x1="5" y1="-5" x2="5" y2="5" fill="none" stroke="black" stroke-width="1"/><line x1="15" y1="-5" x2="15" y2="5" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="igbt1" transform="translate(0 1240)">
+    <line x1="0" y1="25" x2="0" y2="10" fill="none" stroke="black" stroke-width="1"/><polyline points="-30,20 -5,20 -5,-20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-15" x2="20" y2="-30" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="15" x2="20" y2="40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="15" y2="15" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-25" x2="0" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-8" x2="0" y2="8" fill="none" stroke="black" stroke-width="1"/><polyline points="10,-24 8,-21 12,-22" fill="none" stroke="black" stroke-width="1"/><polyline points="10,25 11,29 8,27" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="indicator-light1" transform="translate(200 1240)">
+    <ellipse cx="0" cy="0" rx="10" ry="10" fill="none" stroke="black" stroke-width="1"/><line x1="7" y1="-7" x2="-7" y2="7" fill="none" stroke="black" stroke-width="1"/><line x1="-7" y1="-7" x2="7" y2="7" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="10" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="inductor1" transform="translate(400 1240)">
+    <line x1="0" y1="15" x2="0" y2="30" fill="none" stroke="black" stroke-width="1"/><path d="M 0 15 A 15 15 0 1 0 -15 0" fill="none" stroke="black" stroke-width="1"/><line x1="-15" y1="0" x2="0" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-30" x2="0" y2="0" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="inverter1" transform="translate(600 1240)">
+    <g transform="matrix(1 0 0 -1 0 -40)"><path d="M -15 -8 A 5 2.5 0 0 0 -25 -8" fill="none" stroke="black" stroke-width="1"/><line x1="-40" y1="0" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><path d="M -15 -8 A 5 2.5 0 0 0 -5 -8" fill="none" stroke="black" stroke-width="1"/><rect x="-40" y="-40" width="40" height="40" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><line x1="-36" y1="-36" x2="-20" y2="-36" fill="none" stroke="black" stroke-width="1"/><line x1="-36" y1="-32" x2="-30" y2="-32" fill="none" stroke="black" stroke-width="1"/><line x1="-26" y1="-32" x2="-20" y2="-32" fill="none" stroke="black" stroke-width="1"/></g>
+  </g>
+  <g id="limit-switch1" transform="translate(800 1240)">
+    <line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="-8" y2="-23" fill="none" stroke="black" stroke-width="1"/><line x1="-5" y1="-13" x2="-7" y2="-12" fill="none" stroke="black" stroke-width="1"/><line x1="-7" y1="-12" x2="-3" y2="-8" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="load1" transform="translate(1000 1240)">
+    <line x1="0" y1="-20" x2="0" y2="10" stroke="black" stroke-width="1" fill="none"/><polygon points="-6,10 6,10 0,22" fill="black" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="load-switch1" transform="translate(1200 1240)">
+    <line x1="0" y1="-24" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="-8" y2="-23" fill="none" stroke="black" stroke-width="1"/><ellipse cx="0" cy="-22" rx="2" ry="2" fill="none" stroke="black" stroke-width="1"/><line x1="-2" y1="-24" x2="2" y2="-24" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="luminaire1" transform="translate(1400 1240)">
+    <line x1="-25" y1="0" x2="25" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="-25" y1="-5" x2="-25" y2="5" fill="none" stroke="black" stroke-width="1"/><line x1="25" y1="-5" x2="25" y2="5" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="make-contact1" transform="translate(1600 1240)">
+    <line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="-8" y2="-23" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="motor-starter1" transform="translate(1800 1240)">
+    <rect x="-20" y="-20" width="40" height="40" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><polyline points="-20,-20 0,-10 20,-20" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="mppt1" transform="translate(0 1500)">
+    <line x1="-40" y1="0" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><rect x="-40" y="-40" width="40" height="40" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><line x1="-36" y1="-36" x2="-20" y2="-36" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-8" x2="-4" y2="-8" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-4" x2="-14" y2="-4" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="-4" x2="-4" y2="-4" fill="none" stroke="black" stroke-width="1"/><line x1="-36" y1="-32" x2="-30" y2="-32" fill="none" stroke="black" stroke-width="1"/><line x1="-26" y1="-32" x2="-20" y2="-32" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="ngr1" transform="translate(200 1500)">
+    <line x1="0" y1="-30" x2="0" y2="-15" fill="none" stroke="black" stroke-width="1"/><rect x="-6" y="-15" width="12" height="22" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="7" x2="0" y2="15" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="15" x2="10" y2="15" fill="none" stroke="black" stroke-width="1"/><line x1="-7" y1="19" x2="7" y2="19" fill="none" stroke="black" stroke-width="1"/><line x1="-4" y1="23" x2="4" y2="23" fill="none" stroke="black" stroke-width="1"/><line x1="-1.5" y1="27" x2="1.5" y2="27" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="off-delay-break-contact1" transform="translate(400 1500)">
+    <line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="8" y2="-23" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="10" y2="-20" fill="none" stroke="black" stroke-width="1"/><path d="M -35 0 A 10 10 0 0 0 -35 -20" fill="none" stroke="black" stroke-width="1"/><line x1="-25" y1="-11" x2="3" y2="-11" fill="none" stroke="black" stroke-width="1"/><line x1="-25" y1="-9" x2="3" y2="-9" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="off-delay-make-contact1" transform="translate(600 1500)">
+    <line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="-8" y2="-23" fill="none" stroke="black" stroke-width="1"/><path d="M -35 0 A 10 10 0 0 0 -35 -20" fill="none" stroke="black" stroke-width="1"/><line x1="-25" y1="-11" x2="-4" y2="-11" fill="none" stroke="black" stroke-width="1"/><line x1="-25" y1="-9" x2="-4" y2="-9" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="on-delay-break-contact1" transform="translate(800 1500)">
+    <line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="8" y2="-23" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="10" y2="-20" fill="none" stroke="black" stroke-width="1"/><path d="M -15 -20 A 10 10 0 0 0 -15 0" fill="none" stroke="black" stroke-width="1"/><line x1="-24" y1="-11" x2="3" y2="-11" fill="none" stroke="black" stroke-width="1"/><line x1="-24" y1="-9" x2="3" y2="-9" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="on-delay-make-contact1" transform="translate(1000 1500)">
+    <line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="-8" y2="-23" fill="none" stroke="black" stroke-width="1"/><path d="M -15 -20 A 10 10 0 0 0 -15 0" fill="none" stroke="black" stroke-width="1"/><line x1="-24" y1="-11" x2="-4" y2="-11" fill="none" stroke="black" stroke-width="1"/><line x1="-24" y1="-9" x2="-4" y2="-9" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="overcurrent-relay1" transform="translate(1200 1500)">
+    <rect x="-60" y="-60" width="60" height="60" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><text x="-48" y="-7.8" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">5...10A</text>
+  </g>
+  <g id="panelboard1" transform="translate(1400 1500)">
+    <g transform="matrix(1 0 0 -1 0 -60)"><rect x="-50" y="-40" width="50" height="20" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><line x1="-40" y1="-60" x2="-40" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-60" x2="-30" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-60" x2="-20" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="-60" x2="-10" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="-25" y1="-20" x2="-25" y2="0" fill="none" stroke="black" stroke-width="1"/></g>
+  </g>
+  <g id="phase-failure-relay1" transform="translate(1600 1500)">
+    <rect x="-60" y="-40" width="60" height="40" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><text x="-46" y="-7.8" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">m &lt; 3</text>
+  </g>
+  <g id="photocell1" transform="translate(1800 1500)">
+    <line x1="-10" y1="0" x2="-3" y2="0" fill="none" stroke="black" stroke-width="1" stroke-dasharray="4 2"/><line x1="-17" y1="2" x2="-17" y2="4" fill="none" stroke="black" stroke-width="1"/><line x1="-17" y1="-2" x2="-17" y2="-4" fill="none" stroke="black" stroke-width="1"/><line x1="-15" y1="0" x2="-13" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="-19" y1="0" x2="-21" y2="0" fill="none" stroke="black" stroke-width="1"/><ellipse cx="-17" cy="0" rx="2" ry="2" fill="none" stroke="black" stroke-width="1"/><rect x="-24" y="-8" width="14" height="16" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><line x1="-15" y1="-2" x2="-14" y2="-3" fill="none" stroke="black" stroke-width="1"/><line x1="-14" y1="3" x2="-15" y2="2" fill="none" stroke="black" stroke-width="1"/><line x1="-19" y1="-2" x2="-20" y2="-3" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="3" x2="-19" y2="2" fill="none" stroke="black" stroke-width="1"/><polyline points="-5,-11 0,9 0,20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-11" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="plc1" transform="translate(0 1760)">
+    <rect x="-22" y="-22" width="44" height="44" fill="none" stroke="black" stroke-width="1"/><text x="0" y="4" text-anchor="middle" font-family="Liberation Sans, Arial, sans-serif" font-size="11" fill="#000000">PLC</text><line x1="0" y1="-40" x2="0" y2="-22" stroke="black" stroke-width="1" fill="none"/><line x1="0" y1="22" x2="0" y2="40" stroke="black" stroke-width="1" fill="none"/>
+  </g>
+  <g id="power-factor-meter1" transform="translate(200 1760)">
+    <ellipse cx="0" cy="-20" rx="20" ry="20" fill="none" stroke="black" stroke-width="1"/><text x="-14" y="-6.8" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">cos φ</text>
+  </g>
+  <g id="power-supply1" transform="translate(400 1760)">
+    <rect x="-22" y="-20" width="44" height="40" fill="none" stroke="black" stroke-width="1"/><line x1="-22" y1="20" x2="22" y2="-20" stroke="black" stroke-width="1" fill="none"/><text x="-15" y="-5" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">~</text><text x="8" y="15" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">=</text><line x1="0" y1="-40" x2="0" y2="-20" stroke="black" stroke-width="1" fill="none"/><line x1="0" y1="20" x2="0" y2="40" stroke="black" stroke-width="1" fill="none"/>
+  </g>
+  <g id="protective-relay1" transform="translate(600 1760)">
+    <polygon points="-2,-22 2,-22 0,-25" fill="black" stroke="black" stroke-width="1"/><polygon points="-2,-22 -2,-19 -6,-20" fill="black" stroke="black" stroke-width="1"/><polygon points="2,-22 2,-19 6,-20" fill="black" stroke="black" stroke-width="1"/><polygon points="-2,-19 0,-17 -3,-15" fill="black" stroke="black" stroke-width="1"/><polygon points="0,-17 2,-19 4,-15" fill="black" stroke="black" stroke-width="1"/><rect x="-2" y="-22" width="4" height="4" rx="0" ry="0" fill="black" stroke="black" stroke-width="1"/><rect x="-30" y="-40" width="60" height="40" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="proximity-switch1" transform="translate(800 1760)">
+    <line x1="0" y1="-30" x2="0" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="30" x2="0" y2="10" fill="none" stroke="black" stroke-width="1"/><polygon points="0,-10 -10,0 0,10 10,0" fill="none" stroke="black" stroke-width="1"/><line x1="-4" y1="-6" x2="-4" y2="6" fill="none" stroke="black" stroke-width="1"/><line x1="4" y1="-6" x2="4" y2="6" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="pt1" transform="translate(1000 1760)">
+    <ellipse cx="0" cy="1" rx="20" ry="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-40" x2="0" y2="-20" fill="none" stroke="black" stroke-width="1"/><ellipse cx="0" cy="30" rx="20" ry="20" fill="none" stroke="black" stroke-width="1"/><line x1="-0.13" y1="51" x2="-0.13" y2="71" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="push-button1" transform="translate(1200 1760)">
+    <line x1="-35" y1="-10" x2="-4" y2="-10" fill="none" stroke="black" stroke-width="1" stroke-dasharray="4 2"/><line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="-35" y1="-15" x2="-35" y2="-5" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="-8" y2="-23" fill="none" stroke="black" stroke-width="1"/><line x1="-35" y1="-15" x2="-30" y2="-15" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-5" x2="-35" y2="-5" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="pv1" transform="translate(1400 1760)">
+    <line x1="-16" y1="24" x2="-26" y2="14" fill="none" stroke="black" stroke-width="1"/><line x1="-21" y1="29" x2="-31" y2="19" fill="none" stroke="black" stroke-width="1"/><polygon points="-20,23 -17,20 -15,25" fill="black" stroke="black" stroke-width="1"/><polygon points="-22,25 -25,28 -20,30" fill="black" stroke="black" stroke-width="1"/><rect x="-10" y="-20" width="60" height="60" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><text x="15" y="7.2" font-family="Liberation Sans, Arial, sans-serif" font-size="14" fill="#000000">G</text><line x1="10" y1="20" x2="20" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="20" y1="15" x2="20" y2="25" fill="none" stroke="black" stroke-width="1"/><line x1="25" y1="10" x2="25" y2="30" fill="none" stroke="black" stroke-width="1"/><line x1="25" y1="20" x2="35" y2="20" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="rcd1" transform="translate(1600 1760)">
+    <line x1="0" y1="-20" x2="0" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="2" y1="-12" x2="-2" y2="-8" fill="none" stroke="black" stroke-width="1"/><line x1="-2" y1="-12" x2="2" y2="-8" fill="none" stroke="black" stroke-width="1"/><polyline points="0,20 0,10 -7,-9" fill="none" stroke="black" stroke-width="1"/><ellipse cx="0" cy="13" rx="4.5" ry="2" fill="none" stroke="black" stroke-width="1"/><polyline points="-4,0 -10,0 -10,13 -5,13" fill="none" stroke="black" stroke-width="0.4" stroke-dasharray="4 2"/>
+  </g>
+  <g id="recloser1" transform="translate(1800 1760)">
+    <line x1="0" y1="-30" x2="0" y2="-10" stroke="black" stroke-width="1" fill="none"/><line x1="0" y1="0" x2="0" y2="30" stroke="black" stroke-width="1" fill="none"/><line x1="0" y1="0" x2="-8" y2="-13" stroke="black" stroke-width="1" fill="none"/><line x1="-2" y1="-8" x2="2" y2="-12" stroke="black" stroke-width="1" fill="none"/><line x1="-2" y1="-12" x2="2" y2="-8" stroke="black" stroke-width="1" fill="none"/><path d="M 13 -12 A 7 7 0 1 1 6 -5" fill="none" stroke="black" stroke-width="0.8"/><polygon points="4,-7 6,-5 8,-3" fill="black"/><text x="14" y="6" font-family="Liberation Sans, Arial, sans-serif" font-size="6" fill="#000000">AR</text>
+  </g>
+  <g id="rectifier1" transform="translate(0 2020)">
+    <line x1="-40" y1="0" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><rect x="-40" y="-40" width="40" height="40" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-8" x2="-4" y2="-8" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-4" x2="-14" y2="-4" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="-4" x2="-4" y2="-4" fill="none" stroke="black" stroke-width="1"/><path d="M -25 -30 A 5 2.5 0 0 0 -35 -30" fill="none" stroke="black" stroke-width="1"/><path d="M -25 -30 A 5 2.5 0 0 0 -15 -30" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="relay-coil1" transform="translate(200 2020)">
+    <rect x="-20" y="-10" width="40" height="20" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="10" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="resistor1" transform="translate(400 2020)">
+    <line x1="0" y1="-10" x2="0" y2="-20" fill="none" stroke="black" stroke-width="1"/><line x1="4" y1="10" x2="4" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="-4" y1="10" x2="4" y2="10" fill="none" stroke="black" stroke-width="1"/><line x1="4" y1="-10" x2="-4" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="-4" y1="-10" x2="-4" y2="10" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="reverse-power-relay1" transform="translate(600 2020)">
+    <rect x="-60" y="-40" width="60" height="40" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><text x="-46" y="-7.8" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">I</text><polygon points="-15,-20 -30,-20 -24,-22 -24,-18 -30,-20 -24,-20" fill="black" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="selector-switch1" transform="translate(800 2020)">
+    <line x1="-32" y1="-10" x2="-2" y2="-10" fill="none" stroke="black" stroke-width="1" stroke-dasharray="4 2"/><line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="-32" y1="-15" x2="-32" y2="-5" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="-8" y2="-23" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="series-reactor1" transform="translate(1000 2020)">
+    <line x1="-30" y1="0" x2="-30" y2="20" fill="none" stroke="black" stroke-width="1"/><path d="M -30 0 A 30 30 0 1 0 -60 -30" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-80" x2="-30" y2="-30" fill="none" stroke="black" stroke-width="1"/><line x1="-60" y1="-30" x2="-30" y2="-30" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="shunt-capacitor1" transform="translate(1200 2020)">
+    <line x1="-5" y1="2" x2="5" y2="2" fill="none" stroke="black" stroke-width="1"/><line x1="-5" y1="-2" x2="5" y2="-2" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-2" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="shunt-reactor1" transform="translate(1400 2020)">
+    <line x1="-30" y1="0" x2="-30" y2="20" fill="none" stroke="black" stroke-width="1"/><path d="M -30 0 A 30 30 0 1 0 -60 -30" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-80" x2="-30" y2="-30" fill="none" stroke="black" stroke-width="1"/><line x1="-60" y1="-30" x2="-30" y2="-30" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="siren1" transform="translate(1600 2020)">
+    <line x1="-20" y1="-10" x2="-20" y2="10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-10" x2="0" y2="10" fill="none" stroke="black" stroke-width="1"/><polygon points="10,-10 -30,-10 -10,-40" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="socket-outlet1" transform="translate(1800 2020)">
+    <line x1="-5" y1="13" x2="4" y2="20" fill="none" stroke="black" stroke-width="0.4"/><line x1="-1" y1="12" x2="-1" y2="19" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="12" x2="0" y2="30" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="9" x2="0" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="1" y1="12" x2="1" y2="19" fill="none" stroke="black" stroke-width="1"/><path d="M 3 13 A 3 3 0 0 0 -3 13" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="soft-starter1" transform="translate(0 2280)">
+    <rect x="-20" y="-20" width="40" height="40" fill="none" stroke="black" stroke-width="1"/><line x1="-12" y1="-12" x2="12" y2="12" stroke="black" stroke-width="1" fill="none"/><polygon points="4,8 12,12 8,4" fill="none" stroke="black" stroke-width="1"/><text x="-12" y="-2" font-family="Liberation Sans, Arial, sans-serif" font-size="6" fill="#000000">SS</text><line x1="0" y1="-40" x2="0" y2="-20" stroke="black" stroke-width="1" fill="none"/><line x1="0" y1="20" x2="0" y2="40" stroke="black" stroke-width="1" fill="none"/>
+  </g>
+  <g id="solenoid-valve1" transform="translate(200 2280)">
+    <line x1="0" y1="20" x2="0" y2="-20" fill="none" stroke="black" stroke-width="1"/><rect x="-20" y="-10" width="40" height="20" rx="0" ry="0" fill="white" stroke="black" stroke-width="1"/><line x1="23" y1="0" x2="32" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="-9.5" x2="10" y2="9.5" fill="none" stroke="black" stroke-width="1"/><polygon points="30,-10 40,-10 30,10 40,10" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="sync-motor1" transform="translate(400 2280)">
+    <ellipse cx="-30" cy="-30" rx="30" ry="30" fill="none" stroke="black" stroke-width="1"/><text x="-34" y="-24.8" font-family="Liberation Sans, Arial, sans-serif" font-size="14" fill="#000000">M</text><line x1="-50" y1="-80" x2="-50" y2="-53" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="-53" x2="-10" y2="-80" fill="none" stroke="black" stroke-width="1"/><text x="-45" y="-7.8" font-family="Liberation Sans, Arial, sans-serif" font-size="14" fill="#000000">1</text><path d="M -25 -20 A 5 2.5 0 0 0 -35 -20" fill="none" stroke="black" stroke-width="1"/><path d="M -25 -20 A 5 2.5 0 0 0 -15 -20" fill="none" stroke="black" stroke-width="1"/><path d="M -40 10 A 5 5 0 0 0 -50 10" fill="none" stroke="black" stroke-width="1"/><path d="M -30 10 A 5 5 0 0 0 -40 10" fill="none" stroke="black" stroke-width="1"/><path d="M -20 10 A 5 5 0 0 0 -30 10" fill="none" stroke="black" stroke-width="1"/><path d="M -10 10 A 5 5 0 0 0 -20 10" fill="none" stroke="black" stroke-width="1"/><line x1="-50" y1="10" x2="-50" y2="30" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="10" x2="-10" y2="30" fill="none" stroke="black" stroke-width="1"/><line x1="-40" y1="15" x2="-20" y2="15" fill="none" stroke="black" stroke-width="1"/><line x1="-40" y1="20" x2="-32" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="-27" y1="20" x2="-20" y2="20" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="synchronoscope1" transform="translate(600 2280)">
+    <ellipse cx="0" cy="-20" rx="20" ry="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-5" x2="0" y2="-35" fill="none" stroke="black" stroke-width="1"/><path d="M 12.374 -30.374 A 17.5 17.5 0 0 0 -12.374 -30.374" fill="none" stroke="black" stroke-width="1"/><polygon points="-13,-30 -11,-33 -10,-31" fill="none" stroke="black" stroke-width="1"/><polygon points="11,-33 13,-30 10,-31" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="terminal1" transform="translate(800 2280)">
+    <ellipse cx="0" cy="0" rx="2.5" ry="2.5" fill="black" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="thermal-overload1" transform="translate(1000 2280)">
+    <line x1="0" y1="-30" x2="0" y2="-15" stroke="black" stroke-width="1" fill="none"/><rect x="-7" y="-15" width="14" height="30" fill="none" stroke="black" stroke-width="1"/><polyline points="-4,-10 -1,-5 -4,0 -1,5 -4,10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="15" x2="0" y2="30" stroke="black" stroke-width="1" fill="none"/>
+  </g>
+  <g id="thermocouple1" transform="translate(1200 2280)">
+    <ellipse cx="0" cy="0" rx="2" ry="2" fill="black" stroke="black" stroke-width="1"/><polyline points="-10,-40 -10,-15 0,0 10,-15 10,-40" fill="none" stroke="black" stroke-width="1"/><line x1="-24" y1="-16" x2="-16" y2="-16" fill="none" stroke="black" stroke-width="1"/><line x1="16" y1="-16" x2="24" y2="-16" fill="none" stroke="black" stroke-width="1"/><line x1="20" y1="-20" x2="20" y2="-12" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="thyristor1" transform="translate(1400 2280)">
+    <line x1="0" y1="-40" x2="0" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="-10" x2="10" y2="-10" fill="none" stroke="black" stroke-width="1"/><polygon points="-10,-30 10,-30 0,-10" fill="none" stroke="black" stroke-width="1"/><line x1="10" y1="-20" x2="-10" y2="-20" fill="none" stroke="black" stroke-width="1"/><polyline points="-20,0 -7,0 -4,-10" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="time-relay1" transform="translate(1600 2280)">
+    <rect x="-20" y="-10" width="40" height="20" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="10" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><rect x="-30" y="-10" width="10" height="20" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-10" x2="-20" y2="10" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="10" x2="-20" y2="-10" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="transfer-switch1" transform="translate(1800 2280)">
+    <line x1="-15" y1="-30" x2="-15" y2="-12" stroke="black" stroke-width="1" fill="none"/><line x1="15" y1="-30" x2="15" y2="-12" stroke="black" stroke-width="1" fill="none"/><text x="-25" y="-20" font-family="Liberation Sans, Arial, sans-serif" font-size="6" fill="#000000">N</text><text x="19" y="-20" font-family="Liberation Sans, Arial, sans-serif" font-size="6" fill="#000000">E</text><circle cx="-15" cy="-10" r="1.5" fill="black"/><circle cx="15" cy="-10" r="1.5" fill="black"/><circle cx="0" cy="6" r="1.5" fill="black"/><line x1="-15" y1="-10" x2="0" y2="6" stroke="black" stroke-width="1" fill="none"/><line x1="15" y1="-10" x2="0" y2="6" stroke="black" stroke-width="0.6" fill="none" stroke-dasharray="2 1.5"/><line x1="0" y1="6" x2="0" y2="30" stroke="black" stroke-width="1" fill="none"/>
+  </g>
+  <g id="transformer-2w1" transform="translate(0 2540)">
+    <ellipse cx="-30" cy="-90" rx="30" ry="30" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-140" x2="-30" y2="-120" fill="none" stroke="black" stroke-width="1"/><ellipse cx="-30" cy="-50" rx="30" ry="30" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-20" x2="-30" y2="0" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="transformer-3w1" transform="translate(200 2540)">
+    <ellipse cx="-30" cy="-80" rx="30" ry="30" fill="none" stroke="black" stroke-width="1"/><line x1="-31" y1="-129" x2="-31" y2="-109" fill="none" stroke="black" stroke-width="1"/><ellipse cx="-50" cy="-50" rx="30" ry="30" fill="none" stroke="black" stroke-width="1"/><ellipse cx="0" cy="-50" rx="30" ry="30" fill="none" stroke="black" stroke-width="1"/><line x1="-50" y1="-20" x2="-50" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="0" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="triac1" transform="translate(400 2540)">
+    <line x1="0" y1="-40" x2="0" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-10" x2="10" y2="-10" fill="none" stroke="black" stroke-width="1"/><polygon points="-20,-30 0,-30 -10,-10" fill="none" stroke="black" stroke-width="1"/><line x1="20" y1="-30" x2="-10" y2="-30" fill="none" stroke="black" stroke-width="1"/><polygon points="0,-10 10,-30 20,-10" fill="none" stroke="black" stroke-width="1"/><polyline points="20,0 18,0 14,-10" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="undervoltage-relay1" transform="translate(600 2540)">
+    <rect x="-60" y="-80" width="60" height="80" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><text x="-49" y="-7.8" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">130 %</text><text x="-55" y="-32.8" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">50...80 V</text><text x="-41" y="-53.8" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">U &lt;</text>
+  </g>
+  <g id="ups1" transform="translate(800 2540)">
+    <rect x="-24" y="-20" width="48" height="40" fill="none" stroke="black" stroke-width="1"/><text x="0" y="4" text-anchor="middle" font-family="Liberation Sans, Arial, sans-serif" font-size="11" fill="#000000">UPS</text><line x1="0" y1="-40" x2="0" y2="-20" stroke="black" stroke-width="1" fill="none"/><line x1="0" y1="20" x2="0" y2="40" stroke="black" stroke-width="1" fill="none"/>
+  </g>
+  <g id="varmeter1" transform="translate(1000 2540)">
+    <ellipse cx="0" cy="-20" rx="20" ry="20" fill="none" stroke="black" stroke-width="1"/><text x="-8" y="-8.8" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">var</text>
+  </g>
+  <g id="vfd1" transform="translate(1200 2540)">
+    <rect x="-22" y="-20" width="44" height="40" fill="none" stroke="black" stroke-width="1"/><line x1="-22" y1="20" x2="22" y2="-20" stroke="black" stroke-width="1" fill="none"/><text x="-15" y="-5" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">~</text><text x="6" y="14" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">~f</text><line x1="0" y1="-40" x2="0" y2="-20" stroke="black" stroke-width="1" fill="none"/><line x1="0" y1="20" x2="0" y2="40" stroke="black" stroke-width="1" fill="none"/>
+  </g>
+  <g id="voltage-regulator1" transform="translate(1400 2540)">
+    <line x1="-5" y1="21" x2="5" y2="17" fill="none" stroke="black" stroke-width="1"/><line x1="-5.05" y1="-16.05" x2="4.95" y2="-20.05" fill="none" stroke="black" stroke-width="1"/><ellipse cx="0" cy="-5" rx="10" ry="10" fill="none" stroke="black" stroke-width="1"/><ellipse cx="0" cy="0" rx="15" ry="15" fill="none" stroke="black" stroke-width="1"/><line x1="-5.05" y1="-20.05" x2="4.95" y2="-24.05" fill="none" stroke="black" stroke-width="1"/><line x1="-5" y1="23" x2="5" y2="19" fill="none" stroke="black" stroke-width="1"/><line x1="-5.05" y1="-18.05" x2="4.95" y2="-22.05" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-30" x2="0" y2="-15" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="15" x2="0" y2="30" fill="none" stroke="black" stroke-width="1"/><line x1="-5" y1="25" x2="5" y2="21" fill="none" stroke="black" stroke-width="1"/><line x1="-15" y1="15" x2="15" y2="-15" fill="none" stroke="black" stroke-width="1"/><polygon points="13,-16 16,-13 19,-19" fill="black" stroke="black" stroke-width="0.4"/>
+  </g>
+  <g id="voltmeter1" transform="translate(1600 2540)">
+    <ellipse cx="0" cy="-20" rx="20" ry="20" fill="none" stroke="black" stroke-width="1"/><text x="-4" y="-8.8" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">V</text>
+  </g>
+  <g id="wattmeter1" transform="translate(1800 2540)">
+    <rect x="-20" y="-40" width="40" height="40" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><text x="-6" y="-8.8" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">W</text>
+  </g>
+  <g id="wind-turbine1" transform="translate(0 2800)">
+    <circle cx="0" cy="0" r="20" fill="none" stroke="black" stroke-width="1"/><text x="0" y="4" text-anchor="middle" font-family="Liberation Sans, Arial, sans-serif" font-size="16">G</text><line x1="0" y1="-20" x2="0" y2="-32" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-32" x2="-10" y2="-39" fill="none" stroke="black" stroke-width="1.5"/><line x1="0" y1="-32" x2="10" y2="-39" fill="none" stroke="black" stroke-width="1.5"/><line x1="0" y1="-32" x2="0" y2="-44" fill="none" stroke="black" stroke-width="1.5"/>
+  </g>
+  <g id="zener-diode1" transform="translate(200 2800)">
+    <line x1="0" y1="-40" x2="0" y2="0" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="-10" x2="10" y2="-10" fill="none" stroke="black" stroke-width="1"/><polygon points="-10,-30 10,-30 0,-10" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="-15" x2="-10" y2="-10" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g fill="black" font-family="ui-sans-serif, system-ui, sans-serif" font-size="7" paint-order="stroke" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round">
+    <text x="24" y="182.33333333333334" text-anchor="start">ammeter1</text>
+    <text x="214" y="203.83333333333334" text-anchor="start">arc-suppression-coil1</text>
+    <text x="409" y="202.33333333333334" text-anchor="start">arrester1</text>
+    <text x="604" y="162.33333333333334" text-anchor="start">async-motor1</text>
+    <text x="804" y="162.33333333333334" text-anchor="start">autotransformer1</text>
+    <text x="1019" y="202.33333333333334" text-anchor="start">battery1</text>
+    <text x="1214" y="192.33333333333334" text-anchor="start">bell1</text>
+    <text x="1414" y="192.33333333333334" text-anchor="start">break-contact1</text>
+    <text x="1606" y="198" text-anchor="start">breaker1</text>
+    <text x="1606" y="207" text-anchor="start">16A</text>
+    <text x="1606" y="216" text-anchor="start">1P</text>
+    <text x="1606" y="225" text-anchor="start">6kA</text>
+    <text x="1824" y="172.33333333333334" text-anchor="start">buchholz-relay1</text>
+    <text x="0" y="452" text-anchor="middle">busduct1</text>
+    <text x="200" y="452" text-anchor="middle">busduct-tap1</text>
+    <text x="414" y="442.3333333333333" text-anchor="start">buzzer1</text>
+    <text x="609" y="452.8333333333333" text-anchor="start">capacitor1</text>
+    <text x="806" y="450" text-anchor="start">changeover-contact1</text>
+    <text x="1007" y="452.3333333333333" text-anchor="start">contactor1</text>
+    <text x="1204" y="453" text-anchor="middle">continuation-in1</text>
+    <text x="1397" y="453" text-anchor="middle">continuation-out1</text>
+    <text x="1604" y="444.3333333333333" text-anchor="start">converter-bidir1</text>
+    <text x="1814" y="432.3333333333333" text-anchor="start">ct1</text>
+    <text x="29" y="722.3333333333334" text-anchor="start">dc-combiner1</text>
+    <text x="204" y="702.3333333333334" text-anchor="start">dc-dc-converter1</text>
+    <text x="420" y="722.3333333333334" text-anchor="start">dc-disconnector1</text>
+    <text x="619" y="682.3333333333334" text-anchor="start">dc-motor1</text>
+    <text x="806" y="700" text-anchor="start">diode1</text>
+    <text x="1006" y="710" text-anchor="start">disconnector1</text>
+    <text x="1204" y="702.3333333333334" text-anchor="start">distance-relay1</text>
+    <text x="1414" y="722.3333333333334" text-anchor="start">earth1</text>
+    <text x="1612" y="712" text-anchor="start">earthing-switch1</text>
+    <text x="1824" y="722.3333333333334" text-anchor="start">energy-meter1</text>
+    <text x="19" y="979.8333333333334" text-anchor="start">ev-charger1</text>
+    <text x="224" y="962.3333333333334" text-anchor="start">frequency-meter1</text>
+    <text x="407" y="978" text-anchor="start">fuse1</text>
+    <text x="606" y="982.3333333333334" text-anchor="start">fuse-switch-disconnector1</text>
+    <text x="804" y="962.3333333333334" text-anchor="start">generator1</text>
+    <text x="1030" y="992.3333333333334" text-anchor="start">genset1</text>
+    <text x="1206" y="982.3333333333334" text-anchor="start">gfci-breaker1</text>
+    <text x="1418" y="977.8333333333334" text-anchor="start">grid-source1</text>
+    <text x="1604" y="912.3333333333334" text-anchor="start">grounding-transformer1</text>
+    <text x="1834" y="982.3333333333334" text-anchor="start">heater1</text>
+    <text x="24" y="1247.3333333333333" text-anchor="start">igbt1</text>
+    <text x="214" y="1242.3333333333333" text-anchor="start">indicator-light1</text>
+    <text x="406" y="1240" text-anchor="start">inductor1</text>
+    <text x="604" y="1222.3333333333333" text-anchor="start">inverter1</text>
+    <text x="804" y="1232.3333333333333" text-anchor="start">limit-switch1</text>
+    <text x="1006" y="1240" text-anchor="start">load1</text>
+    <text x="1206" y="1232.3333333333333" text-anchor="start">load-switch1</text>
+    <text x="1429" y="1242.3333333333333" text-anchor="start">luminaire1</text>
+    <text x="1604" y="1232.3333333333333" text-anchor="start">make-contact1</text>
+    <text x="1824" y="1242.3333333333333" text-anchor="start">motor-starter1</text>
+    <text x="4" y="1482.3333333333333" text-anchor="start">mppt1</text>
+    <text x="214" y="1501.3333333333333" text-anchor="start">ngr1</text>
+    <text x="414" y="1492.3333333333333" text-anchor="start">off-delay-break-contact1</text>
+    <text x="604" y="1492.3333333333333" text-anchor="start">off-delay-make-contact1</text>
+    <text x="814" y="1492.3333333333333" text-anchor="start">on-delay-break-contact1</text>
+    <text x="1004" y="1492.3333333333333" text-anchor="start">on-delay-make-contact1</text>
+    <text x="1204" y="1472.3333333333333" text-anchor="start">overcurrent-relay1</text>
+    <text x="1404" y="1472.3333333333333" text-anchor="start">panelboard1</text>
+    <text x="1604" y="1482.3333333333333" text-anchor="start">phase-failure-relay1</text>
+    <text x="1806" y="1498" text-anchor="start">photocell1</text>
+    <text x="26" y="1762.3333333333333" text-anchor="start">plc1</text>
+    <text x="224" y="1742.3333333333333" text-anchor="start">power-factor-meter1</text>
+    <text x="426" y="1762.3333333333333" text-anchor="start">power-supply1</text>
+    <text x="634" y="1742.3333333333333" text-anchor="start">protective-relay1</text>
+    <text x="814" y="1762.3333333333333" text-anchor="start">proximity-switch1</text>
+    <text x="1024" y="1777.8333333333333" text-anchor="start">pt1</text>
+    <text x="1204" y="1752.3333333333333" text-anchor="start">push-button1</text>
+    <text x="1454" y="1772.3333333333333" text-anchor="start">pv1</text>
+    <text x="1609" y="1762.3333333333333" text-anchor="start">rcd1</text>
+    <text x="1826" y="1762.3333333333333" text-anchor="start">recloser1</text>
+    <text x="4" y="2002.3333333333333" text-anchor="start">rectifier1</text>
+    <text x="224" y="2022.3333333333333" text-anchor="start">relay-coil1</text>
+    <text x="406" y="2020" text-anchor="start">resistor1</text>
+    <text x="604" y="2002.3333333333333" text-anchor="start">reverse-power-relay1</text>
+    <text x="804" y="2012.3333333333333" text-anchor="start">selector-switch1</text>
+    <text x="1004" y="1992.3333333333333" text-anchor="start">series-reactor1</text>
+    <text x="1209" y="2012.8333333333333" text-anchor="start">shunt-capacitor1</text>
+    <text x="1404" y="1992.3333333333333" text-anchor="start">shunt-reactor1</text>
+    <text x="1614" y="2007.3333333333333" text-anchor="start">siren1</text>
+    <text x="1808" y="2037.3333333333333" text-anchor="start">socket-outlet1</text>
+    <text x="24" y="2282.3333333333335" text-anchor="start">soft-starter1</text>
+    <text x="244" y="2278" text-anchor="start">solenoid-valve1</text>
+    <text x="404" y="2257.3333333333335" text-anchor="start">sync-motor1</text>
+    <text x="624" y="2262.3333333333335" text-anchor="start">synchronoscope1</text>
+    <text x="807" y="2282.3333333333335" text-anchor="start">terminal1</text>
+    <text x="1012" y="2282.3333333333335" text-anchor="start">thermal-overload1</text>
+    <text x="1228" y="2263.3333333333335" text-anchor="start">thermocouple1</text>
+    <text x="1406" y="2260" text-anchor="start">thyristor1</text>
+    <text x="1624" y="2282.3333333333335" text-anchor="start">time-relay1</text>
+    <text x="1826" y="2282.3333333333335" text-anchor="start">transfer-switch1</text>
+    <text x="4" y="2472" text-anchor="start">transformer-2w1</text>
+    <text x="204" y="2476" text-anchor="start">transformer-3w1</text>
+    <text x="406" y="2520" text-anchor="start">triac1</text>
+    <text x="604" y="2502.3333333333335" text-anchor="start">undervoltage-relay1</text>
+    <text x="828" y="2542.3333333333335" text-anchor="start">ups1</text>
+    <text x="1024" y="2522.3333333333335" text-anchor="start">varmeter1</text>
+    <text x="1226" y="2542.3333333333335" text-anchor="start">vfd1</text>
+    <text x="1423" y="2542.3333333333335" text-anchor="start">voltage-regulator1</text>
+    <text x="1624" y="2522.3333333333335" text-anchor="start">voltmeter1</text>
+    <text x="1824" y="2522.3333333333335" text-anchor="start">wattmeter1</text>
+    <text x="24" y="2790.3333333333335" text-anchor="start">wind-turbine1</text>
+    <text x="206" y="2780" text-anchor="start">zener-diode1</text>
+  </g>
+</svg>

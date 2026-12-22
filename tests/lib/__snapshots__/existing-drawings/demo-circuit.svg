@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-31 -42 415 429" width="415" height="429">
+  <title>demo-circuit</title>
+  <rect x="-31" y="-42" width="415" height="429" fill="#FFFFFF"/>
+  <g fill="none" stroke="black" stroke-width="1">
+    <polyline points="20,10 20,60" stroke="#8B4513"/>
+    <polyline points="40,10 40,60"/>
+    <polyline points="60,10 60,60" stroke="#6B7280"/>
+    <polyline points="20,100 20,140"/>
+    <polyline points="40,100 40,140"/>
+    <polyline points="60,100 60,140"/>
+    <polyline points="20,180 20,220"/>
+    <polyline points="40,180 40,220"/>
+    <polyline points="60,180 60,220"/>
+    <polyline points="20,260 20,300"/>
+    <polyline points="40,260 40,300"/>
+    <polyline points="60,260 60,300"/>
+    <polyline points="100,10 100,340 80,340" stroke="#197D3F"/>
+    <polyline points="100,10 100,340 80,340" stroke="#E6B800" stroke-dasharray="4 4"/>
+    <polyline points="200,70 200,40"/>
+    <polyline points="200,110 200,130"/>
+    <polyline points="200,170 200,190"/>
+    <polyline points="200,250 200,290"/>
+    <polyline points="200,330 200,360"/>
+    <polyline points="200,190 260,190"/>
+    <polyline points="260,250 200,250"/>
+    <polyline points="320,190 320,40"/>
+    <polyline points="320,250 320,300"/>
+    <polyline points="320,340 320,360"/>
+  </g>
+  <line id="L" x1="160" y1="40" x2="360" y2="40" stroke="black" stroke-width="1" stroke-linecap="round" fill="none"/>
+  <line id="N" x1="160" y1="360" x2="360" y2="360" stroke="black" stroke-width="1" stroke-linecap="round" fill="none"/>
+  <circle cx="200" cy="40" r="3.5" fill="black"/>
+  <circle cx="200" cy="190" r="3.5" fill="black"/>
+  <circle cx="200" cy="250" r="3.5" fill="black"/>
+  <circle cx="200" cy="360" r="3.5" fill="black"/>
+  <circle cx="320" cy="40" r="3.5" fill="black"/>
+  <circle cx="320" cy="360" r="3.5" fill="black"/>
+  <g id="X0" transform="translate(40 0)">
+    <line x1="60" y1="0" x2="60" y2="10" fill="none" stroke="black" stroke-width="1"/><line x1="20" y1="0" x2="20" y2="10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="10" fill="none" stroke="black" stroke-width="1"/><line x1="40" y1="0" x2="40" y2="10" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="0" x2="-20" y2="10" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="Q1" transform="translate(40 80)">
+    <polyline points="0,20 0,10 -5,-10" fill="none" stroke="black" stroke-width="1"/><polyline points="20,20 20,10 15,-10" fill="none" stroke="black" stroke-width="1"/><line x1="20" y1="-20" x2="20" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="22" y1="-8" x2="18" y2="-12" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="22" y1="-12" x2="18" y2="-8" fill="none" stroke="black" stroke-width="1"/><polyline points="-20,20 -20,10 -25,-10" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-20" x2="-20" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="2" y1="-8" x2="-2" y2="-12" fill="none" stroke="black" stroke-width="1"/><line x1="-18" y1="-8" x2="-22" y2="-12" fill="none" stroke="black" stroke-width="1"/><line x1="2" y1="-12" x2="-2" y2="-8" fill="none" stroke="black" stroke-width="1"/><line x1="-18" y1="-12" x2="-22" y2="-8" fill="none" stroke="black" stroke-width="1"/><line x1="-22" y1="0" x2="17" y2="0" fill="none" stroke="black" stroke-width="0.4" stroke-dasharray="4 2"/>
+  </g>
+  <g id="KM1" transform="translate(40 160)">
+    <polyline points="15,-10 20,10 20,20" fill="none" stroke="black" stroke-width="1"/><polyline points="-25,-10 -20,10 -20,20" fill="none" stroke="black" stroke-width="1"/><polyline points="-5,-10 0,10 0,20" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-20" x2="-20" y2="-10" fill="none" stroke="black" stroke-width="1"/><path d="M -20 -14.5 A 2.5 2.5 0 0 0 -20 -9.5" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-10" fill="none" stroke="black" stroke-width="1"/><path d="M 0 -14.5 A 2.5 2.5 0 0 0 0 -9.5" fill="none" stroke="black" stroke-width="1"/><line x1="20" y1="-20" x2="20" y2="-10" fill="none" stroke="black" stroke-width="1"/><path d="M 20 -14.5 A 2.5 2.5 0 0 0 20 -9.5" fill="none" stroke="black" stroke-width="1"/><line x1="-23" y1="0" x2="17" y2="0" fill="none" stroke="black" stroke-width="0.4" stroke-dasharray="4 2"/>
+  </g>
+  <g id="F2" transform="translate(40 240)">
+    <line x1="-20" y1="-20" x2="-20" y2="-5" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="5" x2="-20" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="-15" y1="-5" x2="-15" y2="5" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-5" x2="-15" y2="-5" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="5" x2="-15" y2="5" fill="none" stroke="black" stroke-width="1"/><line x1="20" y1="-20" x2="20" y2="-5" fill="none" stroke="black" stroke-width="1"/><line x1="20" y1="5" x2="20" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="25" y1="-5" x2="25" y2="5" fill="none" stroke="black" stroke-width="1"/><line x1="20" y1="-5" x2="25" y2="-5" fill="none" stroke="black" stroke-width="1"/><line x1="20" y1="5" x2="25" y2="5" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-5" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="5" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="5" y1="-5" x2="5" y2="5" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-5" x2="5" y2="-5" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="5" x2="5" y2="5" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="M1" transform="translate(40 320)">
+    <path d="M 4.5 25 A 3 2.5 0 0 0 10.5 25" fill="none" stroke="black" stroke-width="1"/><path d="M 4.5 25 A 3 2.5 0 0 0 -1.5 25" fill="none" stroke="black" stroke-width="1"/><text x="-10.25" y="18" font-family="Liberation Sans, Arial, sans-serif" font-size="18" fill="#000000">M</text><ellipse cx="0" cy="16" rx="23" ry="23" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-7" fill="none" stroke="black" stroke-width="1"/><line x1="20" y1="-20" x2="20" y2="4" fill="none" stroke="black" stroke-width="1"/><line x1="-20" y1="-20" x2="-20" y2="4" fill="none" stroke="black" stroke-width="1"/><text x="-11" y="29" font-family="Liberation Sans, Arial, sans-serif" font-size="9" fill="#000000">3</text><line x1="23" y1="20" x2="40" y2="20" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="F2a" transform="translate(200 90)">
+    <line x1="-13" y1="0" x2="3" y2="0" fill="none" stroke="black" stroke-width="0.4" stroke-dasharray="4 2"/><polyline points="-18,7 -18,3 -13,3 -13,-3 -18,-3 -18,-7" fill="none" stroke="black" stroke-width="0.4"/><polyline points="0,20 0,10 6,-10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-9" x2="7" y2="-9" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-9" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="SB1" transform="translate(200 150)">
+    <polyline points="5,-10 0,10 0,20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-9" x2="6" y2="-9" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-9" fill="none" stroke="black" stroke-width="1"/><line x1="-10" y1="0" x2="3" y2="0" fill="none" stroke="black" stroke-width="0.4" stroke-dasharray="4 2"/><polyline points="-7,-5 -10,-5 -10,5 -7,5" fill="none" stroke="black" stroke-width="0.4"/>
+  </g>
+  <g id="SB2" transform="translate(200 230)">
+    <line x1="-35" y1="-10" x2="-4" y2="-10" fill="none" stroke="black" stroke-width="1" stroke-dasharray="4 2"/><line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="-35" y1="-15" x2="-35" y2="-5" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="-8" y2="-23" fill="none" stroke="black" stroke-width="1"/><line x1="-35" y1="-15" x2="-30" y2="-15" fill="none" stroke="black" stroke-width="1"/><line x1="-30" y1="-5" x2="-35" y2="-5" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="KM1c" transform="translate(200 310)">
+    <rect x="-20" y="-10" width="40" height="20" rx="0" ry="0" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="10" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="KM1a" transform="translate(260 230)">
+    <line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="-8" y2="-23" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="KM1b" transform="translate(320 230)">
+    <line x1="0" y1="-20" x2="0" y2="-40" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="0" x2="-8" y2="-23" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g id="H1" transform="translate(320 320)">
+    <ellipse cx="0" cy="0" rx="10" ry="10" fill="none" stroke="black" stroke-width="1"/><line x1="7" y1="-7" x2="-7" y2="7" fill="none" stroke="black" stroke-width="1"/><line x1="-7" y1="-7" x2="7" y2="7" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="-20" x2="0" y2="-10" fill="none" stroke="black" stroke-width="1"/><line x1="0" y1="10" x2="0" y2="20" fill="none" stroke="black" stroke-width="1"/>
+  </g>
+  <g fill="black" font-family="ui-sans-serif, system-ui, sans-serif" font-size="7" paint-order="stroke" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round">
+    <text x="60" y="-11" text-anchor="middle">-X0</text>
+    <text x="66" y="78" text-anchor="start">-Q1</text>
+    <text x="66" y="158" text-anchor="start">-KM1</text>
+    <text x="70" y="238" text-anchor="start">-F2</text>
+    <text x="13" y="334" text-anchor="end">-M1</text>
+    <text x="211" y="92.33333333333333" text-anchor="start">-F2</text>
+    <text x="210" y="152.33333333333334" text-anchor="start">-SB1</text>
+    <text x="204" y="222.33333333333334" text-anchor="start">-SB2</text>
+    <text x="224" y="312.3333333333333" text-anchor="start">-KM1</text>
+    <text x="264" y="222.33333333333334" text-anchor="start">-KM1</text>
+    <text x="324" y="222.33333333333334" text-anchor="start">-KM1</text>
+    <text x="334" y="322.3333333333333" text-anchor="start">-H1</text>
+    <text x="28" y="37.333333333333336" text-anchor="start" fill="#8B4513">L1</text>
+    <text x="48" y="37.333333333333336" text-anchor="start">L2</text>
+    <text x="68" y="37.333333333333336" text-anchor="start" fill="#6B7280">L3</text>
+    <text x="108" y="177.33333333333334" text-anchor="start" fill="#197D3F">PE</text>
+  </g>
+  <g fill="black" font-family="ui-sans-serif, system-ui, sans-serif" font-size="5.6" paint-order="stroke" stroke="#FFFFFF" stroke-width="1.5" stroke-linejoin="round">
+    <text x="16" y="7.5" text-anchor="end">L1</text>
+    <text x="36" y="7.5" text-anchor="end">L2</text>
+    <text x="56" y="7.5" text-anchor="end">L3</text>
+    <text x="76" y="7.5" text-anchor="end">N</text>
+    <text x="96" y="7.5" text-anchor="end">PE</text>
+    <text x="16" y="66.53" text-anchor="end">1</text>
+    <text x="16" y="97.5" text-anchor="end">2</text>
+    <text x="36" y="66.53" text-anchor="end">3</text>
+    <text x="36" y="97.5" text-anchor="end">4</text>
+    <text x="56" y="66.53" text-anchor="end">5</text>
+    <text x="56" y="97.5" text-anchor="end">6</text>
+    <text x="16" y="146.53" text-anchor="end">1</text>
+    <text x="16" y="177.5" text-anchor="end">2</text>
+    <text x="36" y="146.53" text-anchor="end">3</text>
+    <text x="36" y="177.5" text-anchor="end">4</text>
+    <text x="56" y="146.53" text-anchor="end">5</text>
+    <text x="56" y="177.5" text-anchor="end">6</text>
+    <text x="16" y="226.53" text-anchor="end">1</text>
+    <text x="16" y="257.5" text-anchor="end">2</text>
+    <text x="36" y="226.53" text-anchor="end">3</text>
+    <text x="36" y="257.5" text-anchor="end">4</text>
+    <text x="56" y="226.53" text-anchor="end">5</text>
+    <text x="56" y="257.5" text-anchor="end">6</text>
+    <text x="16" y="306.53" text-anchor="end">U</text>
+    <text x="36" y="306.53" text-anchor="end">V</text>
+    <text x="56" y="306.53" text-anchor="end">W</text>
+    <text x="77.5" y="336" text-anchor="end">PE</text>
+    <text x="196" y="76.53" text-anchor="end">95</text>
+    <text x="196" y="107.5" text-anchor="end">96</text>
+    <text x="196" y="136.53" text-anchor="end">11</text>
+    <text x="196" y="167.5" text-anchor="end">12</text>
+    <text x="196" y="196.53" text-anchor="end">13</text>
+    <text x="196" y="247.5" text-anchor="end">14</text>
+    <text x="196" y="296.53" text-anchor="end">A1</text>
+    <text x="196" y="327.5" text-anchor="end">A2</text>
+    <text x="256" y="196.53" text-anchor="end">13</text>
+    <text x="256" y="247.5" text-anchor="end">14</text>
+    <text x="316" y="196.53" text-anchor="end">23</text>
+    <text x="316" y="247.5" text-anchor="end">24</text>
+    <text x="316" y="306.53" text-anchor="end">X1</text>
+    <text x="316" y="337.5" text-anchor="end">X2</text>
+  </g>
+  <g fill="black" font-family="ui-sans-serif, system-ui, sans-serif" font-size="7" paint-order="stroke" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round">
+    <text x="155" y="42.52" text-anchor="end">L</text>
+    <text x="155" y="362.52" text-anchor="end">N</text>
+  </g>
+</svg>
