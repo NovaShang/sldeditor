@@ -18,6 +18,14 @@ export function isCircuitDiagram(d: Pick<DiagramFile, 'meta'> | null | undefined
   return diagramTypeOf(d) === 'circuit';
 }
 
+/** Whether anything is drawn: devices, buses, junctions, wires, annotations.
+ *  An empty drawing sheet is still a blank page. */
+export function hasContent(
+  d: Pick<DiagramFile, 'elements' | 'buses' | 'junctions' | 'wires' | 'annotations'>,
+): boolean {
+  return [d.elements, d.buses, d.junctions, d.wires, d.annotations].some((l) => !!l?.length);
+}
+
 /** Whether a library symbol belongs in this drawing type's palette / catalog. */
 export function entryFitsDiagramType(entry: Pick<LibraryEntry, 'diagramTypes'>, type: DiagramType): boolean {
   return !entry.diagramTypes || entry.diagramTypes.length === 0 || entry.diagramTypes.includes(type);

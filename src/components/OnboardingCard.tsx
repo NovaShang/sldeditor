@@ -4,21 +4,27 @@
  * reach for a busbar only when several circuits share one rail. On a circuit
  * diagram the third step is the supply rails (L / N, +24V / 0V) instead.
  *
- * Visibility: shown until the user dismisses it (persisted to localStorage),
- * regardless of whether the canvas is empty — the card and the sample
- * diagram together form the first-impression. The wrapper is
+ * Visibility: for a blank canvas, until the user dismisses it (persisted to
+ * localStorage). A canvas that has something on it when the editor opens, or
+ * gets its first content in any way (a placed symbol, a template, a host
+ * loading a drawing), hides the card for this page load: it sits right where
+ * the drawing is. A later blank visit gets it again, and a host can still
+ * bring it back over a drawing with `useOnboarding.getState().reset()`.
+ *
+ * The wrapper is
  * `pointer-events: none` so users can press-and-drag right through it
  * (e.g., the busbar drag the card just told them to perform); only the
  * dismiss controls accept clicks.
  */
 
+import { useLayoutEffect } from 'react';
 import { Cable, Equal, Minus, Shapes, X } from 'lucide-react';
 import { useOnboarding } from '../hooks/use-onboarding';
 import { useT } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
 import { touchKey } from '../i18n/touch-terms';
 import { useCoarsePointer } from '../hooks/use-media-query';
-import { isCircuitDiagram } from '../model';
+import { hasContent, isCircuitDiagram } from '../model';
 import { useEditorStore } from '../store';
 
 export function OnboardingCard() {
@@ -29,6 +35,14 @@ export function OnboardingCard() {
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
   // Fingers tap tools and the canvas; there is no library "on the left".
   const coarse = useCoarsePointer();
+  // On the transition only, not whenever the card is up: a `reset()` over a
+  // drawing is somebody asking for the card. Layout effect: never one painted
+  // frame of the card on top of a drawing.
+  const drawn = useEditorStore((s) => hasContent(s.diagram));
+  const hide = useOnboarding((s) => s.hide);
+  useLayoutEffect(() => {
+    if (drawn) hide();
+  }, [drawn, hide]);
   if (dismissed) return null;
 
   return (

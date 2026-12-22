@@ -10,7 +10,8 @@ import { libraryEntries } from '../../src/element-library';
 import { entryFitsDiagramType } from '../../src/model/diagram-type';
 import type { DiagramType } from '../../src/model';
 import type { Locale } from '../../src/i18n';
-import { searchEntries, searchScore, searchTokens } from '../../src/lib/library-search';
+import { SYNONYM_TABLE } from '../../src/i18n/search-synonyms';
+import { searchEntries, searchOtherType, searchScore, searchTokens } from '../../src/lib/library-search';
 
 /** Ids found for `query` in a drawing type's palette, best first. */
 function find(query: string, type: DiagramType = 'circuit', locale: Locale = 'en'): string[] {
@@ -26,7 +27,7 @@ describe('library search', () => {
     expect(find('button push')[0]).toBe('push-button');
     expect(find('pushbutton')).toContain('push-button');
     expect(find('stop button')[0]).toBe('push-button-break');
-    expect(find('push banana')).toEqual([]);
+    expect(find('banana')).toEqual([]);
   });
 
   it('finds what people call things', () => {
@@ -73,5 +74,97 @@ describe('library search', () => {
   it('scores nothing for an empty query', () => {
     expect(searchTokens('   ')).toEqual([]);
     expect(searchScore({ names: ['x'], keywords: [], id: 'x', descriptions: [] }, [])).toBe(0);
+  });
+
+  describe('everyday trade words', () => {
+    // [locale, query, symbol that has to come up in a single-line diagram]
+    const words: [Locale, string, string][] = [
+      ['en', 'solar panel', 'pv'],
+      ['en', 'solar', 'pv'],
+      ['en', 'plug', 'socket-outlet'],
+      ['en', 'capacitor bank', 'shunt-capacitor'],
+      ['en', 'utility', 'grid-source'],
+      ['en', 'main switch', 'load-switch'],
+      ['en', 'ground', 'earth'],
+      ['en', 'float', 'limit-switch'],
+      ['en', 'two-way switch', 'changeover-contact'],
+      ['es', 'magnetotérmico', 'breaker'],
+      ['es', 'diferencial', 'rcd'],
+      ['es', 'contador', 'energy-meter'],
+      ['es', 'enchufe', 'socket-outlet'],
+      ['es', 'panel solar', 'pv'],
+      ['es', 'trafo', 'transformer-2w'],
+      ['es', 'pararrayos', 'arrester'],
+      ['es', 'boya', 'limit-switch'],
+      ['es', 'flotador', 'limit-switch'],
+      ['es', 'nivel', 'limit-switch'],
+      ['es', 'marcha', 'push-button'],
+      ['es', 'motor monofásico', 'async-motor'],
+      ['es', 'conmutada', 'changeover-contact'],
+      ['pt', 'IDR', 'rcd'],
+      ['pt', 'DPS', 'arrester'],
+      ['pt', 'tomada', 'socket-outlet'],
+      ['fr', 'différentiel', 'rcd'],
+      ['fr', 'va et vient', 'changeover-contact'],
+      ['de', 'FI-Schalter', 'rcd'],
+      ['de', 'LS-Schalter', 'breaker'],
+      ['ru', 'УЗО', 'rcd'],
+      ['ru', 'УЗИП', 'arrester'],
+      ['ru', 'счетчик', 'energy-meter'],
+      ['ja', 'ブレーカー', 'breaker'],
+      ['ja', 'トランス', 'transformer-2w'],
+      ['ja', 'アース', 'earth'],
+      ['zh', '空气开关', 'breaker'],
+      ['zh', '浪涌', 'arrester'],
+      ['zh', '双电源', 'transfer-switch'],
+      ['zh', '浮球', 'limit-switch'],
+      ['zh', '双控', 'changeover-contact'],
+      ['ar', 'لوح شمسي', 'pv'],
+      ['fa', 'محافظ جان', 'rcd'],
+      // Arabic keyboard letters for the Persian word.
+      ['fa', 'كنتور', 'energy-meter'],
+      ['he', 'מא״ז', 'breaker'],
+    ];
+    it.each(words)('%s: %s', (locale, query, id) => {
+      // First or second: "main switch" has two equally good answers.
+      expect(find(query, 'sld', locale).slice(0, 2)).toContain(id);
+    });
+
+    it('names only symbols that exist, in every language', () => {
+      const ids = new Set(libraryEntries.map((e) => e.id));
+      for (const kinds of Object.values(SYNONYM_TABLE.kinds)) {
+        for (const kind of kinds) expect(ids).toContain(kind);
+      }
+      for (const words of Object.values(SYNONYM_TABLE.words)) {
+        expect(Object.keys(words).length).toBeGreaterThan(25);
+      }
+    });
+
+    it('a word that means something else in another language stays put', () => {
+      expect(find('断路器', 'sld', 'zh')[0]).toBe('breaker');
+      expect(find('断路器', 'sld', 'ja')[0]).toBe('disconnector');
+    });
+  });
+
+  it('lists partial matches of a longer query below the full ones', () => {
+    const palette = libraryEntries.filter((e) => entryFitsDiagramType(e, 'sld'));
+    expect(find('motor starter 5 kW', 'sld')[0]).toBe('motor-starter');
+    expect(find('transformer 3 phase', 'sld')[0]).toBe('transformer-2w');
+    const hits = searchEntries(palette, 'main switch', 'en');
+    const firstPartial = hits.findIndex((h) => !h.full);
+    expect(firstPartial).toBeGreaterThan(0);
+    expect(hits.slice(firstPartial).every((h) => !h.full)).toBe(true);
+    // Small words are no match.
+    expect(find('xyz de la', 'sld', 'es')).toEqual([]);
+  });
+
+  it('points to the other drawing type when only that one has the symbol', () => {
+    const sld = libraryEntries.filter((e) => entryFitsDiagramType(e, 'sld'));
+    const others = libraryEntries.filter((e) => !entryFitsDiagramType(e, 'sld'));
+    const other = (q: string, locale: Locale = 'es') =>
+      searchOtherType(searchEntries(sld, q, locale), others, q, locale)?.map((e) => e.id) ?? null;
+    expect(other('guardamotor')).toEqual(['motor-breaker-3p']);
+    expect(other('contador')).toBeNull();
+    expect(other('xyzzy')).toBeNull();
   });
 });

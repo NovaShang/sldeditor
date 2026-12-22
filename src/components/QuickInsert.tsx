@@ -17,6 +17,7 @@ import { useLibT } from '../i18n/library';
 import { searchEntries } from '../lib/library-search';
 import type { LibraryEntry } from '../model/library';
 import { useEditorStore } from '../store';
+import { OtherTypeMatches } from './OtherTypeMatches';
 import {
   closeQuickInsert,
   quickInsertEntries,
@@ -51,14 +52,13 @@ function QuickInsertBox({ at }: { at: QuickInsertAt }) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const entries = useMemo(() => quickInsertEntries(library, diagramType), [library, diagramType]);
+  const found = useMemo(() => searchEntries(entries, query, locale), [entries, query, locale]);
   const results = useMemo(() => {
     if (query.trim() === '') {
       return recentQuickInserts().map((k) => entries.find((e) => e.id === k)).filter((e): e is LibraryEntry => !!e);
     }
-    return searchEntries(entries, query, locale)
-      .slice(0, MAX_RESULTS)
-      .map((r) => r.entry);
-  }, [entries, query, locale]);
+    return found.slice(0, MAX_RESULTS).map((r) => r.entry);
+  }, [entries, query, found]);
   const current = Math.min(active, Math.max(0, results.length - 1));
 
   useEffect(() => {
@@ -159,6 +159,7 @@ function QuickInsertBox({ at }: { at: QuickInsertAt }) {
           {query.trim() ? t('quickInsert.empty') : t('quickInsert.typeToSearch')}
         </p>
       )}
+      {query.trim() !== '' && <OtherTypeMatches query={query} here={found} />}
       <p className="border-t border-border/50 px-2 pb-0.5 pt-1 text-[10px] text-muted-foreground">
         {t('quickInsert.keys')}
       </p>

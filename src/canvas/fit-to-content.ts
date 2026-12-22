@@ -89,11 +89,17 @@ function getCanvasRoot(): HTMLElement | null {
 }
 
 /**
- * The horizontal span of the canvas that is not covered by a docked panel
- * (anything tagged `data-ole-occludes`, e.g. the open checks panel), in
- * canvas-local px. A panel counts against the side it sits on, so fitting or
- * jumping to an element never parks it underneath the list the user is
- * reading.
+ * The horizontal span of the canvas that is not covered by a docked panel, in
+ * canvas-local px: anything in the document tagged `data-ole-occludes`, the
+ * editor's own open checks panel as well as a side panel of the host app (a
+ * chat, a parts list) that floats over the editor. A panel counts against the
+ * side it sits on, so fitting or jumping to an element never parks it
+ * underneath the list the user is reading.
+ *
+ * The attribute is public API for hosts (docs/api.md). It is measured at the
+ * moment of the fit, so there is no width to keep in sync: a panel that is
+ * closed, off the canvas or as wide as a phone screen simply does not count.
+ * (A panel along the BOTTOM is `data-ole-bottom-chrome`, see `visibleBand`.)
  */
 function visibleSpan(rect: DOMRect): { x0: number; x1: number } {
   let left = rect.left;
@@ -158,7 +164,8 @@ export function fitToContentWith(api: ViewportApi, root: HTMLElement): boolean {
   if (rect.width === 0 || rect.height === 0) return false;
   const nodes = root.querySelectorAll(FIT_CONTENT_SELECTOR);
   if (nodes.length === 0) {
-    api.setViewport({ tx: rect.width / 2, ty: rect.height / 2, scale: 1 });
+    const { x0, x1 } = visibleSpan(rect);
+    api.setViewport({ tx: (x0 + x1) / 2, ty: rect.height / 2, scale: 1 });
     return true;
   }
   const bounds = unionRects(

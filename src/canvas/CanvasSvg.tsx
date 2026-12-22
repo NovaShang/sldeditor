@@ -26,9 +26,11 @@ import { useContextMenu, type ContextMenuEntry } from '../components/ContextMenu
 import { addContactItems } from '../components/contact-actions';
 import { openQuickInsert } from '../components/quick-insert-state';
 import { useT } from '../i18n';
+import { hasContent } from '../model';
 import { useEditorStore } from '../store';
 import { setViewportApi } from './viewport-bus';
 import { dropElement } from './drop-on-bus';
+import { selectAll } from './select-all';
 import { AnnotationLayer } from './AnnotationLayer';
 import { FreeAnnotationLayer } from './FreeAnnotationLayer';
 import { AnnotationDraftPreview } from './AnnotationDraftPreview';
@@ -156,7 +158,6 @@ export function CanvasSvg() {
       const hasNodeSelection = s.selectedNode != null;
       const sheetSelected = s.selectedSheet;
       const hasClipboard = !!s.clipboard;
-      const hasAnyElement = s.diagram.elements.length > 0;
       const selectionIds = new Set(s.selection);
       const onEmptyCanvas =
         !annotationId && !elementId && !hitNode(target) && !hitSheet(target);
@@ -244,11 +245,8 @@ export function CanvasSvg() {
           label: t('menu.selectAll'),
           shortcut: `${MOD}A`,
           icon: BoxSelect,
-          onSelect: () => {
-            const st = useEditorStore.getState();
-            st.setSelection(st.diagram.elements.map((x) => x.id));
-          },
-          disabled: !hasAnyElement,
+          onSelect: selectAll,
+          disabled: !hasContent(s.diagram),
         },
         { type: 'separator' },
         {

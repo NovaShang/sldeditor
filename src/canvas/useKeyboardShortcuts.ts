@@ -9,6 +9,7 @@ import { useEffect } from 'react';
 import { useEditorStore, type ToolId } from '../store';
 import { isTypingKeyEvent } from '../lib/text-entry';
 import { openQuickInsertAtPointer } from '../components/quick-insert-state';
+import { selectAll } from './select-all';
 
 /**
  * Step out of drawing state. Wire/busbar tools always return to select, and
@@ -115,11 +116,10 @@ export function useKeyboardShortcuts(): void {
         store.redo();
         return;
       }
-      // Cmd+A — select all elements
+      // Cmd+A — select everything drawn
       if (mod && e.key.toLowerCase() === 'a') {
         e.preventDefault();
-        const ids = useEditorStore.getState().diagram.elements.map((x) => x.id);
-        store.setSelection(ids);
+        selectAll();
         return;
       }
       // Cmd+C / Cmd+X / Cmd+V — copy / cut / paste. Covers both selection

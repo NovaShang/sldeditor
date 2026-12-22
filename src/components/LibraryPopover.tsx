@@ -15,10 +15,11 @@ import { usePanels } from '../hooks/use-panels';
 import { useLocale, useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
 import { useLibT } from '../i18n/library';
-import { searchEntries } from '../lib/library-search';
+import { searchEntries, type SearchResult } from '../lib/library-search';
 import { useEditorStore } from '../store';
 import { isCustomKind } from '../compiler';
 import { useHostActions } from '../hooks/use-host-actions';
+import { OtherTypeMatches } from './OtherTypeMatches';
 import type { LibraryEntry } from '../model/library';
 import { entryFitsDiagramType } from '../model/diagram-type';
 import type { DiagramType } from '../model';
@@ -209,16 +210,18 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
     if (!isSearching) return null;
     const byCat: Record<string, LibraryEntry[]> = {};
     const best: Record<string, number> = {};
+    const all: SearchResult[] = [];
     for (const [cat, entries] of Object.entries(paletteByCat)) {
       const hits = searchEntries(entries, query, locale);
       if (!hits.length) continue;
       byCat[cat] = hits.map((h) => h.entry);
       best[cat] = hits[0].score;
+      all.push(...hits);
     }
     const order = browseCategories
       .filter((c) => byCat[c])
       .sort((a, b) => best[b] - best[a]);
-    return { byCat, order };
+    return { byCat, order, all };
   }, [isSearching, query, locale, paletteByCat, browseCategories]);
   const filteredByCat = search ? search.byCat : paletteByCat;
   const categories = search ? search.order : browseCategories;
@@ -254,10 +257,14 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
         )}
       </div>
       <div className="flex-1 overflow-y-auto px-2 pb-2">
+        {search && !noMatch && <OtherTypeMatches query={query} here={search.all} />}
         {noMatch ? (
-          <p className="px-3 py-6 text-center text-xs text-muted-foreground">
-            {t('library.empty')}
-          </p>
+          <>
+            <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+              {t('library.empty')}
+            </p>
+            {search && <OtherTypeMatches query={query} here={search.all} />}
+          </>
         ) : (
           categories.map((catId) => {
             const entries = filteredByCat[catId];

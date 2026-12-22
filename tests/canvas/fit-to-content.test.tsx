@@ -195,6 +195,46 @@ describe('fitToContentWith', () => {
     });
   });
 
+  describe('with a host side panel (data-ole-occludes)', () => {
+    const panels: Element[] = [];
+    afterEach(() => {
+      for (const el of panels.splice(0)) el.remove();
+    });
+    function panel(b: Box): void {
+      const el = document.createElement('div');
+      el.setAttribute('data-ole-occludes', '');
+      stubRect(el, b);
+      document.body.appendChild(el);
+      panels.push(el);
+    }
+
+    it('fits a wide drawing into the part beside the panel', () => {
+      const root = canvasRoot();
+      child(root, 'data-element-id', { left: 0, top: 0, width: 2000, height: 100 });
+      panel({ left: 628, top: 64, width: 360, height: 800 });
+      const api = fakeViewport();
+      expect(fitToContentWith(api, root)).toBe(true);
+      const s = api.last!.scale!;
+      expect(s).toBeCloseTo((628 - 120) / 2000);
+      expect(api.last!.tx! + s * 2000).toBeCloseTo(628 - 60);
+    });
+
+    it('centres an empty canvas beside the panel', () => {
+      const api = fakeViewport();
+      panel({ left: 640, top: 64, width: 360, height: 800 });
+      expect(fitToContentWith(api, canvasRoot())).toBe(true);
+      expect(api.last).toEqual({ tx: 320, ty: 500, scale: 1 });
+    });
+
+    it('ignores a closed panel and one as wide as the canvas', () => {
+      panel({ left: 0, top: 0, width: 0, height: 0 });
+      panel({ left: 0, top: 500, width: 1000, height: 500 });
+      const api = fakeViewport();
+      expect(fitToContentWith(api, canvasRoot())).toBe(true);
+      expect(api.last).toEqual({ tx: 500, ty: 500, scale: 1 });
+    });
+  });
+
   it('resets to a centred 100% view on an empty canvas', () => {
     const root = canvasRoot();
     const api = fakeViewport();
