@@ -130,11 +130,12 @@ useEditorStore.subscribe((s) => console.log('diagram changed:', s.diagram));
 
 ### Drafts and previous drawings
 
-The store saves its document in the browser whenever the document changes. Each tab keeps its own draft across a reload (`sessionStorage`); a new tab starts from the latest one (`localStorage`). When `setDiagram`, File > Open or File > New replaces a drawing, or another tab takes over the shared draft, the drawing that would be lost goes into a ring of the last 5. Nothing is saved while the editor is `readOnly`.
+The store saves its document in the browser whenever the document changes. Each tab keeps its own draft across a reload (`sessionStorage`); a new tab starts from the latest one (`localStorage`). When `setDiagram`, File > Open or File > New replaces a drawing, or another tab takes over the shared draft, the drawing that would be lost goes into a ring of the last 30. Nothing is saved while the editor is `readOnly`.
 
 ```ts
 import {
   setDraftPersistence, stashDraft, listDraftBackups, restoreDraftBackup, hasDiagramContent,
+  isUntouchedTemplate, withBackupRoom,
 } from 'sldeditor';
 
 // A host that opens its own (cloud) document in the editor:
@@ -142,13 +143,18 @@ setDraftPersistence(false);                     // before setDiagram
 useEditorStore.getState().setDiagram(cloudDoc);
 // …and when it closes:
 setDraftPersistence(true);                      // this tab's draft is back on the canvas
+
+// A template, not the user's work: until its first edit it is never put among the previous drawings.
+useEditorStore.getState().setDiagram(template, { template: true });
 ```
 
 | Function | |
 |---|---|
 | `setDraftPersistence(on): void` | `false`: the store neither reads nor writes drafts, and `setDiagram` keeps nothing. `true`: resumes and loads this tab's draft into the store, undo cleared. On by default; a repeated call does nothing. Turn it off as well for content that is not the user's work (a demo, an animation), or every `setDiagram` takes a place in the ring. |
-| `stashDraft(): boolean` | Puts the current draft into the ring. While persistence is off, or the editor is `readOnly`, that is the stored draft, not the document on the canvas. `true` when the drawing is in the ring; `false` when there was nothing to keep or storage refused it. |
-| `listDraftBackups()` | `{ id, savedAt, title, elementCount }[]`, newest first. `savedAt` is epoch ms, `title` is `meta.title` or `null`, `elementCount` counts devices, buses and annotations. |
+| `stashDraft(): boolean` | Puts the current draft into the ring. While persistence is off, or the editor is `readOnly`, that is the stored draft, not the document on the canvas. `true` when the drawing is in the ring; `false` when there was nothing to keep (an empty canvas, an untouched template) or storage refused it. |
+| `isUntouchedTemplate(diagram?): boolean` | The drawing on the canvas (or the given document from the store) was set with `{ template: true }` and is as it came. Survives a reload and holds in other tabs; undoing back to it counts. Replace it without asking. |
+| `withBackupRoom(save): boolean` | Runs `save` (a `localStorage` write that returns whether it succeeded). While it fails, the oldest previous drawing is dropped and it runs again. Wrap writes that must not fail because the ring filled the storage the page shares. |
+| `listDraftBackups()` | `{ id, savedAt, title, names, elementCount }[]`, newest first. `savedAt` is epoch ms, `title` is `meta.title` or `null`, `names` the first three names in the drawing, `elementCount` counts devices, buses and annotations. |
 | `restoreDraftBackup(id): boolean` | Puts a previous drawing on the canvas and the current one into the ring. `false`, with nothing changed, when the entry is gone, the current drawing cannot be kept, persistence is off or the editor is `readOnly`. |
 | `hasDiagramContent(diagram): boolean` | Whether anything is drawn: devices, buses, junctions, wires, annotations, tables or sheets. |
 
@@ -248,6 +254,8 @@ import {
   type DxfExportOptions,
 } from 'sldeditor';
 ```
+
+`buildExportSvg(model, { pdfText: true })` prepares the SVG for a PDF set with the built-in fonts (jsPDF, svg2pdf.js): signs those fonts lack, such as Δ, Ω, ≥, √ and →, are drawn as outlines, so the page can stay vector with selectable text. Text in a script of its own (Chinese, Cyrillic, Arabic…) is left as it is and still needs a font.
 
 ### Before you print
 

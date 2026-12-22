@@ -27,9 +27,9 @@ export interface Tool {
   onPointerDown?(e: PointerEvent, ctx: ToolContext): void;
   onPointerMove?(e: PointerEvent, ctx: ToolContext): void;
   onPointerUp?(e: PointerEvent, ctx: ToolContext): void;
-  /** Called for `pointercancel` (gesture interrupted, e.g. by multi-touch
-   *  pinch hijack). If omitted, useTools falls back to `onPointerUp` —
-   *  define this when commit-on-up shouldn't fire on cancellation. */
+  /** The gesture was cancelled (Esc, a second finger, a lost pointer…; see
+   *  `gesture.ts`): put everything back. A tool whose press starts a gesture
+   *  needs this; the release will not come. */
   onPointerCancel?(e: PointerEvent, ctx: ToolContext): void;
   onPointerLeave?(e: PointerEvent, ctx: ToolContext): void;
   /** Native `dblclick` — pointerdown's `detail` field isn't reliable for

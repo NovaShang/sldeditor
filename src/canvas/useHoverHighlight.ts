@@ -112,17 +112,24 @@ export function useHoverHighlight(
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      updateElementHover(hitElement(e.target));
+      const s = store.getState();
+      // While a wire is pulled the canvas holds the pointer, so the event does
+      // not say what is under it, and that is exactly what must light up.
+      const target =
+        e.target === host && (s.wireDragFrom || s.placeFromTerminal)
+          ? document.elementFromPoint(e.clientX, e.clientY)
+          : e.target;
+      updateElementHover(hitElement(target));
 
-      const terminal = hitTerminal(e.target);
+      const terminal = hitTerminal(target);
       publishHoverPin(
         terminal?.includes('.') ? (terminal as TerminalRef) : pinNear(e.clientX, e.clientY),
       );
       let nodeId: string | null = null;
       if (terminal) {
-        nodeId = store.getState().internal.terminalToNode.get(terminal) ?? null;
+        nodeId = s.internal.terminalToNode.get(terminal) ?? null;
       } else {
-        nodeId = hitNode(e.target);
+        nodeId = hitNode(target);
       }
       updateNodeHover(nodeId);
     };

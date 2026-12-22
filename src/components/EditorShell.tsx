@@ -5,8 +5,11 @@ import { tierForWidth, useObservedWidth } from '../hooks/editor-tier';
 import { BottomBarProvider } from '../hooks/bottom-bar-provider';
 import { EditorTierProvider } from '../hooks/use-editor-tier';
 import { usePhoneLandscape } from '../hooks/use-media-query';
+import { finishTextEdit, openTextEditNode } from '../canvas/text-edit';
+import { isTextEntry } from '../lib/text-entry';
 import { useEditorStore } from '../store';
-import { ContextMenuHost } from './ContextMenu';
+import { ContextMenuHost, useContextMenu } from './ContextMenu';
+import { setSheetDeletePrompt } from './sheet-delete';
 import { ContextualToolbar } from './ContextualToolbar';
 import { AnnotationEditToolbar } from './AnnotationEditToolbar';
 import { FloatingToolbar } from './FloatingToolbar';
@@ -50,11 +53,23 @@ function useFocusGuards() {
         return;
       }
       const btn = t.closest('button');
-      if (btn && btn.closest('.ole-glass')) e.preventDefault();
+      const glass = btn?.closest('.ole-glass');
+      if (!glass) return;
+      e.preventDefault();
+      // The button keeps the focus where it is, so a field elsewhere would
+      // hold on to its text: Export right after typing left the name out.
+      const active = document.activeElement;
+      if (active === openTextEditNode()) return; // the press has dealt with it
+      if (isTextEntry(active) && !glass.contains(active)) (active as HTMLElement).blur();
     };
-    const onCanvasPointerDown = (e: Event) => {
+    const onPointerDown = (e: Event) => {
       const t = e.target as HTMLElement | null;
       if (!t) return;
+      // A press anywhere but in the open in-canvas editor (or on its own
+      // buttons) finishes it and keeps the text, whatever has the focus.
+      if (!openTextEditNode()?.contains(t) && !t.closest('[data-text-edit-toolbar]')) {
+        finishTextEdit();
+      }
       if (!t.closest('.ole-canvas-root')) return;
       const active = document.activeElement as HTMLElement | null;
       if (!active || active === document.body) return;
@@ -64,12 +79,22 @@ function useFocusGuards() {
       active.blur();
     };
     window.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('pointerdown', onCanvasPointerDown, true);
+    window.addEventListener('pointerdown', onPointerDown, true);
     return () => {
       window.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('pointerdown', onCanvasPointerDown, true);
+      window.removeEventListener('pointerdown', onPointerDown, true);
     };
   }, []);
+}
+
+/** Lets a sheet deletion ask its question with the editor's own menu. */
+function SheetDeletePrompt() {
+  const { open } = useContextMenu();
+  useEffect(() => {
+    setSheetDeletePrompt(open);
+    return () => setSheetDeletePrompt(null);
+  }, [open]);
+  return null;
 }
 
 export function EditorShell() {
@@ -85,6 +110,7 @@ export function EditorShell() {
   const landscape = usePhoneLandscape();
   return (
     <ContextMenuHost>
+      <SheetDeletePrompt />
       <div
         ref={rootRef}
         className="relative h-full w-full overflow-hidden bg-background text-foreground"

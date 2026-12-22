@@ -10,6 +10,7 @@ import { NotADrawingError, openDiagram, saveDiagram } from '../lib/file-io';
 import {
   hasDiagramContent,
   isDraftPersistenceOn,
+  isUntouchedTemplate,
   listDraftBackups,
   restoreDraftBackup,
   useEditorStore,
@@ -54,7 +55,8 @@ export function useFileActions(): FileActions {
   const setDiagram = useEditorStore((s) => s.setDiagram);
 
   const confirmReplace = (): boolean => {
-    if (!hasDiagramContent(useEditorStore.getState().diagram)) return true;
+    const { diagram } = useEditorStore.getState();
+    if (!hasDiagramContent(diagram) || isUntouchedTemplate(diagram)) return true;
     const lines = [t('topbar.file.replaceConfirm')];
     if (isDraftPersistenceOn()) {
       lines.push(t('topbar.file.replaceKept', { item: t('topbar.file.restore') }));
@@ -116,7 +118,7 @@ export function useFileActions(): FileActions {
     const time = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
     return listDraftBackups().map((b) => ({
       id: b.id,
-      title: b.title ?? t('common.unnamed'),
+      title: b.title ?? (b.names.join(', ') || t('common.unnamed')),
       detail: `${time.format(b.savedAt)} · ${t('topbar.file.backupItems', { n: b.elementCount })}`,
     }));
   };

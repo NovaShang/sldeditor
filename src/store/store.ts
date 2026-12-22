@@ -268,8 +268,10 @@ export interface EditorState {
 
   // ---- Mutation API ----------------------------------------------------
   /** Replace the document: clears undo and forgets the open file, so the next
-   *  save asks where to. The drawing it replaces goes to the draft backups. */
-  setDiagram: (diagram: DiagramFile) => void;
+   *  save asks where to. The drawing it replaces goes to the draft backups.
+   *  `template`: the document is a template, not the user's work; until its
+   *  first edit it gives way without a place among them. */
+  setDiagram: (diagram: DiagramFile, opts?: { template?: boolean }) => void;
   setFileSession: (session: FileSession | null) => void;
   loadDiagramFromFile: (diagram: DiagramFile, session: FileSession) => void;
 
@@ -406,8 +408,9 @@ export interface EditorState {
    */
   addSheet: (paper: PaperId, orientation: SheetOrientation) => string;
   updateSheet: (id: string, patch: Partial<Omit<Sheet, 'id'>>) => void;
-  /** Delete a sheet. Its contents stay on the canvas. */
-  removeSheet: (id: string) => void;
+  /** Delete a sheet, and with `'delete'` what is drawn on it too (default: it
+   *  stays on the canvas). One undo entry either way. */
+  removeSheet: (id: string, contents?: 'keep' | 'delete') => void;
   /** Move a sheet one place earlier (-1) or later (+1) in page order. */
   reorderSheet: (id: string, dir: -1 | 1) => void;
   /** Move a sheet and everything drawn inside it, one undo entry. */
@@ -480,6 +483,8 @@ export interface EditorState {
   ) => void;
   /** Replace a wire's manual route. `null` clears it → back to auto-route. */
   updateWirePath: (id: WireId, path: [number, number][] | null) => void;
+  /** Live `updateWirePath` while a grip is dragged; settle with `endGesture`. */
+  previewWirePath: (id: WireId, path: [number, number][]) => void;
   /** Clear a wire's manual route (alias for `updateWirePath(id, null)`). */
   resetWirePath: (id: WireId) => void;
   /**
@@ -513,6 +518,8 @@ export interface EditorState {
   /** Document before the in-flight preview gesture, or null when idle. */
   gestureBase: DiagramFile | null;
   updateBus: (id: BusId, patch: Partial<BusLayout>) => void;
+  /** Live `updateBus` while a grip is dragged; settle with `endGesture`. */
+  previewBus: (id: BusId, patch: Partial<BusLayout>) => void;
   addAnnotation: (at: [number, number], text?: string) => AnnotationId;
   /** Append a fully-specified annotation (rect / line / table / text). */
   insertAnnotation: (ann: NewAnnotation) => AnnotationId;
@@ -535,6 +542,54 @@ export interface EditorState {
  * read-only viewer) behaves byte-for-byte like the editor's — same compile,
  * same selection semantics — without a second implementation to drift.
  */
+
+/** The document without these devices, buses, junctions and annotations, and
+ *  without the wires, bindings and loose joints that go with them. */
+function withoutObjects(
+  d: DiagramFile,
+  internal: InternalModel,
+  ids: ReadonlySet<string>,
+  annIds: ReadonlySet<AnnotationId>,
+): DiagramFile {
+  const elements = d.elements.filter((e) => !ids.has(e.id));
+  const buses = (d.buses ?? []).filter((b) => !ids.has(b.id));
+  const junctions = (d.junctions ?? []).filter((j) => !ids.has(j.id));
+  // Circuit diagrams: a device taken out of a conductor closes it back
+  // up, pole by pole — the inverse of dropping one onto a wire.
+  const healed = isCircuitDiagram(d) ? healSeries(d, internal, ids) : [];
+  const wires = [
+    ...(d.wires ?? []).filter(
+      (w) => !ids.has(endOwner(w.ends[0])) && !ids.has(endOwner(w.ends[1])),
+    ),
+    ...healed,
+  ];
+  // Annotations are a separate channel but share the gesture, so they go
+  // in the same dispatch — one undo entry for the whole mixed selection.
+  const annotations = annIds.size
+    ? (d.annotations ?? []).filter((a) => !annIds.has(a.id))
+    : d.annotations;
+  // Also drop junctions left orphaned by the wires we just removed.
+  const prunedJunctions = pruneOrphanedJunctions(d.wires ?? [], wires, junctions);
+  const layout = d.layout
+    ? Object.fromEntries(
+        Object.entries(d.layout).filter(([k]) => !ids.has(k)),
+      )
+    : undefined;
+  // A binding whose target is gone is dead weight the viewer would have to
+  // skip forever, so it goes with the element.
+  return removeBindingsForTargets(
+    {
+      ...d,
+      elements,
+      buses: buses.length ? buses : undefined,
+      junctions: prunedJunctions.length ? prunedJunctions : undefined,
+      wires: wires.length ? wires : undefined,
+      layout: layout && Object.keys(layout).length ? layout : undefined,
+      annotations: annotations?.length ? annotations : undefined,
+    },
+    ids,
+  );
+}
 
 /**
  * Translate devices, buses, junctions and annotations by per-id deltas (the
@@ -678,9 +733,14 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   clipboard: null,
   clipboardPasteIndex: 0,
 
-  setDiagram: (input) => {
+  setDiagram: (input, opts) => {
     // The old annotation frame becomes sheet 1 the first time it is opened.
-    const diagram = normalizeLoaded(input);
+    let diagram = normalizeLoaded(input);
+    if (opts?.template) {
+      // A copy: the mark must not stick to an object the host uses again.
+      diagram = { ...diagram };
+      templatesAsTheyCame.add(diagram);
+    }
     set({
       diagram,
       internal: compile(diagram),
@@ -1369,49 +1429,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   deleteSelection: () => {
     const { selection, selectedAnnotations } = get();
     if (selection.length === 0 && selectedAnnotations.length === 0) return;
-    const ids = new Set(selection);
-    const annIds = new Set(selectedAnnotations);
-    const internal = get().internal;
-    get().dispatch((d) => {
-      const elements = d.elements.filter((e) => !ids.has(e.id));
-      const buses = (d.buses ?? []).filter((b) => !ids.has(b.id));
-      const junctions = (d.junctions ?? []).filter((j) => !ids.has(j.id));
-      // Circuit diagrams: a device taken out of a conductor closes it back
-      // up, pole by pole — the inverse of dropping one onto a wire.
-      const healed = isCircuitDiagram(d) ? healSeries(d, internal, ids) : [];
-      const wires = [
-        ...(d.wires ?? []).filter(
-          (w) => !ids.has(endOwner(w.ends[0])) && !ids.has(endOwner(w.ends[1])),
-        ),
-        ...healed,
-      ];
-      // Annotations are a separate channel but share the gesture, so they go
-      // in the same dispatch — one undo entry for the whole mixed selection.
-      const annotations = annIds.size
-        ? (d.annotations ?? []).filter((a) => !annIds.has(a.id))
-        : d.annotations;
-      // Also drop junctions left orphaned by the wires we just removed.
-      const prunedJunctions = pruneOrphanedJunctions(d.wires ?? [], wires, junctions);
-      const layout = d.layout
-        ? Object.fromEntries(
-            Object.entries(d.layout).filter(([k]) => !ids.has(k)),
-          )
-        : undefined;
-      // A binding whose target is gone is dead weight the viewer would have to
-      // skip forever, so it goes with the element.
-      return removeBindingsForTargets(
-        {
-          ...d,
-          elements,
-          buses: buses.length ? buses : undefined,
-          junctions: prunedJunctions.length ? prunedJunctions : undefined,
-          wires: wires.length ? wires : undefined,
-          layout: layout && Object.keys(layout).length ? layout : undefined,
-          annotations: annotations?.length ? annotations : undefined,
-        },
-        ids,
-      );
-    });
+    const { internal } = get();
+    get().dispatch((d) => withoutObjects(d, internal, new Set(selection), new Set(selectedAnnotations)));
     set({
       selection: [],
       selectedAnnotations: [],
@@ -1768,10 +1787,17 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     }));
   },
 
-  removeSheet: (id) => {
+  removeSheet: (id, contents = 'keep') => {
+    const { diagram, internal } = get();
+    const sheet = diagram.sheets?.find((sh) => sh.id === id);
+    if (!sheet) return;
+    const on = contents === 'delete' ? sheetContentIds(diagram, internal, sheet) : null;
     get().dispatch((d) => {
       const sheets = (d.sheets ?? []).filter((sh) => sh.id !== id);
-      const next = { ...d, sheets };
+      const next = {
+        ...(on ? withoutObjects(d, internal, new Set(on.elements), new Set(on.annotations)) : d),
+        sheets,
+      };
       if (sheets.length === 0) delete (next as { sheets?: Sheet[] }).sheets;
       return next;
     });
@@ -1936,19 +1962,11 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   },
 
   updateWirePath: (id, path) => {
-    get().dispatch((d) => {
-      const wires = d.wires ?? [];
-      if (!wires.some((w) => w.id === id)) return d;
-      const cleaned = path && path.length >= 2 ? normalizePath(path) : null;
-      const valid = cleaned && cleaned.length >= 2 ? cleaned : null;
-      const nextWires = wires.map((w) => {
-        if (w.id !== id) return w;
-        if (valid) return { ...w, path: valid };
-        const { path: _drop, ...rest } = w;
-        return rest as Wire;
-      });
-      return { ...d, wires: nextWires };
-    });
+    get().dispatch(wirePathMutator(id, path));
+  },
+
+  previewWirePath: (id, path) => {
+    set(previewOf(get(), wirePathMutator(id, path)));
   },
 
   resetWirePath: (id) => {
@@ -2031,14 +2049,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   },
 
   previewPlacement: (id, patch) => {
-    const { diagram, gestureBase } = get();
-    const next = placementMutator(id, patch, () => get().internal)(diagram);
-    if (next === diagram) return;
-    set({
-      diagram: next,
-      internal: compile(next),
-      gestureBase: gestureBase ?? diagram,
-    });
+    set(previewOf(get(), placementMutator(id, patch, () => get().internal)));
   },
 
   endGesture: (commit) => {
@@ -2053,25 +2064,11 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   },
 
   updateBus: (id, patch) => {
-    get().dispatch((d) => {
-      const buses = (d.buses ?? []).map((b) => {
-        if (b.id !== id) return b;
-        const internal = get().internal;
-        const cur =
-          b.layout ?? (internal.buses.has(id)
-            ? compactBusLayout(internal.buses.get(id)!.geometry)
-            : { at: [0, 0] as [number, number], span: 320 });
-        const next: BusLayout = {
-          at: patch.at ?? cur.at,
-          span: patch.span ?? cur.span,
-          ...(patch.rot !== undefined
-            ? { rot: patch.rot }
-            : cur.rot ? { rot: cur.rot } : {}),
-        };
-        return { ...b, layout: next };
-      });
-      return { ...d, buses };
-    });
+    get().dispatch(busMutator(id, patch, () => get().internal));
+  },
+
+  previewBus: (id, patch) => {
+    set(previewOf(get(), busMutator(id, patch, () => get().internal)));
   },
 
   addAnnotation: (at, text = '') => {
@@ -2156,7 +2153,27 @@ let draftUnsaved = false;
 /** The draft as this page found it, until the canvas is first emptied. */
 let inheritedDoc: DiagramFile | null = null;
 
+/** Documents put on a canvas as a template. An edit makes a new document, so
+ *  one found in here is unchanged (undoing back to it counts). */
+const templatesAsTheyCame = new WeakSet<DiagramFile>();
+
+/** The drawing is a template exactly as it came: nothing the user would miss,
+ *  so it is never put among the previous drawings. Default: the canvas. */
+export function isUntouchedTemplate(d: DiagramFile = useEditorStore.getState().diagram): boolean {
+  return templatesAsTheyCame.has(d);
+}
+
+/** `loadDraft` for the store, keeping the draft's template mark. */
+let loadedUntouched = false;
+function loadMarkedDraft() {
+  const draft = loadDraft();
+  loadedUntouched = draft?.untouched === true;
+  return draft;
+}
+
 function adoptDraft(diagram: DiagramFile): void {
+  if (loadedUntouched) templatesAsTheyCame.add(diagram);
+  loadedUntouched = false;
   draftDoc = diagram;
   draftUnsaved = false;
   inheritedDoc = hasDiagramContent(diagram) ? diagram : null;
@@ -2173,6 +2190,7 @@ function persistDraft(s: EditorState): void {
   if (replaced) {
     if (
       hasDiagramContent(previous) &&
+      !isUntouchedTemplate(previous) &&
       JSON.stringify(previous) !== JSON.stringify(s.diagram)
     ) {
       pushOwnDraft(previous);
@@ -2184,12 +2202,12 @@ function persistDraft(s: EditorState): void {
     // keep the drawing the user came back to. Once per page load, or placing
     // and undoing one symbol would flush the ring.
     const fuller = previous.elements.length >= inheritedDoc.elements.length ? previous : inheritedDoc;
-    pushOwnDraft(fuller);
+    if (!isUntouchedTemplate(fuller)) pushOwnDraft(fuller);
     startNewDraft();
     inheritedDoc = null;
   }
   draftDoc = s.diagram;
-  draftUnsaved = !saveDraft(persistedState(s));
+  draftUnsaved = !saveDraft(persistedState(s), isUntouchedTemplate(s.diagram));
 }
 
 export const useEditorStore = create<EditorState>()(
@@ -2199,7 +2217,7 @@ export const useEditorStore = create<EditorState>()(
       name: DRAFT_KEY,
       version: DRAFT_VERSION,
       storage: {
-        getItem: () => loadDraft() as { state: PersistedState; version: number } | null,
+        getItem: () => loadMarkedDraft() as { state: PersistedState; version: number } | null,
         setItem: (): void => persistDraft(useEditorStore.getState()),
         removeItem: () => {},
       },
@@ -2237,9 +2255,10 @@ export function setDraftPersistence(on: boolean): void {
     draftsOn = false;
     return;
   }
-  const stored = draftUnsaved ? null : loadDraft()?.state.diagram;
+  const stored = draftUnsaved ? null : loadMarkedDraft()?.state.diagram;
   const unsaved = draftUnsaved;
-  useEditorStore.getState().setDiagram(stored ?? draftDoc);
+  const template = !stored && isUntouchedTemplate(draftDoc);
+  useEditorStore.getState().setDiagram(stored ?? draftDoc, { template });
   adoptDraft(useEditorStore.getState().diagram);
   draftUnsaved = unsaved;
   draftsOn = true;
@@ -2251,14 +2270,16 @@ export const isDraftPersistenceOn = (): boolean => draftsOn;
  * Put the current draft into the ring of previous drawings. While persistence
  * is off or the editor is read-only the canvas shows something else, so the
  * stored draft is taken instead. True when the drawing is in the ring; false
- * when there is nothing to keep or storage refused it.
+ * when there is nothing to keep (an empty canvas, a template as it came: see
+ * `isUntouchedTemplate`) or storage refused it.
  */
 export function stashDraft(): boolean {
   if (liveIsDraft()) {
     const { diagram } = useEditorStore.getState();
-    return hasDiagramContent(diagram) && pushOwnDraft(diagram);
+    return hasDiagramContent(diagram) && !isUntouchedTemplate(diagram) && pushOwnDraft(diagram);
   }
   const draft = storedDraft();
+  if (isUntouchedTemplate(draft) || (!draftUnsaved && peekDraft()?.untouched)) return false;
   return hasDiagramContent(draft) && pushBackup(draft, peekDraft()?.draftId, true);
 }
 
@@ -2272,7 +2293,8 @@ export function restoreDraftBackup(id: string): boolean {
   if (!liveIsDraft()) return false;
   const diagram = readBackup(id);
   if (!diagram) return false;
-  if (hasDiagramContent(useEditorStore.getState().diagram) && !stashDraft()) return false;
+  const { diagram: current } = useEditorStore.getState();
+  if (hasDiagramContent(current) && !isUntouchedTemplate(current) && !stashDraft()) return false;
   useEditorStore.getState().setDiagram(diagram);
   return true;
 }
@@ -2284,7 +2306,7 @@ export function restoreDraftBackup(id: string): boolean {
 export function keepTabDraft(): void {
   const s = useEditorStore.getState();
   if (!liveIsDraft() || s.diagram !== draftDoc || !hasDiagramContent(draftDoc)) return;
-  saveTabDraft(persistedState(s));
+  saveTabDraft(persistedState(s), isUntouchedTemplate(s.diagram));
 }
 
 /**
@@ -2363,6 +2385,62 @@ function placementMutator(
       layout: { ...(d.layout ?? {}), [id]: nextPlacement },
     };
   };
+}
+
+/** Same for a bus's geometry. */
+function busMutator(
+  id: BusId,
+  patch: Partial<BusLayout>,
+  internal: () => InternalModel,
+): (d: DiagramFile) => DiagramFile {
+  return (d) => ({
+    ...d,
+    buses: (d.buses ?? []).map((b) => {
+      if (b.id !== id) return b;
+      const rb = internal().buses.get(id);
+      const cur = b.layout ?? (rb ? compactBusLayout(rb.geometry) : { at: [0, 0] as [number, number], span: 320 });
+      const rot = patch.rot !== undefined ? patch.rot : cur.rot || undefined;
+      const next: BusLayout = {
+        at: patch.at ?? cur.at,
+        span: patch.span ?? cur.span,
+        ...(rot !== undefined ? { rot } : {}),
+      };
+      return { ...b, layout: next };
+    }),
+  });
+}
+
+/** Same for a wire's hand-drawn route; null hands it back to the router. */
+function wirePathMutator(
+  id: WireId,
+  path: [number, number][] | null,
+): (d: DiagramFile) => DiagramFile {
+  return (d) => {
+    const wires = d.wires ?? [];
+    if (!wires.some((w) => w.id === id)) return d;
+    const cleaned = path && path.length >= 2 ? normalizePath(path) : null;
+    const valid = cleaned && cleaned.length >= 2 ? cleaned : null;
+    return {
+      ...d,
+      wires: wires.map((w) => {
+        if (w.id !== id) return w;
+        if (valid) return { ...w, path: valid };
+        const { path: _drop, ...rest } = w;
+        return rest as Wire;
+      }),
+    };
+  };
+}
+
+/** The state of a live drag preview: the document changes, the undo stack
+ *  waits for `endGesture`. */
+function previewOf(
+  s: EditorState,
+  mutator: (d: DiagramFile) => DiagramFile,
+): Partial<EditorState> {
+  const next = mutator(s.diagram);
+  if (next === s.diagram) return {};
+  return { diagram: next, internal: compile(next), gestureBase: s.gestureBase ?? s.diagram };
 }
 
 /** `{ scale }` for a non-default size, `{}` for 1/absent — the file omits it. */

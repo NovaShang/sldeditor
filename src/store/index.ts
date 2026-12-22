@@ -6,6 +6,7 @@ export {
   setDraftPersistence,
   isDraftPersistenceOn,
   stashDraft,
+  isUntouchedTemplate,
   restoreDraftBackup,
   keepTabDraft,
   type EditorState,
@@ -21,4 +22,4 @@ export {
   wireIdFromEnds,
 } from './id-allocator';
 export { EditorStoreContext, useCanvasStore, useCanvasStoreApi } from './context';
-export { hasDiagramContent, listDraftBackups, type DraftBackup } from './drafts';
+export { hasDiagramContent, listDraftBackups, withBackupRoom, type DraftBackup } from './drafts';

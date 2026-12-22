@@ -139,6 +139,12 @@ export function useViewport(
         for (const id of touches.keys()) {
           if (id === e.pointerId) continue;
           dispatchSyntheticPointerCancel(host, id);
+          // Its release must come back here, wherever the finger ends up.
+          try {
+            host.setPointerCapture(id);
+          } catch {
+            /* already lifted */
+          }
         }
       }
       if (touchHijack) {

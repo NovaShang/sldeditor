@@ -33,10 +33,13 @@ export function finishDrawingOnPhone(): void {
   store.clearSelection();
 }
 
-/** The finger lifted over something that is not the canvas (a toolbar, a
+/** The pointer was released over something that is not the canvas (a toolbar, a
  *  sheet): nothing should be drawn underneath it. */
 export function releasedOffCanvas(e: PointerEvent, ctx: ToolContext): boolean {
   if (typeof document.elementFromPoint !== 'function') return false;
   const under = document.elementFromPoint(e.clientX, e.clientY);
-  return under != null && !ctx.hostEl.contains(under);
+  if (under) return !ctx.hostEl.contains(under);
+  // Nothing there at all: outside the window.
+  const { clientX: x, clientY: y } = e;
+  return x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight;
 }

@@ -24,16 +24,22 @@ export const DRAFT_KEY = 'ole-editor';
 export const BACKUPS_KEY = 'ole-editor-backups';
 /** Persisted-state version; the payload keeps zustand's `{ state, version }`. */
 export const DRAFT_VERSION = 2;
-const MAX_BACKUPS = 5;
-/** Characters the ring may take, so it cannot crowd out the live draft
- *  (browsers allow about 5M per origin). The newest entry is exempt. */
-const MAX_BACKUP_CHARS = 2_000_000;
+const MAX_BACKUPS = 30;
+/**
+ * Characters the ring may take of the about 5M a browser allows per origin,
+ * which the live draft and the host share. The newest entry is exempt. The
+ * rest is not a reserve anyone has to stay within: whoever runs out of room
+ * takes it from the oldest entries (`withBackupRoom`).
+ */
+const MAX_BACKUP_CHARS = 3_000_000;
 
 export interface DraftBackup {
   id: string;
   /** When the drawing was put aside (epoch ms). */
   savedAt: number;
   title: string | null;
+  /** The first few names in it, to tell untitled drawings apart. */
+  names: string[];
   /** Things drawn: devices, buses and annotations. */
   elementCount: number;
 }
@@ -49,6 +55,8 @@ export interface DraftPayload<S extends { diagram: DiagramFile } = { diagram: Di
   state: S;
   version: number;
   draftId?: string;
+  /** The drawing is a template nobody has changed yet. */
+  untouched?: boolean;
 }
 
 /** True when the document holds anything a user would miss. */
@@ -144,13 +152,44 @@ export function pushBackup(diagram: DiagramFile, draftId?: string, mayBeOlder = 
   }
 }
 
+/**
+ * Run a write to localStorage that must not fail for want of room: while it
+ * does, the oldest previous drawing gives way and it is tried again. `save`
+ * returns true once it has written; false here means even an empty ring did
+ * not help, and the ring is then left as it was.
+ */
+export function withBackupRoom(save: () => boolean): boolean {
+  if (save()) return true;
+  const before = read('localStorage', BACKUPS_KEY);
+  const list = readBackups();
+  while (list.length > 0) {
+    list.pop();
+    if (list.length === 0) remove('localStorage', BACKUPS_KEY);
+    else if (!write('localStorage', BACKUPS_KEY, JSON.stringify(list))) break;
+    if (save()) return true;
+  }
+  if (before !== null) write('localStorage', BACKUPS_KEY, before);
+  return false;
+}
+
 export function listDraftBackups(): DraftBackup[] {
   return readBackups().map((b) => ({
     id: b.id,
     savedAt: b.savedAt,
     title: b.diagram.meta?.title?.trim() || null,
+    names: firstNames(b.diagram),
     elementCount: countDrawn(b.diagram),
   }));
+}
+
+function firstNames(d: DiagramFile): string[] {
+  const out = new Set<string>();
+  for (const { name } of [...(d.buses ?? []), ...d.elements]) {
+    const line = name?.split('\n')[0].trim();
+    if (line) out.add(line);
+    if (out.size === 3) break;
+  }
+  return [...out];
 }
 
 export function readBackup(id: string): DiagramFile | null {
@@ -202,13 +241,18 @@ export function loadDraft(): DraftPayload | null {
   return draft;
 }
 
-const serialize = (state: DraftPayload['state']): string =>
-  JSON.stringify({ state, version: DRAFT_VERSION, draftId } satisfies DraftPayload);
+const serialize = (state: DraftPayload['state'], untouched: boolean): string =>
+  JSON.stringify({
+    state,
+    version: DRAFT_VERSION,
+    draftId,
+    ...(untouched ? { untouched } : {}),
+  } satisfies DraftPayload);
 
 /** Write this tab's draft. Returns false when no storage took it. */
-export function saveDraft(state: DraftPayload['state']): boolean {
+export function saveDraft(state: DraftPayload['state'], untouched = false): boolean {
   if (borrowedId) startNewDraft();
-  const raw = serialize(state);
+  const raw = serialize(state, untouched);
   const shared = saveShared(state.diagram, raw);
   const own = write('sessionStorage', DRAFT_KEY, raw);
   // An older copy left in the tab would win over the newer shared draft.
@@ -217,8 +261,8 @@ export function saveDraft(state: DraftPayload['state']): boolean {
 }
 
 /** Keep this tab's own copy, leaving the shared slot alone. */
-export function saveTabDraft(state: DraftPayload['state']): void {
-  write('sessionStorage', DRAFT_KEY, serialize(state));
+export function saveTabDraft(state: DraftPayload['state'], untouched = false): void {
+  write('sessionStorage', DRAFT_KEY, serialize(state, untouched));
 }
 
 function saveShared(diagram: DiagramFile, raw: string): boolean {
@@ -232,19 +276,12 @@ function saveShared(diagram: DiagramFile, raw: string): boolean {
     ) {
       // An empty canvas has nothing worth another tab's place.
       if (!hasDiagramContent(diagram)) return false;
-      pushBackup(other.state.diagram, other.draftId);
+      // A template as it came opens again from where it came from.
+      if (!other.untouched) pushBackup(other.state.diagram, other.draftId);
     }
   }
-  let ok = write('localStorage', DRAFT_KEY, raw);
-  // Out of room: the live drawing comes before the oldest backups.
-  while (!ok) {
-    const list = readBackups();
-    if (list.length === 0) return false;
-    list.pop();
-    if (list.length === 0) remove('localStorage', BACKUPS_KEY);
-    else if (!write('localStorage', BACKUPS_KEY, JSON.stringify(list))) return false;
-    ok = write('localStorage', DRAFT_KEY, raw);
-  }
+  // The live drawing comes before the oldest backups.
+  if (!withBackupRoom(() => write('localStorage', DRAFT_KEY, raw))) return false;
   lastShared = raw;
   return true;
 }
