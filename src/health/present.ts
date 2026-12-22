@@ -90,6 +90,7 @@ export function issueText(t: T, internal: InternalModel, issue: HealthIssue): st
         ? 'health.code.wire-crosses-own'
         : `health.code.${issue.code}`;
   const main = t(key as LocaleKey, params);
+  if (d.stuck) return `${main} ${t('health.noWayRound')}`;
   return d.units ? `${main} ${t('health.overloadUnits')}` : main;
 }
 

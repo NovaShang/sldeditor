@@ -22,6 +22,7 @@
 
 import { useEditorStore } from '../../store';
 import {
+  pinOfPressedDevice,
   resolveDragTarget,
   worldTolAt,
   toWireTarget,
@@ -65,7 +66,8 @@ export const WireTool: Tool = {
 
     const cursor = ctx.viewport.screenToSvg(e.clientX, e.clientY);
     const tol = worldTolAt(ctx, e.clientX, e.clientY);
-    const from = resolveDragTarget(e.target instanceof Element ? e.target : null, cursor, tol);
+    const pressed = e.target instanceof Element ? e.target : null;
+    const from = pinOfPressedDevice(pressed, cursor) ?? resolveDragTarget(pressed, cursor, tol);
     const store = useEditorStore.getState();
     store.setWireDragFrom({ spec: from.spec, world: from.world, ref: from.ref });
     store.setWireFromTerminal(from.ref);

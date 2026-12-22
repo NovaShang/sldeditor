@@ -25,7 +25,8 @@
 import type { DiagramFile, ParamValue } from '../model';
 import { isCircuitDiagram } from '../model/diagram-type';
 import type { InternalModel } from '../compiler/internal-model';
-import { findMisreadWires } from '../compiler/wire-clearance';
+import { findReroutable } from '../compiler/wire-routing';
+import { findMisreadWires, pinOwner } from '../compiler/wire-clearance';
 import {
   CURRENT_RATED_KINDS,
   isActuatedTag,
@@ -56,6 +57,9 @@ export type HealthCode =
   /** A wire drawn through a symbol, or over a pin it is not joined to: by
    *  hand, or because the router found no way round. */
   | 'wire-crosses'
+  /** An older drawing's wire on top of another net's wire: two that look like
+   *  one. Only where routing it again would part them. */
+  | 'wire-along'
   /** The supply is drawn but feeds (almost) nothing: most of the drawing
    *  has no path to it. Reported once, on the supply, instead of as dozens
    *  of separate islands. */
@@ -115,6 +119,10 @@ export interface HealthIssue {
   /** The wire the issue is about, and the spot on it: the marker goes there
    *  and a click selects the wire. */
   wire?: { id: string; at: [number, number] };
+  /** What routing the wire again would do: `'route'` draws it a better way,
+   *  `'path'` does too but replaces a path drawn by hand. Absent when it would
+   *  not help. `store.rerouteWires([issue.wire.id])` does it. */
+  reroute?: 'route' | 'path';
   /** Values for the message template. */
   data?: Record<string, string | number>;
   /** The user marked this as intentional (`meta.healthDismissed`). */
@@ -481,14 +489,33 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
   }
 
   // Wires drawn over symbols they do not belong to there.
+  // A note for lines that were there or drawn that way on purpose, so opening
+  // an older drawing raises no alarm; a warning where the router, asked to
+  // keep a wire clear, could not.
+  const better = findReroutable(diagram, m);
+  const wireById = new Map((diagram.wires ?? []).map((w) => [w.id, w]));
   for (const x of findMisreadWires(diagram.wires, m)) {
+    const byHand = !!m.wireRenders.get(x.wireId)?.userEdited;
+    const old = !m.unclear || wireById.get(x.wireId)?.route === 'plain';
+    const reroute = better.auto.has(x.wireId) ? 'route' : better.byHand.has(x.wireId) ? 'path' : undefined;
     issues.push({
       id: `wire-crosses:${x.wireId}:${x.elementId}`,
       code: 'wire-crosses',
-      severity: 'warning',
+      severity: old || byHand ? 'info' : 'warning',
       targets: [x.elementId],
       wire: { id: x.wireId, at: x.at },
-      ...(x.own ? { data: { own: 1 } } : {}),
+      ...(reroute ? { reroute } : {}),
+      data: { ...(x.own ? { own: 1 } : {}), ...(reroute || byHand ? {} : { stuck: 1 }) },
+    });
+  }
+  for (const [id, at] of better.along) {
+    issues.push({
+      id: `wire-along:${id}`,
+      code: 'wire-along',
+      severity: 'info',
+      targets: [pinOwner(wireById.get(id)!.ends[0]) ?? wireById.get(id)!.ends[0]],
+      wire: { id, at },
+      reroute: 'route',
     });
   }
 

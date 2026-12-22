@@ -20,6 +20,9 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { persist } from 'zustand/middleware';
 import {
   compile,
+  keepWireRoutes,
+  settleWires,
+  withRerouted,
   type InternalModel,
   type ResolvedPlacement,
   type BusGeometry,
@@ -115,6 +118,13 @@ const EMPTY_DIAGRAM: DiagramFile = { version: '1', elements: [] };
 const normalizeLoaded = (d: DiagramFile): DiagramFile =>
   pruneStaleLayout(migrateLegacyFrame(d));
 const HISTORY_LIMIT = 100;
+/** Documents that were open in a store: put back by a host (its own undo),
+ *  they come back line for line, not as an edit of what is open now. */
+const seen = new WeakSet<DiagramFile>();
+const opened = (d: DiagramFile): DiagramFile => {
+  seen.add(d);
+  return d;
+};
 /**
  * Clone an item for the clipboard as the USER's: a pasted copy is something
  * the user made, whoever drew the original, so its `by` provenance mark is
@@ -483,6 +493,12 @@ export interface EditorState {
   /** Clear a wire's manual route (alias for `updateWirePath(id, null)`). */
   resetWirePath: (id: WireId) => void;
   /**
+   * Draw these wires the automatic way again, round what they cross, in one
+   * undo step: what the drawing check's button does. A route drawn by hand is
+   * replaced. Wires with no clear way keep crossing.
+   */
+  rerouteWires: (ids: WireId[]) => void;
+  /**
    * Patch a wire's decoration fields (label, colour). Route edits go through
    * `updateWirePath`; endpoints are immutable (delete + redraw instead).
    */
@@ -680,7 +696,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
 
   setDiagram: (input) => {
     // The old annotation frame becomes sheet 1 the first time it is opened.
-    const diagram = normalizeLoaded(input);
+    const diagram = opened(normalizeLoaded(input));
     set({
       diagram,
       internal: compile(diagram),
@@ -710,7 +726,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   setReadOnly: (readOnly) => set({ readOnly }),
 
   loadDiagramFromFile: (input, fileSession) => {
-    const diagram = normalizeLoaded(input);
+    const diagram = opened(normalizeLoaded(input));
     set({
       diagram,
       internal: compile(diagram),
@@ -735,12 +751,18 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   },
 
   dispatch: (mutator) => {
-    const { diagram, past, gestureBase } = get();
-    const mutated = mutator(diagram);
-    if (mutated === diagram) return;
+    const { diagram, internal, past, gestureBase } = get();
+    // The mutator gets the document with its wires' routing written down, so
+    // whatever it adds is told apart from the lines that were there.
+    const base = keepWireRoutes(diagram, internal);
+    const mutated = mutator(base);
+    if (mutated === base || mutated === diagram) return;
     // Whatever the mutator removed takes its placement with it, even when it
     // came from a host that edits the document directly.
-    const next = pruneStaleLayout(mutated);
+    const { diagram: next, internal: model } = seen.has(mutated)
+      ? { diagram: mutated, internal: compile(mutated) }
+      : settleWires(diagram, internal, pruneStaleLayout(mutated));
+    opened(next);
     // A preview gesture still open (a size-grip drag) is closed here: what it
     // previewed so far becomes its own undo entry, and the drag — if it is
     // still going — starts a fresh base from this commit. Keeping the old
@@ -753,7 +775,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     const trimmed = stack.length >= HISTORY_LIMIT ? stack.slice(stack.length - HISTORY_LIMIT + 1) : stack;
     set({
       diagram: next,
-      internal: compile(next),
+      internal: model,
       past: [...trimmed, diagram],
       future: [],
       gestureBase: null,
@@ -843,7 +865,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     const pinLabels = pins ? pinLabelsWith(el, pins, internal.library) : el.pinLabels;
     if (pinLabels) stamped.pinLabels = pinLabels;
     else delete stamped.pinLabels;
-    const next = { ...diagram, elements: diagram.elements.map((e) => (e.id === id ? stamped : e)) };
+    const next = opened({ ...diagram, elements: diagram.elements.map((e) => (e.id === id ? stamped : e)) });
     set({ diagram: next, internal: compile(next) });
     emitGesture('add_contact');
   },
@@ -1014,7 +1036,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
       busLayouts[id] = compactBusLayout(rb.geometry);
     }
 
-    const wires = (diagram.wires ?? [])
+    // With their routing written down: a copy looks like the original.
+    const wires = (keepWireRoutes(diagram, internal).wires ?? [])
       .filter((w) =>
         w.ends.every((e) => sel.has(endOwner(e))),
       )
@@ -1190,6 +1213,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
           id: wireIdFromEnds(ends[0], ends[1]),
           ends,
           ...(w.label ? { label: w.label } : {}),
+          ...(w.route ? { route: w.route } : {}),
         };
       });
 
@@ -1955,6 +1979,10 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     get().updateWirePath(id, null);
   },
 
+  rerouteWires: (ids) => {
+    get().dispatch((d) => withRerouted(d, ids));
+  },
+
   updateWire: (id, patch) => {
     get().dispatch((d) => {
       const wires = d.wires ?? [];
@@ -2031,12 +2059,14 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   },
 
   previewPlacement: (id, patch) => {
-    const { diagram, gestureBase } = get();
-    const next = placementMutator(id, patch, () => get().internal)(diagram);
-    if (next === diagram) return;
+    const { diagram, internal, gestureBase } = get();
+    const base = keepWireRoutes(diagram, internal);
+    const moved = placementMutator(id, patch, () => internal)(base);
+    if (moved === base) return;
+    const next = settleWires(diagram, internal, moved);
     set({
-      diagram: next,
-      internal: compile(next),
+      diagram: opened(next.diagram),
+      internal: next.internal,
       gestureBase: gestureBase ?? diagram,
     });
   },
@@ -2206,7 +2236,7 @@ export const useEditorStore = create<EditorState>()(
       partialize: persistedState,
       onRehydrateStorage: () => (state) => {
         if (state?.diagram) {
-          state.diagram = normalizeLoaded(state.diagram);
+          state.diagram = opened(normalizeLoaded(state.diagram));
           state.internal = compile(state.diagram);
           adoptDraft(state.diagram);
         }

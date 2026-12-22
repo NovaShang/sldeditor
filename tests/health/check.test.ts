@@ -38,6 +38,9 @@ const radial = (extra: Partial<DiagramFile> = {}): DiagramFile => ({
     G: { at: [0, 0] }, QF1: { at: [0, 60] }, QF2: { at: [0, 160] }, L1: { at: [0, 240] },
   },
   ...extra,
+  // Routed round obstacles, as a drawing made today: the crossings have their
+  // own tests.
+  meta: { wireRouting: 'around', ...extra.meta },
 });
 
 describe('a clean radial drawing', () => {

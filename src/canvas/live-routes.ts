@@ -12,12 +12,13 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import { compile, wiresWhenMoved, type InternalModel } from '../compiler';
+import { compile, keepWireRoutes, settleWires, wiresWhenMoved, type InternalModel } from '../compiler';
 import { findMisreadWires } from '../compiler/wire-clearance';
-import type { DiagramFile, ElementId } from '../model';
+import type { DiagramFile, ElementId, WireEnd } from '../model';
 import { useCanvasStore, useEditorStore } from '../store';
 import type { WireEndSpec } from '../store';
 import { withNewWire } from '../store/connect-wire';
+import { endOwner } from '../store/group-move';
 import { applyMoves } from '../store/store';
 
 type Pt = [number, number];
@@ -36,9 +37,12 @@ export function previewNewWire(
   to: WireEndSpec,
   path?: Pt[],
 ): NewWirePreview | null {
-  const { diagram, wireId } = withNewWire(d, from.spec, to, path ? { path } : undefined);
+  const open = useEditorStore.getState();
+  const before = open.diagram === d ? open.internal : compile(d);
+  const added = withNewWire(keepWireRoutes(d, before), from.spec, to, path ? { path } : undefined);
+  const { wireId } = added;
   if (!wireId) return null;
-  const m = compile(diagram);
+  const { diagram, internal: m } = settleWires(d, before, added.diagram);
   const wire = diagram.wires!.find((w) => w.id === wireId)!;
   const route = m.wireRenders.get(wireId)?.path.map((p) => [p[0], p[1]] as Pt);
   if (!route || route.length < 2) return null;
@@ -126,7 +130,14 @@ function show(deltas: Map<ElementId, Pt> | null): void {
     const key = [...deltas].join(';');
     if (moved?.base === internal && moved.key === key) return;
     // `applyMoves` also carries hand-drawn routes along, as the drop will.
-    const after = applyMoves(diagram, internal, deltas);
+    const after = applyMoves(keepWireRoutes(diagram, internal), internal, deltas);
+    // A wire pulled at one end goes to the router, as the drop will do.
+    const by = (end: WireEnd) => deltas.get(endOwner(end)) ?? [0, 0];
+    after.wires = after.wires?.map((w) => {
+      if (!w.route || String(by(w.ends[0])) === String(by(w.ends[1]))) return w;
+      const { route: _route, ...rest } = w;
+      return rest;
+    });
     moved = {
       base: internal,
       renders: wiresWhenMoved(after, internal, deltas) ?? compile(after).wireRenders,

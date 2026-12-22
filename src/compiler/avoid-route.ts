@@ -17,7 +17,9 @@ import {
   legRect,
   ON_LINE,
   pathConflicts,
+  NEAR_BODY,
   pinExit,
+  roomFrom,
   sharedLength,
   type Pt,
   type Rect,
@@ -43,7 +45,9 @@ const COST = {
   bend: 40,
   /** Leaving a pin sideways / against its exit. */
   sideways: 120,
-  backwards: 300,
+  backwards: 3000,
+  /** Leaving sideways along the symbol's own strokes. */
+  alongSymbol: 1500,
   /** Turning closer to a pin than one grid step / than a full stub. */
   tightTurn: 60,
   earlyTurn: 25,
@@ -56,6 +60,8 @@ const COST = {
   cornerOnRun: 300,
   crossing: 15,
   crossingBus: 40,
+  /** All along a symbol, so close that it looks stuck to it. */
+  besideBody: 150,
   /** Per unit, hugging a symbol closer than a lane. */
   hug: 0.5,
   /** Right across a device's name or ratings: worth the other side of the
@@ -78,6 +84,7 @@ export interface RouteEnd {
 // Directions: 0 = east, 1 = south, 2 = west, 3 = north.
 const DX = [1, 0, -1, 0];
 const DY = [0, 1, 0, -1];
+const ORIENT: Orientation[] = ['e', 's', 'w', 'n'];
 const DIR: Record<Orientation, number> = { e: 0, s: 1, w: 2, n: 3 };
 
 /** `from` → `to`, or null when the surroundings are too big to search. */
@@ -102,7 +109,7 @@ export function avoidRoute(scene: Scene, from: RouteEnd, to: RouteEnd): Pt[] | n
 
 /** Answers of the last searches, by everything they depended on. */
 const recent = new Map<string, Pt[]>();
-const RECENT_MAX = 400;
+const RECENT_MAX = 2000;
 const copy = (path: readonly Pt[]): Pt[] => path.map((p) => [p[0], p[1]]);
 
 function middle(a: number, b: number): number {
@@ -128,6 +135,13 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
     else ys.add(e.at[1] + DY[d] * STUB);
     return d;
   });
+  const leave = [from, to].map((e, k) =>
+    ORIENT.map((o, d) => {
+      if (exits[k] < 0 || d === exits[k]) return 0;
+      if (d === (exits[k] + 2) % 4) return COST.backwards;
+      return roomFrom(scene, e.end, o) === Infinity ? COST.sideways : COST.alongSymbol;
+    }),
+  );
   const bodies = scene.bodies.near(win).filter((b) => overlaps(b.rect, win));
   for (const { rect: r } of bodies) {
     xs.add(Math.floor((r.x1 - GAP) / GRID) * GRID);
@@ -155,7 +169,7 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
   // Same surroundings, same answer: while one device is dragged, or on the
   // next edit, only the wires near it are searched again.
   const key = [
-    s, g, exits, reach, to.bus ? [to.bus.axis, to.bus.from, to.bus.to] : '',
+    s, g, leave, reach, to.bus ? [to.bus.axis, to.bus.from, to.bus.to] : '',
     '|', ...bodies.map((b) => [b.rect.x1, b.rect.y1, b.rect.x2, b.rect.y2]),
     '|', ...labels.map((r) => [r.x1, r.y1, r.x2, r.y2]),
     '|', ...points.map((p) => p.at),
@@ -215,6 +229,9 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
     eachEdge(r, (edges, at, len) => {
       edges[at] += (COST.throughBody * len) / (edges === east ? width.e : width.s) + COST.throughBodyPerUnit * len;
     });
+    eachEdge({ x1: r.x1 - NEAR_BODY, y1: r.y1 - NEAR_BODY, x2: r.x2 + NEAR_BODY, y2: r.y2 + NEAR_BODY }, (edges, at, len) => {
+      edges[at] += (COST.besideBody * len) / ((edges === east ? width.e : width.s) + 2 * NEAR_BODY);
+    });
     eachEdge({ x1: r.x1 - GAP, y1: r.y1 - GAP, x2: r.x2 + GAP, y2: r.y2 + GAP }, (edges, at, len) => {
       edges[at] += COST.hug * len;
     });
@@ -247,11 +264,9 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
   const off = (v: number, lo: number, hi: number) => (v < lo ? lo - v : v > hi ? v - hi : 0);
   const bx = to.bus?.axis === 'x' ? to.bus : { from: g[0], to: g[0] };
   const by = to.bus?.axis === 'y' ? to.bus : { from: g[1], to: g[1] };
-  const pinCost = (exit: number, dir: number) =>
-    exit < 0 || dir === exit ? 0 : dir === (exit + 2) % 4 ? COST.backwards : COST.sideways;
   /** What arriving in direction `d` costs. Into a bus: square on, not along it. */
   const arrive = (d: number) =>
-    to.bus ? ((to.bus.axis === 'x') === (DX[d] !== 0) ? COST.sideways : 0) : pinCost(exits[1], (d + 2) % 4);
+    to.bus ? ((to.bus.axis === 'x') === (DX[d] !== 0) ? COST.sideways : 0) : leave[1][(d + 2) % 4];
   // Least cost of the corners still to come, by where the goal lies (sign of
   // the offset per axis) and the direction of travel.
   const corners = new Float64Array(36);
@@ -285,7 +300,7 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
   const heap = new Heap();
   for (let d = 0; d < 4; d++) {
     const st = start * 4 + d;
-    best[st] = pinCost(exits[0], d);
+    best[st] = leave[0][d];
     heap.push(best[st] + left(start % W, (start / W) | 0, d), st);
   }
   while (heap.size > 0) {
