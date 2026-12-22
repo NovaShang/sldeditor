@@ -27,6 +27,7 @@ import { isCircuitDiagram } from '../model/diagram-type';
 import type { InternalModel } from '../compiler/internal-model';
 import {
   LOAD_KINDS,
+  normalizeTag,
   OFF_SUPPLY_CATEGORIES,
   OFF_SUPPLY_KINDS,
   OPERATED_KINDS,
@@ -90,15 +91,7 @@ const SINGLE_LINE_ONLY: ReadonlySet<HealthCode> = new Set<HealthCode>([
   'ratio-mismatch',
 ]);
 
-/**
- * A device tag as written on a circuit diagram, reduced to what identifies
- * the device: first line, trimmed, leading dash dropped (IEC 81346 writes
- * "-KM1"; "KM1" is the same device), case-insensitive. Empty → no tag.
- */
-export function normalizeTag(name: string | undefined): string {
-  const first = (name ?? '').split(/\r\n|\r|\n/)[0];
-  return first.trim().replace(/^[-\u2212\u2013]+/, '').trim().toLowerCase();
-}
+export { normalizeTag };
 
 export interface HealthIssue {
   /** Stable across edits: code + the first target. Dismissals key on it. */

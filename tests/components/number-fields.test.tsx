@@ -147,4 +147,48 @@ describe('numeric fields', () => {
     expect(store().diagram.layout!.M1.scale).toBe(4);
     expect(field('Size').getAttribute('aria-invalid')).toBe('true');
   });
+
+  it('reads "C16" as 16 A with trip curve C', async () => {
+    await act(async () => store().setDiagram({ ...DOC, elements: [{ id: 'QF1', kind: 'breaker' }] }));
+    const params = () => store().diagram.elements[0].params;
+    await select(['QF1']);
+    await type(field('Rated current'), 'C16');
+    expect(params()).toEqual({ In: 16, tripCurve: 'C' });
+    expect(field('Rated current').value).toBe('16');
+    // Same number, other letter; a Cyrillic С is the same C.
+    await type(field('Rated current'), 'b 16 A');
+    expect(params()).toEqual({ In: 16, tripCurve: 'B' });
+    await type(field('Rated current'), 'С20');
+    expect(params()).toEqual({ In: 20, tripCurve: 'C' });
+    // Not a trip curve: refused, not cut down to a number.
+    await type(field('Rated current'), 'X10');
+    expect(params()).toEqual({ In: 20, tripCurve: 'C' });
+    expect(field('Rated current').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('trip curve is a choice, and pressing it again takes it off', async () => {
+    await act(async () => store().setDiagram({ ...DOC, elements: [{ id: 'QF1', kind: 'breaker' }] }));
+    await select(['QF1']);
+    const press = (l: string) =>
+      act(async () => document.querySelector<HTMLButtonElement>(`button[aria-label="${l}"]`)!.click());
+    await press('D');
+    expect(store().diagram.elements[0].params).toEqual({ tripCurve: 'D' });
+    await press('D');
+    expect(store().diagram.elements[0].params).toBeUndefined();
+  });
+
+  it('an RCD without a stored 30 mA shows it as the default, not as set', async () => {
+    await act(async () => store().setDiagram({ ...DOC, elements: [{ id: 'F1', kind: 'rcd' }] }));
+    await select(['F1']);
+    expect(field('Residual operating current').value).toBe('');
+    expect(field('Residual operating current').placeholder).toContain('30');
+  });
+
+  it('an empty power field starts in kW / kVA', async () => {
+    await act(async () => store().setDiagram({ ...DOC, elements: [{ id: 'T1', kind: 'transformer-2w' }] }));
+    await select(['T1']);
+    await type(field('Capacity'), '630');
+    expect(store().diagram.elements[0].params?.S).toBe(0.63);
+    expect(field('Capacity').value).toBe('630');
+  });
 });

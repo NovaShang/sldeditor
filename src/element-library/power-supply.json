@@ -24,13 +24,15 @@
       "id": "t_ac",
       "x": 0,
       "y": -40,
-      "orientation": "n"
+      "orientation": "n",
+      "current": "ac"
     },
     {
       "id": "t_dc",
       "x": 0,
       "y": 40,
-      "orientation": "s"
+      "orientation": "s",
+      "current": "dc"
     }
   ],
   "params": [

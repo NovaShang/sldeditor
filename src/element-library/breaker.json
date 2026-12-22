@@ -53,6 +53,20 @@
       "showOnCanvas": true
     },
     {
+      "name": "tripCurve",
+      "label": "脱扣曲线",
+      "type": "string",
+      "options": [
+        "B",
+        "C",
+        "D",
+        "K",
+        "Z"
+      ],
+      "prefixes": "In",
+      "showOnCanvas": true
+    },
+    {
       "name": "poles",
       "label": "极数",
       "type": "number",

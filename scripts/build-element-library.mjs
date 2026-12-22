@@ -119,6 +119,23 @@ function neutralPole(x, top, bottom) {
   ];
 }
 
+/** A miniature / moulded-case breaker's trip characteristic (IEC 60898-1
+ *  B, C, D; IEC 60947-2 K, Z). Printed with the rating as one marking: C16. */
+const TRIP_CURVE = {
+  name: 'tripCurve',
+  label: '脱扣曲线',
+  type: 'string',
+  options: ['B', 'C', 'D', 'K', 'Z'],
+  prefixes: 'In',
+  showOnCanvas: true,
+};
+
+/** Lead strokes for a source that stops its artwork short of the terminal. */
+const lead = (x, y1, y2) => ({
+  tag: 'line',
+  attrs: { x1: String(x), y1: String(y1), x2: String(x), y2: String(y2), style: 'line-style:normal;line-weight:normal;filling:none;color:black' },
+});
+
 const MANIFEST = [
   // ---- 母线 / 接线 ----
   {
@@ -233,6 +250,7 @@ const MANIFEST = [
     // every breaker.
     params: [
       { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true },
+      TRIP_CURVE,
       { name: 'poles', label: '极数', type: 'number', unit: 'P', showOnCanvas: true },
       { name: 'Icu', label: '分断能力', type: 'number', unit: 'kA', showOnCanvas: true },
     ],
@@ -413,6 +431,7 @@ const MANIFEST = [
   },
   {
     id: 'battery',
+    terminalCurrents: { t_left: 'dc', t_right: 'dc' },
     name: '电池储能',
     category: 'storage',
     source: { kind: 'elmt', path: '91_en_60617/en_60617_06/en_60617_06_15/en_60617_06_15_01.elmt' },
@@ -640,6 +659,7 @@ const MANIFEST = [
   // ---- 新能源 / 电力电子 ----
   {
     id: 'pv',
+    terminalCurrents: { t_dc: 'dc' },
     auxTerminals: { pe: [50, 10] },
     name: '光伏组件',
     category: 'renewable',
@@ -676,6 +696,7 @@ const MANIFEST = [
   },
   {
     id: 'rectifier',
+    terminalCurrents: { t_ac: 'ac', t_dc: 'dc' },
     name: '整流器 (AC→DC)',
     category: 'renewable',
     source: { kind: 'elmt', path: '91_en_60617/en_60617_06/en_60617_06_14/en_60617_06_14_03.elmt' },
@@ -686,6 +707,7 @@ const MANIFEST = [
   },
   {
     id: 'inverter',
+    terminalCurrents: { t_dc: 'dc', t_ac: 'ac' },
     auxTerminals: { pe: [0, -20], n: [-40, -20] },
     name: '逆变器 (DC→AC)',
     category: 'renewable',
@@ -708,6 +730,7 @@ const MANIFEST = [
   },
   {
     id: 'converter-bidir',
+    terminalCurrents: { t_ac: 'ac', t_dc: 'dc' },
     auxTerminals: { pe: [0, -20], n: [-40, -20] },
     name: '双向变流器 (PCS)',
     category: 'renewable',
@@ -721,6 +744,7 @@ const MANIFEST = [
   },
   {
     id: 'dc-dc-converter',
+    terminalCurrents: { t_in: 'dc', t_out: 'dc' },
     name: 'DC/DC 变换器',
     category: 'renewable',
     description: 'DC/DC 变换器 / 直流充电器（IEC 60617）',
@@ -734,6 +758,7 @@ const MANIFEST = [
   },
   {
     id: 'mppt',
+    terminalCurrents: { t_pv: 'dc', t_bat: 'dc' },
     auxTerminals: { pe: [0, -20] },
     name: 'MPPT 控制器',
     category: 'renewable',
@@ -764,6 +789,7 @@ const MANIFEST = [
     state: [{ name: 'open', type: 'boolean', default: false, label: '断开' }],
     params: [
       { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true },
+      TRIP_CURVE,
       { name: 'IDn', label: '剩余动作电流', type: 'number', unit: 'mA', default: 30, showOnCanvas: true },
     ],
   },
@@ -775,6 +801,8 @@ const MANIFEST = [
     source: { kind: 'elmt', path: '11_singlepole/200_fuses_protective_gears/50_residual_current_circuit_breaker/ddr1.elmt' },
     state: [{ name: 'open', type: 'boolean', default: false, label: '断开' }],
     params: [
+      { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true },
+      { name: 'poles', label: '极数', type: 'number', unit: 'P', showOnCanvas: true },
       { name: 'IDn', label: '剩余动作电流', type: 'number', unit: 'mA', default: 30, showOnCanvas: true },
     ],
   },
@@ -814,6 +842,8 @@ const MANIFEST = [
     category: 'measurement',
     description: '有功电能表 (kWh) — 服务入口 / 子表。',
     source: { kind: 'elmt', path: '11_singlepole/500_home_installation/40_meters/wattheuremetre_08-04-03_en60617.elmt' },
+    // The .elmt puts its terminals 4 units off the frame with nothing between.
+    extraPrimitives: [lead(0, -34, -30), lead(0, 30, 34)],
   },
   {
     id: 'voltmeter',
@@ -875,6 +905,8 @@ const MANIFEST = [
       { id: 't_top', x: 0, y: -25, orientation: 'n' },
       { id: 't_bottom', x: 0, y: 25, orientation: 's' },
     ],
+    // The box is drawn without leads; the terminals sit 5 units off it.
+    extraPrimitives: [lead(0, -25, -20), lead(0, 20, 25)],
   },
   {
     id: 'thermal-overload',
@@ -899,6 +931,7 @@ const MANIFEST = [
   },
   {
     id: 'vfd',
+    terminalCurrents: { t_in: 'ac', t_out: 'ac' },
     name: '变频器 (VFD)',
     category: 'motor-control',
     description: 'Variable Frequency Drive — 异步电动机调速。',
@@ -921,6 +954,7 @@ const MANIFEST = [
   },
   {
     id: 'soft-starter',
+    terminalCurrents: { t_in: 'ac', t_out: 'ac' },
     name: '软启动器',
     category: 'motor-control',
     description: '电机软启动器 (晶闸管降压启动)。',
@@ -998,6 +1032,7 @@ const MANIFEST = [
   },
   {
     id: 'dc-combiner',
+    terminalCurrents: { t_s1: 'dc', t_s2: 'dc', t_s3: 'dc', t_s4: 'dc', t_dc: 'dc' },
     auxTerminals: { pe: [25, 0] },
     name: '直流汇流箱',
     category: 'renewable',
@@ -1489,6 +1524,7 @@ const MANIFEST = [
   },
   {
     id: 'ups',
+    terminalCurrents: { t_in: 'ac', t_out: 'ac' },
     auxTerminals: { pe: [24, 0], n: [-24, 0] },
     name: '不间断电源 (UPS)',
     category: 'source',
@@ -1511,6 +1547,7 @@ const MANIFEST = [
   },
   {
     id: 'power-supply',
+    terminalCurrents: { t_ac: 'ac', t_dc: 'dc' },
     name: '开关电源 (PS)',
     category: 'source',
     description: 'AC→DC 开关电源 / 直流电源模块。t_ac 上(~), t_dc 下(=)。',
@@ -1706,7 +1743,7 @@ const MANIFEST = [
     source: { kind: 'elmt', path: '10_allpole/200_fuses_protective_gears/11_circuit_breakers/disjoncteur4.elmt' },
     terminals: threePole(-20, 20),
     state: [{ name: 'open', type: 'boolean', default: false, label: '断开' }],
-    params: [{ name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true }],
+    params: [{ name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true }, TRIP_CURVE],
     label: { x: 26, y: -2, anchor: 'start' },
     diagramTypes: ['circuit'],
   },
@@ -1894,7 +1931,7 @@ const MANIFEST = [
       ...neutralPole(-10, -30, 20),
     ],
     state: [{ name: 'open', type: 'boolean', default: false, label: '断开' }],
-    params: [{ name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true }],
+    params: [{ name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true }, TRIP_CURVE],
     label: { x: 16, y: -6, anchor: 'start' },
     diagramTypes: ['circuit'],
   },
@@ -2628,6 +2665,13 @@ function finalize(entry, { svgBody, terminalLabelsSvg, bbox, terminals, sourceMe
     terminals = terminals.map((t) =>
       entry.terminalLabels[t.id] !== undefined ? { ...t, label: entry.terminalLabels[t.id] } : t,
     );
+  }
+
+  if (entry.terminalCurrents) {
+    for (const id of Object.keys(entry.terminalCurrents)) {
+      if (!terminals.some((t) => t.id === id)) throw new Error(`${entry.id}: terminalCurrents names unknown terminal ${id}`);
+    }
+    terminals = terminals.map((t) => (entry.terminalCurrents[t.id] ? { ...t, current: entry.terminalCurrents[t.id] } : t));
   }
 
   const auxTerminals = buildAuxTerminals(entry, terminals, vb);

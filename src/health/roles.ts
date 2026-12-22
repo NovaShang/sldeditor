@@ -182,3 +182,13 @@ export const OPERATED_KINDS: Readonly<Record<string, readonly OperatorFamily[]>>
   'overload-contact-break': ['protection'],
   'overload-contact-make': ['protection'],
 };
+
+/**
+ * A device tag as written on a circuit diagram, reduced to what identifies
+ * the device: first line, trimmed, leading dash dropped (IEC 81346 writes
+ * "-KM1"; "KM1" is the same device), case-insensitive. Empty → no tag.
+ */
+export function normalizeTag(name: string | undefined): string {
+  const first = (name ?? '').split(/\r\n|\r|\n/)[0];
+  return first.trim().replace(/^[-\u2212\u2013]+/, '').trim().toLowerCase();
+}

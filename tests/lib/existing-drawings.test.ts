@@ -11,8 +11,9 @@
  * A diff here means somebody's finished drawing changed. Only update a
  * snapshot for a deliberate correction of a symbol, and say which one.
  *
- * Deliberate so far: the energy meter's leads now reach its frame (they
- * stopped 4 units short), which adds two short lines and moves nothing.
+ * Deliberate so far: the energy meter and the motor starter got the leads
+ * between their frame and their terminals, a gap of 4 and 5 units that read
+ * as a broken connection. Two short lines each; nothing else moved.
  *
  * @vitest-environment jsdom
  */

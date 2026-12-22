@@ -28,6 +28,7 @@ vi.hoisted(() => {
 
 import { useEditorStore } from '../../src/store';
 import { dropElement, dropElementFromTerminal } from '../../src/canvas/drop-on-bus';
+import { LIBRARY } from '../../src/compiler';
 import { newCircuitTag } from '../../src/store/id-allocator';
 import type { DiagramFile, Element } from '../../src/model';
 
@@ -54,6 +55,8 @@ describe('circuit diagram: placed devices are tagged', () => {
     expect(place('motor-breaker-3p').name).toBe('-Q3');
     expect(place('contactor-3p')).toMatchObject({ id: 'KM1', name: '-KM1' });
     expect(place('contactor-3p').name).toBe('-KM2');
+    expect(place('relay-coil').name).toBe('-KM1');
+    expect(place('relay-coil').name).toBe('-KM2');
     expect(place('relay-coil').name).toBe('-K1');
     expect(place('time-relay').name).toBe('-KT1');
     expect(place('fuse').name).toBe('-F1');
@@ -86,7 +89,8 @@ describe('circuit diagram: placed devices are tagged', () => {
     expect(place('terminal-block').name).toBe('-X2');
     expect(place('breaker-3p').name).toBe('-Q2');
     expect(place('push-button').name).toBe('-S2');
-    // -KM1 is not a -K tag.
+    // The new contactor's coil, and then a relay: -KM1 is not a -K tag.
+    expect(place('relay-coil').name).toBe('-KM2');
     expect(place('relay-coil').name).toBe('-K1');
   });
 
@@ -104,10 +108,23 @@ describe('circuit diagram: placed devices are tagged', () => {
     expect(new Set(useEditorStore.getState().diagram.elements.map((e) => e.id)).size).toBe(3);
   });
 
-  it('leaves contacts, and callers that name the device, alone', () => {
-    const contact = place('make-contact');
-    expect(contact.name).toBeUndefined();
-    expect(contact.id).toBe('make-contact1');
+  it('a coil takes the tag its contacts are waiting with', () => {
+    expect(place('make-contact')).toMatchObject({ id: 'K1', name: '-K1' });
+    expect(place('on-delay-make-contact').name).toBe('-KT1');
+    expect(place('contactor-3p').name).toBe('-KM1');
+    expect(place('overload-contact-break').name).toBe('-F1');
+    // Main contacts first, then the auxiliary one; each tag has one coil.
+    expect(place('relay-coil')).toMatchObject({ id: 'KM1_2', name: '-KM1' });
+    expect(place('relay-coil').name).toBe('-K1');
+    expect(place('relay-coil').name).toBe('-K2');
+    expect(place('time-relay').name).toBe('-KT1');
+    expect(place('time-relay').name).toBe('-KT2');
+    // A fuse is not what operates 95-96; the overload relay is.
+    expect(place('fuse').name).toBe('-F2');
+    expect(place('overload-relay-3p').name).toBe('-F1');
+  });
+
+  it('leaves callers that name the device alone', () => {
     expect(place('contactor-3p', { name: '-KM9' }).name).toBe('-KM9');
     expect(newCircuitTag(circuit(), 'earth')).toBeNull();
   });
@@ -139,12 +156,44 @@ describe('circuit diagram: every placement path tags', () => {
   });
 });
 
-describe('single-line diagram: unchanged', () => {
-  it('mints ids as before and names nothing', () => {
+describe('single-line diagram', () => {
+  beforeEach(() => {
     useEditorStore.getState().setDiagram({ version: '1', elements: [], wires: [] });
+  });
+
+  it('mints ids as before and names nothing', () => {
     expect(place('breaker')).toMatchObject({ id: 'QF1' });
     expect(place('breaker').name).toBeUndefined();
-    expect(place('breaker-3p').id).toBe('breaker-3p1');
+    expect(place('contactor')).toMatchObject({ id: 'KM1' });
     expect(place('contactor').name).toBeUndefined();
   });
+
+  it('counts on past a name somebody typed', () => {
+    place('energy-meter', { name: 'P2 main' });
+    expect(place('energy-meter').id).toBe('P3');
+  });
+
+  it('prints an RCD\'s 30 mA from the start, and lets a caller set its own', () => {
+    expect(place('rcd')).toMatchObject({ id: 'F1', params: { IDn: 30 } });
+    expect(place('rcd', { params: { IDn: 300 } }).params).toEqual({ IDn: 300 });
+    expect(place('breaker').params).toBeUndefined();
+  });
+});
+
+describe('no device is printed under its library id', () => {
+  for (const type of ['sld', 'circuit'] as const) {
+    it(`${type}: every symbol gets a short designation of its own`, () => {
+      useEditorStore.getState().setDiagram({ version: '1', meta: { diagramType: type }, elements: [], wires: [] });
+      const kinds = [...LIBRARY.keys()].filter((k) => k !== 'busbar');
+      const shown = [...kinds, ...kinds].map((k) => {
+        const el = place(k);
+        return (el.name ?? el.id).replace(/^-/, '');
+      });
+      for (const s of shown) expect(s).toMatch(/^[A-Z]{1,3}\d+$/);
+      // Unique, but for coils taking the tag of the contacts drawn for them.
+      const coils = kinds.filter((k) => ['relay-coil', 'time-relay', 'thermal-overload', 'overload-relay-3p', 'motor-breaker-3p'].includes(k));
+      const twice = shown.length - new Set(shown).size;
+      expect(twice).toBeLessThanOrEqual(type === 'circuit' ? coils.length * 2 : 0);
+    });
+  }
 });

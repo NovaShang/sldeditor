@@ -30,6 +30,13 @@ export interface LibraryTerminal {
    * Instances may override it (`Element.pinLabels`).
    */
   label?: string;
+  /**
+   * Kind of current on this terminal, where the device itself fixes it: the
+   * two sides of an inverter, a PV module, a battery. Absent = depends on the
+   * circuit (a breaker, a load) or not known. Named while wiring, and read by
+   * the drawing check.
+   */
+  current?: 'ac' | 'dc';
 }
 
 /**
@@ -90,6 +97,12 @@ export interface LibraryParamField {
   /** When true, the value (with unit) appears as a structural label on the
    *  canvas next to the symbol — see `AnnotationLayer`. Off by default. */
   showOnCanvas?: boolean;
+  /** The values to choose from, for a `string` param with a closed set
+   *  (a breaker's trip curve: B, C, D, K, Z). */
+  options?: string[];
+  /** Name of the param this one is printed in front of, as one marking: trip
+   *  curve `C` with `In` 16 reads "C16". Alone, it prints as it is. */
+  prefixes?: string;
 }
 
 /**

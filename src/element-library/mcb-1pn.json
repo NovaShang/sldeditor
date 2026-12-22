@@ -65,6 +65,20 @@
       "type": "number",
       "unit": "A",
       "showOnCanvas": true
+    },
+    {
+      "name": "tripCurve",
+      "label": "脱扣曲线",
+      "type": "string",
+      "options": [
+        "B",
+        "C",
+        "D",
+        "K",
+        "Z"
+      ],
+      "prefixes": "In",
+      "showOnCanvas": true
     }
   ],
   "label": {

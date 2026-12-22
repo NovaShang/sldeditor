@@ -12,13 +12,15 @@
       "id": "t_ac",
       "x": -20,
       "y": -40,
-      "orientation": "n"
+      "orientation": "n",
+      "current": "ac"
     },
     {
       "id": "t_dc",
       "x": -20,
       "y": 0,
-      "orientation": "s"
+      "orientation": "s",
+      "current": "dc"
     }
   ],
   "auxTerminals": [

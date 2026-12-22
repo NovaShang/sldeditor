@@ -92,6 +92,13 @@ export function displayPowerUnit(value: number | undefined, unit: string): strin
   return abs >= 0.001 ? at.family.units[1] : at.family.units[0];
 }
 
+/** The unit an empty rating field starts in: kW, kVA or kvar for the params
+ *  stored in mega-units, the stored unit for the rest. */
+export function entryPowerUnit(unit: string): string {
+  const at = locate(unit);
+  return at && at.step === 2 ? at.family.units[1] : unit;
+}
+
 /**
  * Canvas / export label text for a param value: `${value}${unit}`, with a
  * small mega-unit power spelled out in the smaller unit.
