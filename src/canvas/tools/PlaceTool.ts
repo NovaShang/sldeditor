@@ -5,7 +5,7 @@
  *
  * Two interaction paths:
  *   1. Press on empty space (or near a bus body) → drops at cursor; near-bus
- *      auto-tap via `dropElement`.
+ *      auto-tap via `dropElement`. A finger drops on release instead.
  *   2. Press on an existing terminal (incl. busbar virtual `tap`) → drag-place.
  *      Ghost follows the cursor with a dashed wire previewing the connection
  *      back to the source terminal. On release we create the element and add
@@ -21,21 +21,15 @@
 import { useEditorStore } from '../../store';
 import { dropElement, dropElementFromTerminal, type DropResult } from '../drop-on-bus';
 import { hitTerminal } from '../hit-test';
-import { disarmPlaceOnPhone } from '../touch';
+import { releasedOffCanvas } from '../touch';
 import type { Tool } from './types';
 
 const GRID = 10;
 
-// On touch, the click-to-drop path commits in onPointerDown. Disarming
-// `placeKind` there reopens the LibraryPopover mid-gesture, and the
-// synthesized click event for the same tap then hit-tests against the
-// freshly-rendered library item — arming a different kind. Defer the
-// disarm to a macrotask after pointerup so the click dispatches to the
-// canvas first.
-let disarmOnUp = false;
-function scheduleDisarm(): void {
-  setTimeout(() => disarmPlaceOnPhone(), 0);
-}
+// Touch: the finger that is about to place a symbol. The drop waits for the
+// release, so the first finger of a pinch never leaves a symbol behind, and a
+// finger that slides sees the ghost and can still choose the spot.
+let touchId: number | null = null;
 
 export const PlaceTool: Tool = {
   id: 'place',
@@ -49,7 +43,7 @@ export const PlaceTool: Tool = {
     const store = useEditorStore.getState();
     store.setPlaceFromTerminal(null);
     store.setCursorSvg(null);
-    disarmOnUp = false;
+    touchId = null;
   },
 
   onPointerDown(e, ctx) {
@@ -77,8 +71,12 @@ export const PlaceTool: Tool = {
     }
 
     const pt = ctx.viewport.screenToSvg(e.clientX, e.clientY);
+    if (e.pointerType === 'touch') {
+      touchId = e.pointerId;
+      useEditorStore.getState().setCursorSvg([snap(pt[0]), snap(pt[1])]);
+      return;
+    }
     stamp(dropElement(placeKind, pt));
-    disarmOnUp = true;
   },
 
   onPointerMove(e, ctx) {
@@ -95,13 +93,15 @@ export const PlaceTool: Tool = {
       if (!placeKind) return;
       const pt = ctx.viewport.screenToSvg(e.clientX, e.clientY);
       stamp(dropElementFromTerminal(placeKind, from, pt));
-      scheduleDisarm();
+      if (e.pointerType === 'touch') store.setCursorSvg(null);
       return;
     }
-    if (disarmOnUp) {
-      disarmOnUp = false;
-      scheduleDisarm();
-    }
+    if (touchId === null || e.pointerId !== touchId) return;
+    touchId = null;
+    // No hover on touch: a ghost left behind would sit on the new symbol.
+    store.setCursorSvg(null);
+    if (!store.placeKind || releasedOffCanvas(e, ctx)) return;
+    stamp(dropElement(store.placeKind, ctx.viewport.screenToSvg(e.clientX, e.clientY)));
   },
 
   onPointerLeave() {
@@ -117,7 +117,7 @@ export const PlaceTool: Tool = {
     const store = useEditorStore.getState();
     store.setPlaceFromTerminal(null);
     store.setCursorSvg(null);
-    disarmOnUp = false;
+    touchId = null;
   },
 };
 

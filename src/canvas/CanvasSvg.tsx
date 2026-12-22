@@ -27,7 +27,9 @@ import { addContactItems } from '../components/contact-actions';
 import { openQuickInsert } from '../components/quick-insert-state';
 import { useT } from '../i18n';
 import { hasContent } from '../model';
-import { useEditorStore } from '../store';
+import { useEditorStore, type ToolId } from '../store';
+import { isCoarsePointer } from '../hooks/use-media-query';
+import { useRefitOnRotate } from './useRefitOnRotate';
 import { setViewportApi } from './viewport-bus';
 import { dropElement } from './drop-on-bus';
 import { selectAll } from './select-all';
@@ -61,6 +63,8 @@ import { useTools } from './useTools';
 import { useViewport } from './useViewport';
 import { isInTextEntry } from '../lib/text-entry';
 
+const DRAWING_TOOLS: ReadonlySet<ToolId> = new Set(['wire', 'busbar', 'junction', 'place']);
+
 const IS_MAC =
   typeof navigator !== 'undefined' && /Mac|iP(ad|hone|od)/.test(navigator.platform);
 const MOD = IS_MAC ? '⌘' : 'Ctrl+';
@@ -88,6 +92,7 @@ export function CanvasSvg() {
   const viewport = useViewport(hostRef, groupRef);
   useTools(hostRef, viewport);
   useHoverHighlight(hostRef);
+  useRefitOnRotate(hostRef, viewport);
   useEffect(() => {
     setViewportApi(viewport);
     return () => setViewportApi(null);
@@ -313,6 +318,10 @@ export function CanvasSvg() {
         data = null;
         timer = undefined;
         if (!d) return;
+        // A drawing tool has no menu: there a long press only meant "leave the
+        // tool", the touch twin of right-click. A finger held still is somebody
+        // aiming, and on touch the tool strip has a Done button.
+        if (isCoarsePointer() && DRAWING_TOOLS.has(useEditorStore.getState().activeTool)) return;
         // Cancel the active tool's in-progress gesture so the long-press
         // doesn't double as a drag commit when the user releases.
         dispatchSyntheticPointerCancel(host, d.pointerId);

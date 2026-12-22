@@ -35,16 +35,19 @@ import {
   useBottomBar,
   useReportBarWidth,
 } from '../hooks/bottom-bar';
+import { atLeast, useEditorTier } from '../hooks/editor-tier';
 import { usePanels } from '../hooks/use-panels';
 import { useHostActions } from '../hooks/use-host-actions';
 import { useNotice } from '../hooks/use-notice';
 import { useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
 import { touchKey } from '../i18n/touch-terms';
-import { useCoarsePointer } from '../hooks/use-media-query';
+import { useCoarsePointer, usePhoneLandscape } from '../hooks/use-media-query';
 import { cn } from '../lib/utils';
 import { annotationKind, isCircuitDiagram } from '../model';
 import { soleSelectedAnnotation, useEditorStore, type ToolId } from '../store';
+import { finishDrawingOnPhone } from '../canvas/touch';
+import { TouchToolStrip, TouchUndo } from './TouchToolStrip';
 import { ViewMenuButton } from './ViewToolbar';
 
 interface ToolDef {
@@ -191,6 +194,10 @@ const TOOLS: ToolDef[] = [
 
 /** The free-drawing cluster, in menu order. */
 const DRAWING_TOOLS = TOOLS.filter((d) => d.drawing);
+/** What the landscape property column takes at the end edge, px. */
+const SIDE_PANEL_ROOM = 236;
+/** The undo button beside the bar, with its gap, px. */
+const SIDE_UNDO_ROOM = 52;
 /** Everything that stays on the bar itself. */
 const BAR_TOOLS = TOOLS.filter((d) => !d.drawing);
 
@@ -372,7 +379,16 @@ export function FloatingToolbar() {
   // on a narrow phone the outline toggle and then the Junction tool fold into
   // More, then the buttons narrow, then the labels go (see `denseBarFit`).
   // Its items: outline + tools + Draw + More + View.
-  const dense = denseBarFit(barToolList.length + 4, unifiedBar ? width : null);
+  // On a phone's side it stops short of the property column (w-56 + margins),
+  // whether or not that is open: a bar that moves is a bar one misses.
+  const landscape = usePhoneLandscape();
+  const coarse = useCoarsePointer();
+  // The library is a full-canvas picker here, gone once a symbol is picked
+  // (see LibraryPopover); elsewhere it stays docked beside the canvas.
+  const tier = useEditorTier();
+  const picker = atLeast(tier, 'dense') || landscape;
+  const barRoom = width != null && landscape ? width - SIDE_PANEL_ROOM - SIDE_UNDO_ROOM : width;
+  const dense = denseBarFit(barToolList.length + 4, unifiedBar ? barRoom : null);
   const foldOutline = unifiedBar && dense.fold >= 1;
   const foldedTool = unifiedBar && dense.fold >= 2
     ? (barToolList.find((d) => d.id === 'junction') ?? null)
@@ -383,6 +399,9 @@ export function FloatingToolbar() {
   // Centred in the editor when that clears both side pieces, otherwise slid
   // towards the roomier side.
   const center = width == null || unifiedBar ? null : barCenter(widths, width);
+
+  // Wire and Place stay in hand on touch; the strip says so and is the way out.
+  const strip = coarse && (active === 'wire' || (active === 'place' && placeKind != null));
 
   const isToolActive = (def: ToolDef): boolean => active === def.switchTo;
 
@@ -408,24 +427,34 @@ export function FloatingToolbar() {
         // phone screen a menu can reach the top edge, and a transient menu
         // must not slide under the host's floating top bar (same reasoning
         // as ViewToolbarExpanded's z-50).
-        'pointer-events-none absolute z-20 has-[.ole-upward-popover]:z-50 flex w-max -translate-x-1/2 rtl:translate-x-1/2 flex-col items-center gap-1.5',
-        center == null && 'start-1/2',
+        'pointer-events-none absolute z-20 has-[.ole-upward-popover]:z-50 flex w-max gap-1.5',
+        landscape ? 'flex-row items-end' : 'flex-col items-center',
+        !landscape && '-translate-x-1/2 rtl:translate-x-1/2',
+        center == null && !landscape && 'start-1/2',
       )}
       style={{
         bottom: 'calc(0.75rem + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px))',
-        insetInlineStart: center == null ? undefined : center,
+        insetInlineStart: landscape
+          ? 'calc(0.75rem + var(--ole-edge-start))'
+          : center == null
+            ? undefined
+            : center,
       }}
     >
       {notice ? (
         // A result notice wins over the tool hint, at every width.
         <div
           role="status"
-          className="ole-glass pointer-events-none flex items-center rounded-full border border-border px-3 py-1 text-xs text-foreground shadow-sm"
+          className={cn(
+            'ole-glass pointer-events-none flex items-center rounded-full border border-border px-3 py-1 text-xs text-foreground shadow-sm',
+            landscape && 'absolute bottom-full start-0 mb-1.5',
+          )}
         >
           {notice}
         </div>
       ) : (
-        showHint && (
+        showHint &&
+        !strip && (
           <div
             className={cn(
               'pointer-events-none transition-opacity duration-150',
@@ -435,6 +464,19 @@ export function FloatingToolbar() {
             <ToolHint />
           </div>
         )
+      )}
+      {!landscape && coarse && (strip || unifiedBar) && (
+        // `w-0 min-w-full`: as wide as the bar, never the reason it is wider.
+        <div
+          className={cn(
+            'flex items-end justify-end gap-1.5',
+            unifiedBar ? 'w-0 min-w-full' : 'max-w-sm',
+          )}
+        >
+          {strip && <TouchToolStrip picker={picker} unified={unifiedBar} />}
+          {/* On a phone the strip needs Redo's room; More has it too. */}
+          {unifiedBar && <TouchUndo redo={!strip || !picker} />}
+        </div>
       )}
       <DenseSlotContext.Provider value={{ button: dense.button, labels: dense.labels }}>
       <div
@@ -465,6 +507,13 @@ export function FloatingToolbar() {
                 stacked={unifiedBar}
                 description={tip}
                 onClick={() => {
+                  if (coarse && unifiedBar) {
+                    // Pan is also how a tool is put down. Place always asks
+                    // what to place: arming the last symbol unseen is how a
+                    // second copy of it used to land on the canvas.
+                    if (def.id === 'pan' && active !== 'pan') return finishDrawingOnPhone();
+                    if (def.id === 'place' && picker) return setTool('place', { placeKind: null });
+                  }
                   setTool(def.switchTo, {
                     placeKind:
                       def.presetPlaceKind !== undefined ? def.presetPlaceKind : undefined,
@@ -520,6 +569,13 @@ export function FloatingToolbar() {
         {unifiedBar && <ViewMenuButton stacked />}
       </div>
       </DenseSlotContext.Provider>
+      {/* On a phone's side height is what is short: beside the bar, not above. */}
+      {landscape && <TouchUndo redo={false} />}
+      {landscape && strip && (
+        <div className="flex w-60 max-w-[calc(100vw-1.5rem)]">
+          <TouchToolStrip picker={picker} unified />
+        </div>
+      )}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { FlipHorizontal, ListPlus, RotateCw, Spline, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Tooltip } from './ui/tooltip';
+import { useCoarsePointer } from '../hooks/use-media-query';
 import { useT } from '../i18n';
 import { useEditorStore } from '../store';
 import { COLOR_ORDER, inkClass } from '../lib/colors';
@@ -21,7 +22,7 @@ import type { LocaleKey } from '../i18n/messages';
 import { isTypingKeyEvent } from '../lib/text-entry';
 import { useContextMenu } from './ContextMenu';
 import { addContactItems, addContactSource } from './contact-actions';
-import { placeContextualToolbar } from './contextual-toolbar-place';
+import { placeContextualToolbar, type ScreenBox } from './contextual-toolbar-place';
 import { getInspectorSheetTop } from './inspector-sheet';
 import { measureSelection } from './selection-box';
 
@@ -40,6 +41,23 @@ const COLOR_LABEL: Record<DiagramColor, LocaleKey> = {
   'green-yellow': 'ctx.colorGreenYellow',
 };
 
+
+/** `box` measured from the free span's left edge. A device lying under the panel
+ *  counts as being at the span's edge, so its toolbar stays reachable. */
+function underPanel(box: ScreenBox, span: { left: number; right: number }): ScreenBox {
+  const within = (x: number) =>
+    x < 0 || x > window.innerWidth ? x : Math.min(Math.max(x, span.left), span.right);
+  return { ...box, left: within(box.left) - span.left, right: within(box.right) - span.left };
+}
+
+/** The horizontal span a docked property panel leaves free, client px. */
+function besidePanel(): { left: number; right: number } {
+  const r = document.querySelector('.ole-right-panel:not(.ole-inspector-sheet)')?.getBoundingClientRect();
+  if (!r) return { left: 0, right: window.innerWidth };
+  return r.left > window.innerWidth / 2
+    ? { left: 0, right: r.left }
+    : { left: r.right, right: window.innerWidth };
+}
 
 export function ContextualToolbar() {
   const t = useT();
@@ -62,6 +80,7 @@ export function ContextualToolbar() {
   const ref = useRef<HTMLDivElement>(null);
   const contactRef = useRef<HTMLButtonElement>(null);
   const contextMenu = useContextMenu();
+  const coarse = useCoarsePointer();
   // Re-evaluated on every document change: renaming a coil makes it (or
   // stops it being) a device contacts can be added to.
   const elements = useEditorStore((s) => s.diagram.elements);
@@ -114,6 +133,9 @@ export function ContextualToolbar() {
 
     let raf = 0;
     let lastTransform = '';
+    // The finger-sized bar is too tall for the default flip line: count its
+    // height, and the top bar it must not slide under.
+    const topClear = coarse ? 64 + el.offsetHeight : undefined;
     const tick = () => {
       const box = measureSelection({
         elements: isElementMode ? selection : [],
@@ -124,14 +146,17 @@ export function ContextualToolbar() {
         // An open inspector sheet (phones) owns the bottom of the screen:
         // keep the toolbar in the band above it, never underneath.
         const sheetTop = getInspectorSheetTop();
+        // Finger-sized buttons over the panel's fields: stay beside it.
+        const span = coarse ? besidePanel() : { left: 0, right: window.innerWidth };
         const { x, y } = placeContextualToolbar(
-          box,
+          underPanel(box, span),
           el.offsetWidth,
           el.offsetHeight,
-          window.innerWidth,
+          span.right - span.left,
           sheetTop != null ? Math.min(window.innerHeight, sheetTop) : window.innerHeight,
+          topClear,
         );
-        const transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+        const transform = `translate3d(${Math.round(x + span.left)}px, ${Math.round(y)}px, 0)`;
         if (transform !== lastTransform) {
           el.style.transform = transform;
           lastTransform = transform;
@@ -141,15 +166,20 @@ export function ContextualToolbar() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [selection, selectedNode, selectedWire, activeTool]);
+  }, [selection, selectedNode, selectedWire, activeTool, coarse]);
 
   const isWireMode = selection.length === 0 && selectedWire != null;
   const isNodeMode = selection.length === 0 && !isWireMode && selectedNode != null;
   const hideTransform = isNodeMode || isWireMode;
   // Junctions carry no `color`, so a node selection has nothing to paint;
   // everything else (elements, buses, the selected wire, annotations) does.
+  // On touch the swatches leave the toolbar when the property panel has the
+  // same row: fewer, larger buttons, and less of the drawing covered. The
+  // panel has none for a multi-selection.
+  const colorInPanel = coarse && selection.length + selectedAnnotations.length <= 1;
   const canColor =
     !isNodeMode &&
+    !colorInPanel &&
     (selection.length > 0 || selectedWire != null || selectedAnnotations.length > 0);
 
   return (
@@ -182,7 +212,7 @@ export function ContextualToolbar() {
             <Button
               variant="ghost"
               size="icon"
-              className="size-7"
+              className="size-7 pointer-coarse:size-11"
               onClick={() => resetWirePath(selectedWire)}
               aria-label={t('ctx.resetWirePath')}
             >
@@ -199,7 +229,7 @@ export function ContextualToolbar() {
               <div className="space-y-0.5">
                 <div>
                   <span className="font-medium">{t('contacts.add')}</span>
-                  <span className="ms-1.5 text-muted-foreground">C</span>
+                  <span className="ms-1.5 text-muted-foreground pointer-coarse:hidden">C</span>
                 </div>
                 <div className="text-muted-foreground">
                   {t('contacts.addHint', { tag: contactSource.tag })}
@@ -211,7 +241,7 @@ export function ContextualToolbar() {
               ref={contactRef}
               variant="ghost"
               size="icon"
-              className="size-7"
+              className="size-7 pointer-coarse:size-11"
               onClick={openContacts}
               aria-label={t('contacts.add')}
               aria-haspopup="menu"
@@ -229,7 +259,7 @@ export function ContextualToolbar() {
               <div className="space-y-0.5">
                 <div>
                   <span className="font-medium">{t('ctx.rotate')}</span>
-                  <span className="ms-1.5 text-muted-foreground">R</span>
+                  <span className="ms-1.5 text-muted-foreground pointer-coarse:hidden">R</span>
                 </div>
                 <div className="text-muted-foreground">{t('ctx.rotateHint')}</div>
               </div>
@@ -238,7 +268,7 @@ export function ContextualToolbar() {
             <Button
               variant="ghost"
               size="icon"
-              className="size-7"
+              className="size-7 pointer-coarse:size-11"
               onClick={() => rotate(90)}
               aria-label={t('ctx.rotate')}
             >
@@ -250,7 +280,7 @@ export function ContextualToolbar() {
               <div className="space-y-0.5">
                 <div>
                   <span className="font-medium">{t('ctx.mirror')}</span>
-                  <span className="ms-1.5 text-muted-foreground">M</span>
+                  <span className="ms-1.5 text-muted-foreground pointer-coarse:hidden">M</span>
                 </div>
                 <div className="text-muted-foreground">{t('ctx.mirrorHint')}</div>
               </div>
@@ -259,7 +289,7 @@ export function ContextualToolbar() {
             <Button
               variant="ghost"
               size="icon"
-              className="size-7"
+              className="size-7 pointer-coarse:size-11"
               onClick={() => mirror()}
               aria-label={t('ctx.mirrorTitle')}
             >
@@ -284,7 +314,7 @@ export function ContextualToolbar() {
                   type="button"
                   onClick={() => setColor(c)}
                   aria-label={t(COLOR_LABEL[c])}
-                  className="ole-swatch flex size-5 items-center justify-center rounded-md transition-colors hover:bg-accent"
+                  className="ole-swatch flex size-5 pointer-coarse:size-8 items-center justify-center rounded-md transition-colors hover:bg-accent"
                 >
                   {/* The dot must show what the canvas will actually do, and
                       the canvas themes by a `.dark` CLASS, not color-scheme —
@@ -295,7 +325,7 @@ export function ContextualToolbar() {
                       exactly what an uncoloured object does. */}
                   <span
                     aria-hidden
-                    className={`size-3 rounded-full border border-border ${
+                    className={`size-3 pointer-coarse:size-5 rounded-full border border-border ${
                       c === 'green-yellow' ? 'ole-pe-swatch' : `bg-current ${inkClass(c) ?? ''}`
                     }`}
                   />
@@ -311,7 +341,7 @@ export function ContextualToolbar() {
           <div className="space-y-0.5">
             <div>
               <span className="font-medium">{t('ctx.delete')}</span>
-              <span className="ms-1.5 text-muted-foreground">Del</span>
+              <span className="ms-1.5 text-muted-foreground pointer-coarse:hidden">Del</span>
             </div>
             <div className="text-muted-foreground">
               {isWireMode
@@ -326,7 +356,7 @@ export function ContextualToolbar() {
         <Button
           variant="ghost"
           size="icon"
-          className="size-7 text-destructive hover:text-destructive"
+          className="size-7 text-destructive pointer-coarse:ms-2 pointer-coarse:size-11 hover:text-destructive"
           onClick={() =>
             isWireMode ? delWire() : isNodeMode ? delNode() : del()
           }

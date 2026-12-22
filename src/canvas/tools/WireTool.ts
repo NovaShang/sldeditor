@@ -13,6 +13,9 @@
  * The press→release resolution lives in `../wire-drag` and is shared with the
  * SelectTool's drag-a-wire-from-a-selected-terminal gesture.
  *
+ * The tool stays active after a wire, on touch too: the next drag from a pin is
+ * the next wire.
+ *
  * Activating the tool sets `.tool-wire` on the canvas root, which the CSS uses
  * to reveal device terminals (junctions and buses are always hittable).
  */
@@ -26,9 +29,16 @@ import {
   elementUnder,
   type DragTarget,
 } from '../wire-drag';
-import { exitToPanOnPhone } from '../touch';
 import { publishWireTarget } from '../wire-target-bus';
 import type { Tool } from './types';
+
+function dropWireDrag(): void {
+  const store = useEditorStore.getState();
+  store.setWireFromTerminal(null);
+  store.setWireDragFrom(null);
+  store.setCursorSvg(null);
+  publishWireTarget(null);
+}
 
 export const WireTool: Tool = {
   id: 'wire',
@@ -39,11 +49,7 @@ export const WireTool: Tool = {
   },
   onDeactivate(ctx) {
     ctx.hostEl.classList.remove('tool-wire');
-    const store = useEditorStore.getState();
-    store.setWireFromTerminal(null);
-    store.setWireDragFrom(null);
-    store.setCursorSvg(null);
-    publishWireTarget(null);
+    dropWireDrag();
   },
 
   onPointerDown(e, ctx) {
@@ -108,14 +114,11 @@ export const WireTool: Tool = {
     };
     if (sameLanding(fromTarget, to)) return;
     store.connectWire(from.spec, to.spec);
-    exitToPanOnPhone();
   },
 
-  onPointerLeave() {
-    const store = useEditorStore.getState();
-    store.setWireFromTerminal(null);
-    store.setWireDragFrom(null);
-    store.setCursorSvg(null);
-    publishWireTarget(null);
-  },
+  onPointerLeave: dropWireDrag,
+
+  // A second finger (pinch) took over. The synthetic cancel has no position,
+  // so it must not be read as a release: that drew a wire to the corner.
+  onPointerCancel: dropWireDrag,
 };

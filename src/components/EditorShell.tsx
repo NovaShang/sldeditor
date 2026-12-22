@@ -4,6 +4,7 @@ import { ElementHoverLabel } from '../canvas/ElementHoverLabel';
 import { tierForWidth, useObservedWidth } from '../hooks/editor-tier';
 import { BottomBarProvider } from '../hooks/bottom-bar-provider';
 import { EditorTierProvider } from '../hooks/use-editor-tier';
+import { usePhoneLandscape } from '../hooks/use-media-query';
 import { useEditorStore } from '../store';
 import { ContextMenuHost } from './ContextMenu';
 import { ContextualToolbar } from './ContextualToolbar';
@@ -79,6 +80,9 @@ export function EditorShell() {
   // this component's own ref attaches. A child component's layout effect
   // would fire before the parent's ref is set, so the first read is null.
   const width = useObservedWidth(rootRef);
+  // A phone on its side keeps the phone's one bar: Pan is its resting tool,
+  // and the property column stands where the view toolbar would be.
+  const landscape = usePhoneLandscape();
   return (
     <ContextMenuHost>
       <div
@@ -86,7 +90,10 @@ export function EditorShell() {
         className="relative h-full w-full overflow-hidden bg-background text-foreground"
       >
         <EditorTierProvider width={width}>
-          <BottomBarProvider width={width} tier={width == null ? 'full' : tierForWidth(width)}>
+          <BottomBarProvider
+            width={width}
+            tier={landscape ? 'dense' : width == null ? 'full' : tierForWidth(width)}
+          >
             <CanvasSvg />
             {readOnly ? (
               // View-only: canvas + zoom/fit controls + hover labels, no editing

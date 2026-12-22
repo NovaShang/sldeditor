@@ -48,7 +48,7 @@ const st = () => useEditorStore.getState();
 
 beforeEach(() => {
   window.matchMedia = ((query: string) => ({
-    matches: query.includes('coarse') ? coarse : false,
+    matches: query === '(pointer: coarse)' ? coarse : false,
     media: query,
     onchange: null,
     addEventListener: () => {},

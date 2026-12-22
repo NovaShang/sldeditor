@@ -47,6 +47,7 @@ import {
   worldTolAt,
   elementUnder,
   junctionLanding,
+  touchPinAt,
   type DragTarget,
 } from '../wire-drag';
 import { transformAttr } from '../transform-attr';
@@ -165,6 +166,8 @@ interface MarqueeState {
 interface WireDragState {
   pointerId: number;
   fromRef: WireEnd;
+  /** Touch: the pin's device, selected when the press turns out to be a tap. */
+  tapSelects?: ElementId;
   /** Set when the wire is being pulled out of a circuit rail's body: the
    *  point pressed on the rail (where the tap goes) and the press in screen
    *  px (a release without real movement is a click — select the rail), and
@@ -334,11 +337,18 @@ export const SelectTool: Tool = {
       e.target instanceof Element
         ? e.target.closest('[data-terminal-id]')?.getAttribute('data-terminal-id')
         : null;
-    const termRef = directTerm ? hitTerminal(e.target) : null;
+    // A finger gets the pin of any device, selected or not, and need not hit
+    // the dot itself (see `touchPinAt`).
+    const touch = e.pointerType === 'touch';
+    const termRef = touch
+      ? touchPinAt(e.target, [e.clientX, e.clientY], ctx)
+      : directTerm
+        ? hitTerminal(e.target)
+        : null;
     if (termRef) {
       const dot = termRef.indexOf('.');
       const elemId = dot > 0 ? termRef.slice(0, dot) : '';
-      if (elemId && store.selection.includes(elemId)) {
+      if (elemId && (touch || store.selection.includes(elemId))) {
         e.preventDefault();
         e.stopPropagation();
         if (
@@ -359,7 +369,7 @@ export const SelectTool: Tool = {
           store.setWireDragFrom({ spec: { end: termRef }, world: fromWorld, ref: termRef });
         }
         store.setCursorSvg(ctx.viewport.screenToSvg(e.clientX, e.clientY));
-        wireDrag = { pointerId: e.pointerId, fromRef: termRef };
+        wireDrag = { pointerId: e.pointerId, fromRef: termRef, ...(touch ? { tapSelects: elemId } : {}) };
         return;
       }
     }
@@ -676,6 +686,7 @@ export const SelectTool: Tool = {
       const store = useEditorStore.getState();
       const from = wireDrag.fromRef;
       const railPress = wireDrag.railPress;
+      const tapSelects = wireDrag.tapSelects;
       wireDrag = null;
       ctx.hostEl.classList.remove('tool-wire');
       store.setWireFromTerminal(null);
@@ -710,7 +721,10 @@ export const SelectTool: Tool = {
         if (useEditorStore.getState().diagram !== before) emitGesture('rail_branch');
         return;
       }
-      if (sameLanding(fromTarget, to)) return;
+      if (sameLanding(fromTarget, to)) {
+        if (tapSelects) store.setSelection([tapSelects]);
+        return;
+      }
       store.connectWire({ end: from }, to.spec);
       return;
     }

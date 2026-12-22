@@ -8,12 +8,14 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ChevronDown, ChevronUp, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Undo2, X } from 'lucide-react';
 import { getViewportApi } from '../canvas/viewport-bus';
+import { isCoarsePointer, useCoarsePointer } from '../hooks/use-media-query';
 import { useT } from '../i18n';
 import { cn } from '../lib/utils';
 import { useEditorStore } from '../store';
 import {
+  arePointersDown,
   keyboardInset,
   revealDelta,
   setInspectorSheetTop,
@@ -48,24 +50,10 @@ function useKeyboard(): KeyboardInset {
   );
 }
 
-// Fingers / buttons down anywhere on the page, so the auto-pan can wait for
-// a drag that began with the selecting tap to end: moving the canvas under a
-// drag in progress would throw the drag off.
-let pointersDown = 0;
-let tracking = false;
-function trackPointers(): void {
-  if (tracking || typeof window === 'undefined') return;
-  tracking = true;
-  window.addEventListener('pointerdown', () => pointersDown++, true);
-  const up = () => {
-    pointersDown = Math.max(0, pointersDown - 1);
-  };
-  window.addEventListener('pointerup', up, true);
-  window.addEventListener('pointercancel', up, true);
-}
-
 /** Room kept above the selection for its toolbar and the host's top bar. */
 const REVEAL_TOP_PX = 120;
+/** The same on touch, where that toolbar is finger-sized. */
+const REVEAL_TOP_TOUCH_PX = 132;
 /** Gap kept between the selection and the sheet's top edge. */
 const REVEAL_GAP_PX = 16;
 /** A drag on the handle further than this collapses / expands the sheet. */
@@ -89,8 +77,10 @@ export function InspectorSheet({
   const selectedWire = useEditorStore((s) => s.selectedWire);
   const selectedNode = useEditorStore((s) => s.selectedNode);
   const selectedAnnotations = useEditorStore((s) => s.selectedAnnotations);
+  const coarse = useCoarsePointer();
+  const canUndo = useEditorStore((s) => s.past.length > 0);
+  const undo = useEditorStore((s) => s.undo);
   const clearSelection = useEditorStore((s) => s.clearSelection);
-  trackPointers();
 
   // Publish the top edge for the selection toolbar; withdraw it on close.
   useLayoutEffect(() => {
@@ -127,7 +117,7 @@ export function InspectorSheet({
         annotations: st.selectedAnnotations,
       });
       if (!box) return;
-      const top = canvas.getBoundingClientRect().top + REVEAL_TOP_PX;
+      const top = canvas.getBoundingClientRect().top + (isCoarsePointer() ? REVEAL_TOP_TOUCH_PX : REVEAL_TOP_PX);
       const dy = revealDelta(box, { top, bottom: el.getBoundingClientRect().top - REVEAL_GAP_PX });
       if (dy === 0) return;
       api.setViewport({ ty: api.getViewport().ty - dy });
@@ -143,7 +133,7 @@ export function InspectorSheet({
       window.removeEventListener('pointercancel', onUp, true);
       if (!cancelled) schedule();
     };
-    if (pointersDown > 0) {
+    if (arePointersDown()) {
       window.addEventListener('pointerup', onUp, true);
       window.addEventListener('pointercancel', onUp, true);
     } else {
@@ -232,6 +222,19 @@ export function InspectorSheet({
           <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground/80">
             {count}
           </span>
+        )}
+        {/* The sheet lies over the bottom bar and its undo button. */}
+        {coarse && (
+          <button
+            type="button"
+            onClick={undo}
+            disabled={!canUndo}
+            aria-label={t('tool.undo')}
+            title={t('tool.undo')}
+            className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
+          >
+            <Undo2 className="size-5" />
+          </button>
         )}
         <button
           type="button"
