@@ -8,6 +8,7 @@
 import { useEffect } from 'react';
 import { useEditorStore, type ToolId } from '../store';
 import { isTypingKeyEvent } from '../lib/text-entry';
+import { requestSheetDelete } from '../components/sheet-delete';
 import { openQuickInsertAtPointer } from '../components/quick-insert-state';
 import { isDragging } from './gesture';
 import { finishTextEdit, isTypingTail } from './text-edit';
@@ -198,9 +199,8 @@ export function useKeyboardShortcuts(): void {
             e.preventDefault();
             store.deleteSelectedNode();
           } else if (store.selectedSheet) {
-            // Removes the frame only; what is drawn on it stays put.
             e.preventDefault();
-            store.removeSheet(store.selectedSheet);
+            requestSheetDelete(store.selectedSheet);
           }
           return;
         case 'Escape':

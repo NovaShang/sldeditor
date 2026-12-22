@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useContextMenu, type ContextMenuEntry } from '../components/ContextMenu';
 import { addContactItems } from '../components/contact-actions';
+import { requestSheetDelete } from '../components/sheet-delete';
 import { openQuickInsert } from '../components/quick-insert-state';
 import { useT } from '../i18n';
 import { hasContent } from '../model';
@@ -272,9 +273,8 @@ export function CanvasSvg() {
             const st = useEditorStore.getState();
             // `deleteSelection` covers the mixed set (elements + annotations)
             // in one undo entry. A selected sheet is its own channel
-            // (selecting it cleared the others); removing it keeps its
-            // contents on the canvas.
-            if (sheetSelected) st.removeSheet(sheetSelected);
+            // (selecting it cleared the others).
+            if (sheetSelected) requestSheetDelete(sheetSelected, { x: clientX, y: clientY });
             else if (wireId) {
               st.setSelectedWire(wireId);
               st.deleteSelectedWire();

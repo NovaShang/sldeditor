@@ -39,6 +39,7 @@ import {
 } from '../model';
 import { useEditorStore } from '../store';
 import { Field, SegRow, TextRow } from './PropertyPanel';
+import { requestSheetDelete } from './sheet-delete';
 
 type Box = { minX: number; minY: number; maxX: number; maxY: number };
 
@@ -270,7 +271,13 @@ export function SheetInspector({ sheetId }: { sheetId: string }) {
         {onExportSheet && (
           <ActionButton onClick={() => onExportSheet(sheet.id)}>{t('sheet.export')}</ActionButton>
         )}
-        <ActionButton destructive onClick={() => st().removeSheet(sheet.id)}>
+        <ActionButton
+          destructive
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            requestSheetDelete(sheet.id, { x: r.left, y: r.bottom + 4 });
+          }}
+        >
           {t('sheet.delete')}
         </ActionButton>
       </div>
@@ -321,7 +328,7 @@ function ActionButton({
   destructive,
   children,
 }: {
-  onClick: () => void;
+  onClick: (e: React.MouseEvent<HTMLElement>) => void;
   disabled?: boolean;
   emphasis?: boolean;
   destructive?: boolean;

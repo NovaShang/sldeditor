@@ -23,6 +23,8 @@ import { cn } from '../lib/utils';
 export interface ContextMenuItem {
   type?: 'item';
   label: string;
+  /** A second, quieter line: what choosing this means. */
+  hint?: string;
   shortcut?: string;
   icon?: React.ComponentType<{ className?: string }>;
   onSelect: () => void;
@@ -32,7 +34,13 @@ export interface ContextMenuItem {
 export interface ContextMenuSeparator {
   type: 'separator';
 }
-export type ContextMenuEntry = ContextMenuItem | ContextMenuSeparator;
+/** A line of text above the items: the question they answer. Such a menu takes
+ *  the keyboard: the first answer has the focus, arrows move. */
+export interface ContextMenuLabel {
+  type: 'label';
+  label: string;
+}
+export type ContextMenuEntry = ContextMenuItem | ContextMenuSeparator | ContextMenuLabel;
 
 interface ContextMenuApi {
   open: (x: number, y: number, items: ContextMenuEntry[]) => void;
@@ -99,6 +107,22 @@ export function ContextMenuHost({ children }: { children: ReactNode }) {
     setClamped({ left, top });
   }, [state]);
 
+  const placed = clamped !== null;
+  useEffect(() => {
+    if (state.open && placed && state.items.some((i) => i.type === 'label')) {
+      ref.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true });
+    }
+  }, [state, placed]);
+
+  const onArrow = (e: React.KeyboardEvent) => {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    const all = [...(ref.current?.querySelectorAll<HTMLElement>('[role=menuitem]:not(:disabled)') ?? [])];
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    e.preventDefault();
+    all[(i + step + all.length) % all.length]?.focus();
+  };
+
   useEffect(() => {
     if (!state.open) return;
     const onPointerDown = (e: PointerEvent) => {
@@ -106,7 +130,9 @@ export function ContextMenuHost({ children }: { children: ReactNode }) {
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // This Esc closes the menu; the selection behind it stays.
         e.preventDefault();
+        e.stopPropagation();
         close();
       }
     };
@@ -141,6 +167,7 @@ export function ContextMenuHost({ children }: { children: ReactNode }) {
             visibility: clamped ? 'visible' : 'hidden',
           }}
           onContextMenu={(e) => e.preventDefault()}
+          onKeyDown={onArrow}
         >
           {state.items.map((entry, i) => {
             if (entry.type === 'separator') {
@@ -150,6 +177,13 @@ export function ContextMenuHost({ children }: { children: ReactNode }) {
                   role="separator"
                   className="my-1 h-px bg-border"
                 />
+              );
+            }
+            if (entry.type === 'label') {
+              return (
+                <div key="label" className="max-w-72 px-2 py-1.5 text-xs text-muted-foreground">
+                  {entry.label}
+                </div>
               );
             }
             const Icon = entry.icon;
@@ -175,7 +209,12 @@ export function ContextMenuHost({ children }: { children: ReactNode }) {
               >
                 <span className="flex items-center gap-2">
                   {Icon ? <Icon className="size-4" /> : null}
-                  <span>{entry.label}</span>
+                  <span className="max-w-68">
+                    {entry.label}
+                    {entry.hint && (
+                      <span className="block text-xs text-muted-foreground">{entry.hint}</span>
+                    )}
+                  </span>
                 </span>
                 {/* Keyboard shortcuts mean nothing on a phone or tablet
                     without a keyboard (the long-press menu). */}

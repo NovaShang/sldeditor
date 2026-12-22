@@ -8,7 +8,8 @@ import { usePhoneLandscape } from '../hooks/use-media-query';
 import { finishTextEdit, openTextEditNode } from '../canvas/text-edit';
 import { isTextEntry } from '../lib/text-entry';
 import { useEditorStore } from '../store';
-import { ContextMenuHost } from './ContextMenu';
+import { ContextMenuHost, useContextMenu } from './ContextMenu';
+import { setSheetDeletePrompt } from './sheet-delete';
 import { ContextualToolbar } from './ContextualToolbar';
 import { AnnotationEditToolbar } from './AnnotationEditToolbar';
 import { FloatingToolbar } from './FloatingToolbar';
@@ -86,6 +87,16 @@ function useFocusGuards() {
   }, []);
 }
 
+/** Lets a sheet deletion ask its question with the editor's own menu. */
+function SheetDeletePrompt() {
+  const { open } = useContextMenu();
+  useEffect(() => {
+    setSheetDeletePrompt(open);
+    return () => setSheetDeletePrompt(null);
+  }, [open]);
+  return null;
+}
+
 export function EditorShell() {
   useFocusGuards();
   const readOnly = useEditorStore((s) => s.readOnly);
@@ -99,6 +110,7 @@ export function EditorShell() {
   const landscape = usePhoneLandscape();
   return (
     <ContextMenuHost>
+      <SheetDeletePrompt />
       <div
         ref={rootRef}
         className="relative h-full w-full overflow-hidden bg-background text-foreground"

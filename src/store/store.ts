@@ -413,8 +413,9 @@ export interface EditorState {
    */
   addSheet: (paper: PaperId, orientation: SheetOrientation) => string;
   updateSheet: (id: string, patch: Partial<Omit<Sheet, 'id'>>) => void;
-  /** Delete a sheet. Its contents stay on the canvas. */
-  removeSheet: (id: string) => void;
+  /** Delete a sheet, and with `'delete'` what is drawn on it too (default: it
+   *  stays on the canvas). One undo entry either way. */
+  removeSheet: (id: string, contents?: 'keep' | 'delete') => void;
   /** Move a sheet one place earlier (-1) or later (+1) in page order. */
   reorderSheet: (id: string, dir: -1 | 1) => void;
   /** Move a sheet and everything drawn inside it, one undo entry. */
@@ -546,6 +547,54 @@ export interface EditorState {
  * read-only viewer) behaves byte-for-byte like the editor's — same compile,
  * same selection semantics — without a second implementation to drift.
  */
+
+/** The document without these devices, buses, junctions and annotations, and
+ *  without the wires, bindings and loose joints that go with them. */
+function withoutObjects(
+  d: DiagramFile,
+  internal: InternalModel,
+  ids: ReadonlySet<string>,
+  annIds: ReadonlySet<AnnotationId>,
+): DiagramFile {
+  const elements = d.elements.filter((e) => !ids.has(e.id));
+  const buses = (d.buses ?? []).filter((b) => !ids.has(b.id));
+  const junctions = (d.junctions ?? []).filter((j) => !ids.has(j.id));
+  // Circuit diagrams: a device taken out of a conductor closes it back
+  // up, pole by pole — the inverse of dropping one onto a wire.
+  const healed = isCircuitDiagram(d) ? healSeries(d, internal, ids) : [];
+  const wires = [
+    ...(d.wires ?? []).filter(
+      (w) => !ids.has(endOwner(w.ends[0])) && !ids.has(endOwner(w.ends[1])),
+    ),
+    ...healed,
+  ];
+  // Annotations are a separate channel but share the gesture, so they go
+  // in the same dispatch — one undo entry for the whole mixed selection.
+  const annotations = annIds.size
+    ? (d.annotations ?? []).filter((a) => !annIds.has(a.id))
+    : d.annotations;
+  // Also drop junctions left orphaned by the wires we just removed.
+  const prunedJunctions = pruneOrphanedJunctions(d.wires ?? [], wires, junctions);
+  const layout = d.layout
+    ? Object.fromEntries(
+        Object.entries(d.layout).filter(([k]) => !ids.has(k)),
+      )
+    : undefined;
+  // A binding whose target is gone is dead weight the viewer would have to
+  // skip forever, so it goes with the element.
+  return removeBindingsForTargets(
+    {
+      ...d,
+      elements,
+      buses: buses.length ? buses : undefined,
+      junctions: prunedJunctions.length ? prunedJunctions : undefined,
+      wires: wires.length ? wires : undefined,
+      layout: layout && Object.keys(layout).length ? layout : undefined,
+      annotations: annotations?.length ? annotations : undefined,
+    },
+    ids,
+  );
+}
 
 /**
  * Translate devices, buses, junctions and annotations by per-id deltas (the
@@ -1380,49 +1429,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   deleteSelection: () => {
     const { selection, selectedAnnotations } = get();
     if (selection.length === 0 && selectedAnnotations.length === 0) return;
-    const ids = new Set(selection);
-    const annIds = new Set(selectedAnnotations);
-    const internal = get().internal;
-    get().dispatch((d) => {
-      const elements = d.elements.filter((e) => !ids.has(e.id));
-      const buses = (d.buses ?? []).filter((b) => !ids.has(b.id));
-      const junctions = (d.junctions ?? []).filter((j) => !ids.has(j.id));
-      // Circuit diagrams: a device taken out of a conductor closes it back
-      // up, pole by pole — the inverse of dropping one onto a wire.
-      const healed = isCircuitDiagram(d) ? healSeries(d, internal, ids) : [];
-      const wires = [
-        ...(d.wires ?? []).filter(
-          (w) => !ids.has(endOwner(w.ends[0])) && !ids.has(endOwner(w.ends[1])),
-        ),
-        ...healed,
-      ];
-      // Annotations are a separate channel but share the gesture, so they go
-      // in the same dispatch — one undo entry for the whole mixed selection.
-      const annotations = annIds.size
-        ? (d.annotations ?? []).filter((a) => !annIds.has(a.id))
-        : d.annotations;
-      // Also drop junctions left orphaned by the wires we just removed.
-      const prunedJunctions = pruneOrphanedJunctions(d.wires ?? [], wires, junctions);
-      const layout = d.layout
-        ? Object.fromEntries(
-            Object.entries(d.layout).filter(([k]) => !ids.has(k)),
-          )
-        : undefined;
-      // A binding whose target is gone is dead weight the viewer would have to
-      // skip forever, so it goes with the element.
-      return removeBindingsForTargets(
-        {
-          ...d,
-          elements,
-          buses: buses.length ? buses : undefined,
-          junctions: prunedJunctions.length ? prunedJunctions : undefined,
-          wires: wires.length ? wires : undefined,
-          layout: layout && Object.keys(layout).length ? layout : undefined,
-          annotations: annotations?.length ? annotations : undefined,
-        },
-        ids,
-      );
-    });
+    const { internal } = get();
+    get().dispatch((d) => withoutObjects(d, internal, new Set(selection), new Set(selectedAnnotations)));
     set({
       selection: [],
       selectedAnnotations: [],
@@ -1779,10 +1787,17 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     }));
   },
 
-  removeSheet: (id) => {
+  removeSheet: (id, contents = 'keep') => {
+    const { diagram, internal } = get();
+    const sheet = diagram.sheets?.find((sh) => sh.id === id);
+    if (!sheet) return;
+    const on = contents === 'delete' ? sheetContentIds(diagram, internal, sheet) : null;
     get().dispatch((d) => {
       const sheets = (d.sheets ?? []).filter((sh) => sh.id !== id);
-      const next = { ...d, sheets };
+      const next = {
+        ...(on ? withoutObjects(d, internal, new Set(on.elements), new Set(on.annotations)) : d),
+        sheets,
+      };
       if (sheets.length === 0) delete (next as { sheets?: Sheet[] }).sheets;
       return next;
     });
