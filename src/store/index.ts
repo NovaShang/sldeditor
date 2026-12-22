@@ -2,6 +2,11 @@ export {
   useEditorStore,
   createEditorStore,
   soleSelectedAnnotation,
+  setDraftPersistence,
+  isDraftPersistenceOn,
+  stashDraft,
+  restoreDraftBackup,
+  keepTabDraft,
   type EditorState,
   type ToolId,
   type WireEndSpec,
@@ -15,3 +20,4 @@ export {
   wireIdFromEnds,
 } from './id-allocator';
 export { EditorStoreContext, useCanvasStore, useCanvasStoreApi } from './context';
+export { hasDiagramContent, listDraftBackups, type DraftBackup } from './drafts';

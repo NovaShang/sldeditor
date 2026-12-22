@@ -5,10 +5,11 @@
  * @vitest-environment jsdom
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { FileMenu } from '../../src/components/FileMenu';
+import { useEditorStore } from '../../src/store';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -51,5 +52,74 @@ describe('FileMenu', () => {
     expect(scope).not.toBeNull();
     expect(scope!.classList.contains('ole-inline')).toBe(true);
     expect(host!.contains(scope)).toBe(true);
+  });
+});
+
+describe('replacing a drawing', () => {
+  const busOnly = {
+    version: '1' as const,
+    meta: { title: 'Rail' },
+    elements: [],
+    buses: [{ id: 'b1', layout: { at: [0, 0] as [number, number], span: 200 } }],
+  };
+  const file = { version: '1', meta: { title: 'File' }, elements: [{ id: 'm1', kind: 'load' }] };
+  const title = () => useEditorStore.getState().diagram.meta?.title;
+  const item = (text: string) =>
+    [...host!.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find((b) =>
+      b.textContent!.includes(text),
+    )!;
+  const click = async (el: HTMLElement) => {
+    await act(async () => {
+      el.click();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  };
+
+  beforeEach(() => {
+    const mem = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => void mem.set(k, v),
+      removeItem: (k: string) => void mem.delete(k),
+    });
+    vi.stubGlobal('showOpenFilePicker', async () => [
+      { getFile: async () => ({ name: 'file.json', text: async () => JSON.stringify(file) }) },
+    ]);
+    useEditorStore.getState().setDiagram(busOnly);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(['New', 'Open'])('%s asks first, even with only a bus drawn', async (name) => {
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    const btn = mount(<FileMenu />);
+    await click(btn);
+    await click(item(name));
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(title()).toBe('Rail');
+  });
+
+  it('lists the replaced drawing and brings it back', async () => {
+    vi.stubGlobal('confirm', () => true);
+    const btn = mount(<FileMenu />);
+    await click(btn);
+    await click(item('Open'));
+    expect(title()).toBe('File');
+    expect(useEditorStore.getState().fileSession?.name).toBe('file.json');
+    await click(btn);
+    expect(item('Rail').textContent).toContain('Items: 1');
+    await click(item('Rail'));
+    expect(title()).toBe('Rail');
+    expect(useEditorStore.getState().fileSession).toBeNull();
+  });
+
+  it('does not ask on an empty canvas', async () => {
+    useEditorStore.getState().setDiagram({ version: '1', elements: [] });
+    const ask = vi.fn(() => true);
+    vi.stubGlobal('confirm', ask);
+    const btn = mount(<FileMenu />);
+    await click(btn);
+    await click(item('New'));
+    expect(ask).not.toHaveBeenCalled();
   });
 });

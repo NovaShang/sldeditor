@@ -200,6 +200,17 @@ export type {
 export { useEditorStore, createEditorStore, soleSelectedAnnotation } from './store';
 export type { EditorState } from './store';
 
+// Drafts — the browser-side copy of the drawing and the ring of previous ones,
+// for hosts that open their own documents in the same store.
+export {
+  setDraftPersistence,
+  stashDraft,
+  listDraftBackups,
+  restoreDraftBackup,
+  hasDiagramContent,
+} from './store';
+export type { DraftBackup } from './store';
+
 // ID allocator — for embedding apps (e.g. AI agents) that build elements
 // programmatically and need to mint stable ids without colliding with the
 // existing diagram. `wireIdFromEnds` produces deterministic content-hash
@@ -236,6 +247,7 @@ export {
   useFileActions,
   useFileShortcuts,
   type FileActions,
+  type FileBackupItem,
 } from './hooks/use-file-actions';
 export { ExportMenu } from './components/ExportMenu';
 

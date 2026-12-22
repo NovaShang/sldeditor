@@ -17,7 +17,7 @@
 import { emitGesture } from './gesture-events';
 import { create, type StateCreator } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 import {
   compile,
   type InternalModel,
@@ -99,6 +99,19 @@ import { pruneOrphanedJunctions } from './prune-junctions';
 import { pruneStaleLayout } from '../model/stale-layout';
 import { removeBindingsForTargets } from '../runtime/bindings';
 import { nextContactPins, pinLabelsOnRename, pinLabelsWith } from '../lib/contact-numbers';
+import {
+  DRAFT_KEY,
+  DRAFT_VERSION,
+  hasDiagramContent,
+  loadDraft,
+  peekDraft,
+  pushBackup,
+  pushOwnDraft,
+  readBackup,
+  saveDraft,
+  saveTabDraft,
+  startNewDraft,
+} from './drafts';
 
 const EMPTY_DIAGRAM: DiagramFile = { version: '1', elements: [] };
 /** What every document goes through on its way into the editor. */
@@ -265,6 +278,8 @@ export interface EditorState {
   clipboardPasteIndex: number;
 
   // ---- Mutation API ----------------------------------------------------
+  /** Replace the document: clears undo and forgets the open file, so the next
+   *  save asks where to. The drawing it replaces goes to the draft backups. */
   setDiagram: (diagram: DiagramFile) => void;
   setFileSession: (session: FileSession | null) => void;
   loadDiagramFromFile: (diagram: DiagramFile, session: FileSession) => void;
@@ -743,6 +758,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     set({
       diagram,
       internal: compile(diagram),
+      // Another drawing: saving must not write it into the file that was open.
+      fileSession: null,
       selectedSheet: null,
       past: [],
       future: [],
@@ -2223,38 +2240,154 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   },
 });
 
+type PersistedState = Pick<EditorState, 'diagram' | 'activeTool' | 'placeKind' | 'lastPlaceKind'>;
+
+const persistedState = (s: EditorState): PersistedState => ({
+  diagram: s.diagram,
+  activeTool: s.activeTool,
+  placeKind: s.placeKind,
+  lastPlaceKind: s.lastPlaceKind,
+});
+
+/** False while the host keeps the document elsewhere (`setDraftPersistence`). */
+let draftsOn = true;
+/** This tab's draft: the document last loaded from or written to storage. */
+let draftDoc: DiagramFile = EMPTY_DIAGRAM;
+/** The last write reached no storage, so `draftDoc` is newer than what is stored. */
+let draftUnsaved = false;
+/** The draft as this page found it, until the canvas is first emptied. */
+let inheritedDoc: DiagramFile | null = null;
+
+function adoptDraft(diagram: DiagramFile): void {
+  draftDoc = diagram;
+  draftUnsaved = false;
+  inheritedDoc = hasDiagramContent(diagram) ? diagram : null;
+}
+
+/** Runs on every state change; writes only when the document changed. */
+function persistDraft(s: EditorState): void {
+  // Mid-drag previews are not the document yet; `endGesture` settles them.
+  if (!draftsOn || s.readOnly || s.gestureBase || s.diagram === draftDoc) return;
+  const previous = draftDoc;
+  // Every edit, undo and redo leaves history behind; only `setDiagram` /
+  // `loadDiagramFromFile` arrive with none. So: another drawing took the canvas.
+  const replaced = s.past.length === 0 && s.future.length === 0;
+  if (replaced) {
+    if (
+      hasDiagramContent(previous) &&
+      JSON.stringify(previous) !== JSON.stringify(s.diagram)
+    ) {
+      pushOwnDraft(previous);
+    }
+    startNewDraft();
+    inheritedDoc = null;
+  } else if (inheritedDoc && !hasDiagramContent(s.diagram)) {
+    // "Select all, delete" instead of File > New: undo ends with the page, so
+    // keep the drawing the user came back to. Once per page load, or placing
+    // and undoing one symbol would flush the ring.
+    const fuller = previous.elements.length >= inheritedDoc.elements.length ? previous : inheritedDoc;
+    pushOwnDraft(fuller);
+    startNewDraft();
+    inheritedDoc = null;
+  }
+  draftDoc = s.diagram;
+  draftUnsaved = !saveDraft(persistedState(s));
+}
+
 export const useEditorStore = create<EditorState>()(
   persist(
     createEditorState,
     {
-      name: 'ole-editor',
-      version: 2,
-      // A read-only viewer instance shares this storage key with the editor.
-      // Suppress all writes while read-only so force-seeding a shared diagram
-      // never overwrites the user's autosaved document.
-      storage: createJSONStorage(() => ({
-        getItem: (name) => localStorage.getItem(name),
-        setItem: (name, value) => {
-          if (useEditorStore.getState().readOnly) return;
-          localStorage.setItem(name, value);
-        },
-        removeItem: (name) => localStorage.removeItem(name),
-      })),
-      partialize: (s) => ({
-        diagram: s.diagram,
-        activeTool: s.activeTool,
-        placeKind: s.placeKind,
-        lastPlaceKind: s.lastPlaceKind,
-      }),
+      name: DRAFT_KEY,
+      version: DRAFT_VERSION,
+      storage: {
+        getItem: () => loadDraft() as { state: PersistedState; version: number } | null,
+        setItem: (): void => persistDraft(useEditorStore.getState()),
+        removeItem: () => {},
+      },
+      partialize: persistedState,
       onRehydrateStorage: () => (state) => {
         if (state?.diagram) {
           state.diagram = normalizeLoaded(state.diagram);
           state.internal = compile(state.diagram);
+          adoptDraft(state.diagram);
         }
       },
     },
   ),
 );
+
+// ---- Drafts: public API ----------------------------------------------------
+
+/** The live document is this tab's draft (not a host's or a viewer's). */
+const liveIsDraft = (): boolean => draftsOn && !useEditorStore.getState().readOnly;
+
+/** This tab's draft while something else is on the canvas. */
+function storedDraft(): DiagramFile {
+  return (draftUnsaved ? null : peekDraft()?.state.diagram) ?? draftDoc;
+}
+
+/**
+ * Turn draft storage off for a host that opens a document it keeps itself (a
+ * cloud project): the store then neither reads nor writes any draft. Call it
+ * before `setDiagram`. Turning it back on loads this tab's draft into the
+ * store, with no undo history. No-op when already in that state.
+ */
+export function setDraftPersistence(on: boolean): void {
+  if (on === draftsOn) return;
+  if (!on) {
+    draftsOn = false;
+    return;
+  }
+  const stored = draftUnsaved ? null : loadDraft()?.state.diagram;
+  const unsaved = draftUnsaved;
+  useEditorStore.getState().setDiagram(stored ?? draftDoc);
+  adoptDraft(useEditorStore.getState().diagram);
+  draftUnsaved = unsaved;
+  draftsOn = true;
+}
+
+export const isDraftPersistenceOn = (): boolean => draftsOn;
+
+/**
+ * Put the current draft into the ring of previous drawings. While persistence
+ * is off or the editor is read-only the canvas shows something else, so the
+ * stored draft is taken instead. True when the drawing is in the ring; false
+ * when there is nothing to keep or storage refused it.
+ */
+export function stashDraft(): boolean {
+  if (liveIsDraft()) {
+    const { diagram } = useEditorStore.getState();
+    return hasDiagramContent(diagram) && pushOwnDraft(diagram);
+  }
+  const draft = storedDraft();
+  return hasDiagramContent(draft) && pushBackup(draft, peekDraft()?.draftId, true);
+}
+
+/**
+ * Put a previous drawing back on the canvas; the current one goes into the
+ * ring first. False, with the canvas untouched, when the entry is gone, the
+ * current drawing could not be kept, or the canvas is not showing a draft
+ * (persistence off, read-only).
+ */
+export function restoreDraftBackup(id: string): boolean {
+  if (!liveIsDraft()) return false;
+  const diagram = readBackup(id);
+  if (!diagram) return false;
+  if (hasDiagramContent(useEditorStore.getState().diagram) && !stashDraft()) return false;
+  useEditorStore.getState().setDiagram(diagram);
+  return true;
+}
+
+/**
+ * Give this tab its own copy of the draft on its canvas, so a reload brings
+ * back this drawing even if another tab has saved a different one since.
+ */
+export function keepTabDraft(): void {
+  const s = useEditorStore.getState();
+  if (!liveIsDraft() || s.diagram !== draftDoc || !hasDiagramContent(draftDoc)) return;
+  saveTabDraft(persistedState(s));
+}
 
 /**
  * A private, NON-persisted editor store.

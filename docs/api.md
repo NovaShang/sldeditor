@@ -125,6 +125,34 @@ useEditorStore.subscribe((s) => console.log('diagram changed:', s.diagram));
 
 `EditorState` includes the diagram, selection, viewport, undo stack, and the action creators that mutate them. Inspect [`src/store`](../src/store) for the full shape.
 
+`setDiagram` replaces the document: it clears undo and forgets the open file, so the next save asks where to. For an edit the user can undo, use `dispatch`.
+
+### Drafts and previous drawings
+
+The store saves its document in the browser whenever the document changes. Each tab keeps its own draft across a reload (`sessionStorage`); a new tab starts from the latest one (`localStorage`). When `setDiagram`, File > Open or File > New replaces a drawing, or another tab takes over the shared draft, the drawing that would be lost goes into a ring of the last 5. Nothing is saved while the editor is `readOnly`.
+
+```ts
+import {
+  setDraftPersistence, stashDraft, listDraftBackups, restoreDraftBackup, hasDiagramContent,
+} from 'sldeditor';
+
+// A host that opens its own (cloud) document in the editor:
+setDraftPersistence(false);                     // before setDiagram
+useEditorStore.getState().setDiagram(cloudDoc);
+// …and when it closes:
+setDraftPersistence(true);                      // this tab's draft is back on the canvas
+```
+
+| Function | |
+|---|---|
+| `setDraftPersistence(on): void` | `false`: the store neither reads nor writes drafts, and `setDiagram` keeps nothing. `true`: resumes and loads this tab's draft into the store, undo cleared. On by default; a repeated call does nothing. Turn it off as well for content that is not the user's work (a demo, an animation), or every `setDiagram` takes a place in the ring. |
+| `stashDraft(): boolean` | Puts the current draft into the ring. While persistence is off, or the editor is `readOnly`, that is the stored draft, not the document on the canvas. `true` when the drawing is in the ring; `false` when there was nothing to keep or storage refused it. |
+| `listDraftBackups()` | `{ id, savedAt, title, elementCount }[]`, newest first. `savedAt` is epoch ms, `title` is `meta.title` or `null`, `elementCount` counts devices, buses and annotations. |
+| `restoreDraftBackup(id): boolean` | Puts a previous drawing on the canvas and the current one into the ring. `false`, with nothing changed, when the entry is gone, the current drawing cannot be kept, persistence is off or the editor is `readOnly`. |
+| `hasDiagramContent(diagram): boolean` | Whether anything is drawn: devices, buses, junctions, wires, annotations, tables or sheets. |
+
+`FileMenu` lists the previous drawings; a host menu built on `useFileActions` gets them from `listBackups()` (ready-made `title` and `detail`) and `onRestore(id)`, under `labels.restore`.
+
 ---
 
 ## Compiler: `compile()`

@@ -22,7 +22,7 @@ Sponsored by [GridPilot](https://www.gridpilotai.co).
 - **Busbar as a first-class element** — stretchable, multi-tap, handles arbitrary device attachments.
 - **Explicit topology model** — connectivity nodes computed from terminal coincidence, separate from rendering geometry. Exposed via the `compile()` function so you can run your own analyses on top.
 - **Undo/redo, multi-select, copy/paste, alignment, snap, grid, zoom/pan**.
-- **Local-first persistence** — JSON file open/save, plus SVG / PNG / DXF export. State is also cached in `localStorage` so refresh doesn't lose work.
+- **Local-first persistence** — JSON file open/save, plus SVG / PNG / DXF export. The drawing is also kept in the browser, one per tab, so a refresh doesn't lose work, and the last few replaced drawings can be restored from the File menu.
 - **i18n** — Chinese + English UI, locale store exposed so embedders can sync with their own translation layer.
 
 ## Install
@@ -79,6 +79,7 @@ The editor reads/writes from a built-in zustand store. For embedding apps that w
 
 - `OneLineViewer` — read-only runtime viewer: same canvas, private store, live data via a host `TagSource` (see [API reference](./docs/api.md#onelineviewer--read-only-runtime-viewer))
 - `useEditorStore` — full store: diagram, selection, viewport, undo stack
+- `setDraftPersistence`, `stashDraft`, `listDraftBackups`, `restoreDraftBackup`, `hasDiagramContent` — the browser-side draft and the previous drawings (see [API reference](./docs/api.md#drafts-and-previous-drawings))
 - `compile(diagram)` — produces an `InternalModel` with resolved geometry + connectivity nodes; use it to build viewers or run topology analysis without re-implementing the model
 - `LIBRARY`, `getLibraryEntry` — the symbol registry
 - `newBusId`, `newElementId`, `wireIdFromEnds` — id allocators for programmatic edits (deterministic content-hash wire ids so the same endpoint pair always maps to the same id)

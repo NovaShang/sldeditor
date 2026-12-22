@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { EditorShell } from './components/EditorShell';
 import { fitToContentSoon, useKeyboardShortcuts } from './canvas';
 import type { DiagramFile } from './model';
-import { useEditorStore } from './store';
+import { hasDiagramContent, keepTabDraft, useEditorStore } from './store';
 import { useLocale, type Locale } from './i18n';
 import { applyTheme, type Theme } from './hooks/use-theme';
 import { useHostActions, type HealthEvent, type HostMenuItem } from './hooks/use-host-actions';
@@ -110,11 +110,25 @@ export function OneLineEditor({
     // seed the initial diagram if the store is empty (first visit / cleared
     // storage). Consumers wanting to force-replace can call setDiagram
     // imperatively.
-    const current = useEditorStore.getState().diagram;
-    if (current.elements.length === 0) {
+    if (!hasDiagramContent(useEditorStore.getState().diagram)) {
       useEditorStore.getState().setDiagram(diagram);
     }
   }, [diagram, readOnly]);
+
+  // Another tab can only take over the shared draft while this one is in the
+  // background, so that is when this tab puts its own copy aside.
+  useEffect(() => {
+    if (readOnly) return;
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') keepTabDraft();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', keepTabDraft);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', keepTabDraft);
+    };
+  }, [readOnly]);
 
   useEffect(() => {
     if (locale) useLocale.getState().setLocale(locale);
