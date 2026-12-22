@@ -72,6 +72,8 @@ import { armEditCaret } from '../text-caret';
 const MARQUEE_THRESHOLD = 3;
 /** Screen px a rail press must travel before it pulls a wire, not a click. */
 const RAIL_CLICK_PX = 4;
+/** A finger press on a pin that moves no further than this is a tap. */
+const TAP_PX = 4;
 
 /**
  * The in-line placement for the device a drag carries, when it is a lone,
@@ -182,8 +184,9 @@ interface MarqueeState {
 interface WireDragState {
   pointerId: number;
   fromRef: WireEnd;
-  /** Touch: the pin's device, selected when the press turns out to be a tap. */
-  tapSelects?: ElementId;
+  /** Touch: the pin's device, selected when the press turns out to be a tap,
+   *  and where the finger went down (screen px). */
+  tap?: { selects: ElementId; client: [number, number] };
   /** Set when the wire is being pulled out of a circuit rail's body: the
    *  point pressed on the rail (where the tap goes) and the press in screen
    *  px (a release without real movement is a click — select the rail), and
@@ -385,7 +388,7 @@ export const SelectTool: Tool = {
           store.setWireDragFrom({ spec: { end: termRef }, world: fromWorld, ref: termRef });
         }
         store.setCursorSvg(ctx.viewport.screenToSvg(e.clientX, e.clientY));
-        wireDrag = { pointerId: e.pointerId, fromRef: termRef, ...(touch ? { tapSelects: elemId } : {}) };
+        wireDrag = { pointerId: e.pointerId, fromRef: termRef, ...(touch ? { tap: { selects: elemId, client: [e.clientX, e.clientY] } } : {}) };
         return;
       }
     }
@@ -707,13 +710,20 @@ export const SelectTool: Tool = {
       const store = useEditorStore.getState();
       const from = wireDrag.fromRef;
       const railPress = wireDrag.railPress;
-      const tapSelects = wireDrag.tapSelects;
+      const tap = wireDrag.tap;
       wireDrag = null;
       ctx.hostEl.classList.remove('tool-wire');
       store.setWireFromTerminal(null);
       store.setWireDragFrom(null);
       store.setCursorSvg(null);
       publishWireTarget(null);
+      // A finger that has not moved is a tap, whatever lies closest to it: the
+      // press reaches further than the release, so resolving it again could
+      // land on the bus the device hangs from and draw a wire.
+      if (tap && Math.hypot(e.clientX - tap.client[0], e.clientY - tap.client[1]) <= TAP_PX) {
+        store.setSelection([tap.selects]);
+        return;
+      }
       // Same engine as the WireTool: the release resolves to a connectable, a
       // tap on an existing wire, or empty space (which mints a junction = a
       // free end). One `connectWire` dispatch = one undo entry.
@@ -743,7 +753,7 @@ export const SelectTool: Tool = {
         return;
       }
       if (sameLanding(fromTarget, to)) {
-        if (tapSelects) store.setSelection([tapSelects]);
+        if (tap) store.setSelection([tap.selects]);
         return;
       }
       store.connectWire({ end: from }, to.spec);
@@ -991,6 +1001,7 @@ export const SelectTool: Tool = {
   },
 
   onDeactivate(ctx) {
+    if (drag) previewJoins([]);
     drag = null;
     marquee = null;
     annDrag = null;

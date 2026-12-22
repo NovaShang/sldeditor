@@ -345,7 +345,7 @@ describe('rated current against the load behind it', () => {
       buses: [{ id: 'B1', ...(Un ? { params: { Un } } : {}) }],
       wires: [
         ...d.wires!.filter((w) => w.id !== 'w4'),
-        ...loads.map((l) => ({ id: `x${l.id}`, ends: ['QF2.t2', `${l.id}.${l.kind === 'async-motor' ? 't1' : 't_top'}`] as [`${string}.${string}`, `${string}.${string}`] })),
+        ...loads.map((l) => ({ id: `x${l.id}`, ends: ['QF2.t2', `${l.id}.${l.kind === 'async-motor' ? 't1' : l.kind === 'panelboard' ? 't_in' : 't_top'}`] as [`${string}.${string}`, `${string}.${string}`] })),
       ],
     };
   };
@@ -362,7 +362,13 @@ describe('rated current against the load behind it', () => {
   it('reads the least the load can draw: 15 kW on 32 A, and 20 kW, pass', () => {
     expect(found(feeder(32, [motor(15)]))).toBeUndefined();
     expect(found(feeder(32, [motor(20)]))).toBeUndefined();
-    expect(found(feeder(32, [{ ...motor(20), params: { P: 20, cosphi: 0.8 } }]))).toBeDefined();
+    // A drive in between would keep its reactive current off the breaker.
+    expect(found(feeder(32, [{ ...motor(20), params: { P: 20, cosphi: 0.8 } }]))).toBeUndefined();
+  });
+
+  it('stays silent where the voltage may be to neutral, and on a board\'s installed total', () => {
+    expect(found(feeder(25, [motor(11)], 0.23))).toBeUndefined();
+    expect(found(feeder(63, [{ id: 'DB1', kind: 'panelboard', params: { P: 60 } }]))).toBeUndefined();
   });
 
   it('does not add loads up: which run together is not on the drawing', () => {

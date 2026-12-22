@@ -817,8 +817,8 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
     // Rated current of what sits in the conductor, against the load behind
     // it. Everything here leans towards silence: the current is the least the
     // load can draw (three-phase at the highest voltage given for this part,
-    // unity power factor unless the load states its own), and loads are not
-    // added up, because which of them run together is not on the drawing. One
+    // unity power factor: a drive or a capacitor bank in between keeps the
+    // load's reactive current off this device), and loads are not added up, because which of them run together is not on the drawing. One
     // load that alone is too much for the device is certain.
     for (const [id, re] of m.elements) {
       if (!CURRENT_RATED_KINDS.has(re.element.kind)) continue;
@@ -829,17 +829,19 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
       const b = nodeOfPin(id, pair[1]);
       if (!a || !b || a === b) continue;
       const kv = Math.max(0, ...(zoneVolts.get(zoneOf.get(a) ?? -1) ?? []).map((v) => v.kv));
-      if (!(kv > 0)) continue;
+      // Under 0.3 kV the figure may be the phase voltage of a 230/400 V system,
+      // where the same power draws much less: nothing certain to say.
+      if (kv < 0.3) continue;
       // Downstream is the side without a supply. Both or neither: a tie, a
       // ring, a PV feeder — the load is not this device's alone.
       const sides = [behind([a], id, null), behind([b], id, null)].filter((devs) => !hasOriginIn(devs));
       if (sides.length !== 1) continue;
       let most: { id: string; kw: number; amps: number } | null = null;
       for (const d of sides[0]) {
-        const r = LOAD_KINDS.has(kindOf(d)) ? loadRating(d) : null;
+        // A panelboard's figure is usually what is installed on it, not drawn.
+        const r = LOAD_KINDS.has(kindOf(d)) && kindOf(d) !== 'panelboard' ? loadRating(d) : null;
         if (!r) continue;
-        const pf = num(m.elements.get(d)?.element.params?.cosphi);
-        const amps = r.kw / (Math.sqrt(3) * kv * (pf && pf > 0 && pf <= 1 ? pf : 1));
+        const amps = r.kw / (Math.sqrt(3) * kv);
         if (!most || amps > most.amps) most = { id: d, kw: r.kw, amps };
       }
       if (!most) continue;

@@ -103,6 +103,7 @@ const CYRILLIC_MARK: Record<string, string> = { В: 'B', С: 'C', Д: 'D', К: '
  * Splits a leading (or trailing) marking letter off a rating: "C16" →
  * ["C", "16"], "b 10 A" → ["B", "10 A"], "16C" → ["C", "16"]. Only letters in
  * `marks` count; anything else stays in the text, to be refused as a number.
+ * A K at the end is not a mark: "1.6k" means 1600.
  */
 export function splitMark(text: string, marks: readonly string[]): [string | undefined, string] {
   const s = text.normalize('NFKC').trim();
@@ -114,6 +115,6 @@ export function splitMark(text: string, marks: readonly string[]): [string | und
   const front = /^(\p{L})\s*(?=\d)/u.exec(s);
   if (front && known(front[1])) return [known(front[1]), s.slice(front[0].length)];
   const back = /(?<=\d)\s*(\p{L})$/u.exec(s);
-  if (back && known(back[1])) return [known(back[1]), s.slice(0, back.index)];
+  if (back && known(back[1]) && known(back[1]) !== 'K') return [known(back[1]), s.slice(0, back.index)];
   return [undefined, text];
 }

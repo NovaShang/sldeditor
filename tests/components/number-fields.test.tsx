@@ -160,6 +160,9 @@ describe('numeric fields', () => {
     expect(params()).toEqual({ In: 16, tripCurve: 'B' });
     await type(field('Rated current'), 'С20');
     expect(params()).toEqual({ In: 20, tripCurve: 'C' });
+    // 1600, not 1.6 A with curve K.
+    await type(field('Rated current'), '1.6k');
+    expect(params()).toEqual({ In: 20, tripCurve: 'C' });
     // Not a trip curve: refused, not cut down to a number.
     await type(field('Rated current'), 'X10');
     expect(params()).toEqual({ In: 20, tripCurve: 'C' });

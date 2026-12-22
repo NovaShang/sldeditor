@@ -205,6 +205,24 @@ for (const [name, tool] of [
       expect(wires()).toEqual([]);
     });
 
+    it('a tap or a short slip beside a busbar draws nothing the drawing already has', () => {
+      const [x, y] = pin('A.t1');
+      const d = S().diagram;
+      // The wire has an id of its own, as in files a host wrote.
+      S().setDiagram({
+        ...d,
+        buses: [{ id: 'B1', layout: { at: [x, y], span: 400, axis: 'x' } }],
+        wires: [{ id: 'w1', ends: ['B1', 'A.t1'] }],
+      });
+      const before = S().diagram;
+      const press: [number, number] = [x - 5, y + 8];
+      send(tool, 'Down', press, bodies.get('A'));
+      send(tool, 'Up', press, bodies.get('A'));
+      expect(S().selection).toEqual(['A']);
+      drag(tool, press, [x - 11, y + 8], bodies.get('A'));
+      expect(S().diagram).toBe(before);
+    });
+
     it('leaves the mouse as it was', () => {
       drag(tool, pin('A.t1'), pin('B.t1'), dots.get('A.t1'), 'mouse');
       expect(wires()).toEqual([]);

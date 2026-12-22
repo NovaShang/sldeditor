@@ -1991,7 +1991,10 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
       if (a === null || b === null || a === b) return working;
       const id = wireIdFromEnds(a, b);
       const existing = working.wires ?? [];
-      if (existing.some((w) => w.id === id)) return working;
+      // By its ends too: a wire from a host or an old file has an id of its own.
+      const same = (w: Wire) =>
+        (w.ends[0] === a && w.ends[1] === b) || (w.ends[0] === b && w.ends[1] === a);
+      if (existing.some((w) => w.id === id || same(w))) return working;
       const path = opts?.path && opts.path.length >= 2 ? normalizePath(opts.path) : null;
       const wire: Wire = { id, ends: [a, b], ...(path && path.length > 2 ? { path } : {}) };
       return { ...working, wires: [...existing, wire] };
