@@ -12,31 +12,36 @@
       "id": "t_s1",
       "x": -18,
       "y": -30,
-      "orientation": "n"
+      "orientation": "n",
+      "current": "dc"
     },
     {
       "id": "t_s2",
       "x": -6,
       "y": -30,
-      "orientation": "n"
+      "orientation": "n",
+      "current": "dc"
     },
     {
       "id": "t_s3",
       "x": 6,
       "y": -30,
-      "orientation": "n"
+      "orientation": "n",
+      "current": "dc"
     },
     {
       "id": "t_s4",
       "x": 18,
       "y": -30,
-      "orientation": "n"
+      "orientation": "n",
+      "current": "dc"
     },
     {
       "id": "t_dc",
       "x": 0,
       "y": 30,
-      "orientation": "s"
+      "orientation": "s",
+      "current": "dc"
     }
   ],
   "auxTerminals": [

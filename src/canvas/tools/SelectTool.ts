@@ -47,6 +47,7 @@ import {
   worldTolAt,
   elementUnder,
   junctionLanding,
+  touchPinAt,
   type DragTarget,
 } from '../wire-drag';
 import { transformAttr } from '../transform-attr';
@@ -61,6 +62,8 @@ import {
   publishInsertPreview,
   type InsertPlan,
 } from '../insert-on-wire';
+import { dropMoved, previewJoins } from '../join-feedback';
+import { planTouchingPins } from '../../store/touching-pins';
 import { endOwner } from '../../store/group-move';
 import { isCircuitDiagram } from '../../model/diagram-type';
 import type { Tool, ToolContext } from './types';
@@ -69,6 +72,8 @@ import { armEditCaret } from '../text-caret';
 const MARQUEE_THRESHOLD = 3;
 /** Screen px a rail press must travel before it pulls a wire, not a click. */
 const RAIL_CLICK_PX = 4;
+/** A finger press on a pin that moves no further than this is a tap. */
+const TAP_PX = 4;
 
 /**
  * The in-line placement for the device a drag carries, when it is a lone,
@@ -101,6 +106,20 @@ function inLinePlan(
   const lib = el ? store.internal.library.get(el.kind) : undefined;
   const scale = d.originals.get(d.loose)?.scale;
   return planInsertOnWire(lib, cursor, insertTol(), scale ? { scale } : {});
+}
+
+/** Where the dragged devices' pins would connect if dropped at this offset. */
+function joinPoints(d: DragState, dx: number, dy: number): [number, number][] {
+  if (d.originals.size === 0) return [];
+  const { diagram, internal } = useEditorStore.getState();
+  const layout = { ...(diagram.layout ?? {}) };
+  for (const [id, p] of d.originals) {
+    layout[id] = { ...p, at: [p.at[0] + dx, p.at[1] + dy] };
+  }
+  const dropped = [...d.originals.keys(), ...d.busOriginals.keys(), ...d.junctionOriginals.keys()];
+  return planTouchingPins(internal, { ...diagram, layout }, dropped, {
+    magnet: d.annotationOriginals.size === 0,
+  }).touches.map((t) => t.at);
 }
 
 /** The rail-branch route to a landing (see `railBranchPath`), with the
@@ -165,6 +184,9 @@ interface MarqueeState {
 interface WireDragState {
   pointerId: number;
   fromRef: WireEnd;
+  /** Touch: the pin's device, selected when the press turns out to be a tap,
+   *  and where the finger went down (screen px). */
+  tap?: { selects: ElementId; client: [number, number] };
   /** Set when the wire is being pulled out of a circuit rail's body: the
    *  point pressed on the rail (where the tap goes) and the press in screen
    *  px (a release without real movement is a click — select the rail), and
@@ -334,11 +356,18 @@ export const SelectTool: Tool = {
       e.target instanceof Element
         ? e.target.closest('[data-terminal-id]')?.getAttribute('data-terminal-id')
         : null;
-    const termRef = directTerm ? hitTerminal(e.target) : null;
+    // A finger gets the pin of any device, selected or not, and need not hit
+    // the dot itself (see `touchPinAt`).
+    const touch = e.pointerType === 'touch';
+    const termRef = touch
+      ? touchPinAt(e.target, [e.clientX, e.clientY], ctx)
+      : directTerm
+        ? hitTerminal(e.target)
+        : null;
     if (termRef) {
       const dot = termRef.indexOf('.');
       const elemId = dot > 0 ? termRef.slice(0, dot) : '';
-      if (elemId && store.selection.includes(elemId)) {
+      if (elemId && (touch || store.selection.includes(elemId))) {
         e.preventDefault();
         e.stopPropagation();
         if (
@@ -359,7 +388,7 @@ export const SelectTool: Tool = {
           store.setWireDragFrom({ spec: { end: termRef }, world: fromWorld, ref: termRef });
         }
         store.setCursorSvg(ctx.viewport.screenToSvg(e.clientX, e.clientY));
-        wireDrag = { pointerId: e.pointerId, fromRef: termRef };
+        wireDrag = { pointerId: e.pointerId, fromRef: termRef, ...(touch ? { tap: { selects: elemId, client: [e.clientX, e.clientY] } } : {}) };
         return;
       }
     }
@@ -606,7 +635,12 @@ export const SelectTool: Tool = {
       const sheetNode = sheetGroup(ctx, drag.sheetId);
       if (sheetNode) sheetNode.setAttribute('transform', `translate(${dx} ${dy})`);
       // A loose device over a wire: light up the conductor(s) it would cut.
-      if (drag.moved) publishInsertPreview(inLinePlan(drag, cur));
+      // Otherwise ring the pins that would connect if it were let go here.
+      if (drag.moved) {
+        const inLine = inLinePlan(drag, cur);
+        publishInsertPreview(inLine);
+        previewJoins(inLine || drag.sheetId ? [] : joinPoints(drag, dx, dy));
+      }
       return;
     }
 
@@ -676,12 +710,20 @@ export const SelectTool: Tool = {
       const store = useEditorStore.getState();
       const from = wireDrag.fromRef;
       const railPress = wireDrag.railPress;
+      const tap = wireDrag.tap;
       wireDrag = null;
       ctx.hostEl.classList.remove('tool-wire');
       store.setWireFromTerminal(null);
       store.setWireDragFrom(null);
       store.setCursorSvg(null);
       publishWireTarget(null);
+      // A finger that has not moved is a tap, whatever lies closest to it: the
+      // press reaches further than the release, so resolving it again could
+      // land on the bus the device hangs from and draw a wire.
+      if (tap && Math.hypot(e.clientX - tap.client[0], e.clientY - tap.client[1]) <= TAP_PX) {
+        store.setSelection([tap.selects]);
+        return;
+      }
       // Same engine as the WireTool: the release resolves to a connectable, a
       // tap on an existing wire, or empty space (which mints a junction = a
       // free end). One `connectWire` dispatch = one undo entry.
@@ -710,7 +752,10 @@ export const SelectTool: Tool = {
         if (useEditorStore.getState().diagram !== before) emitGesture('rail_branch');
         return;
       }
-      if (sameLanding(fromTarget, to)) return;
+      if (sameLanding(fromTarget, to)) {
+        if (tap) store.setSelection([tap.selects]);
+        return;
+      }
       store.connectWire({ end: from }, to.spec);
       return;
     }
@@ -745,6 +790,7 @@ export const SelectTool: Tool = {
           : null;
         const inLine = inLinePlan(drag, cur);
         publishInsertPreview(null);
+        previewJoins([]);
         if (inLine && drag.loose) {
           const id = drag.loose;
           const store = useEditorStore.getState();
@@ -778,7 +824,7 @@ export const SelectTool: Tool = {
           for (const id of drag.annotationOriginals.keys()) {
             annDeltas.set(id, [dx, dy]);
           }
-          useEditorStore.getState().moveElements(deltas, annDeltas);
+          dropMoved(deltas, annDeltas);
         }
         // Clear bus / junction preview transforms — the store update repaints.
         for (const id of drag.busOriginals.keys()) {
@@ -863,6 +909,7 @@ export const SelectTool: Tool = {
     }
     if (drag && e.pointerId === drag.pointerId) {
       publishInsertPreview(null);
+      previewJoins([]);
       // Reset the live preview transforms so the elements snap back to
       // their pre-drag placements (the store wasn't mutated yet).
       for (const [id, orig] of drag.originals) {
@@ -954,6 +1001,7 @@ export const SelectTool: Tool = {
   },
 
   onDeactivate(ctx) {
+    if (drag) previewJoins([]);
     drag = null;
     marquee = null;
     annDrag = null;

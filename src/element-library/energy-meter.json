@@ -6,7 +6,7 @@
   "viewBox": "-22 -36 44 72",
   "width": 44,
   "height": 72,
-  "svg": "<text x=\"-10\" y=\"19.2\" font-family=\"Liberation Sans, Arial, sans-serif\" font-size=\"9\" fill=\"#000000\">Wh</text><rect x=\"-20\" y=\"-10\" width=\"40\" height=\"40\" rx=\"0\" ry=\"0\" fill=\"none\" stroke=\"black\" stroke-width=\"1\"/><rect x=\"-20\" y=\"-30\" width=\"40\" height=\"20\" rx=\"0\" ry=\"0\" fill=\"none\" stroke=\"black\" stroke-width=\"1\"/>",
+  "svg": "<text x=\"-10\" y=\"19.2\" font-family=\"Liberation Sans, Arial, sans-serif\" font-size=\"9\" fill=\"#000000\">Wh</text><rect x=\"-20\" y=\"-10\" width=\"40\" height=\"40\" rx=\"0\" ry=\"0\" fill=\"none\" stroke=\"black\" stroke-width=\"1\"/><rect x=\"-20\" y=\"-30\" width=\"40\" height=\"20\" rx=\"0\" ry=\"0\" fill=\"none\" stroke=\"black\" stroke-width=\"1\"/><line x1=\"0\" y1=\"-34\" x2=\"0\" y2=\"-30\" fill=\"none\" stroke=\"black\" stroke-width=\"1\"/><line x1=\"0\" y1=\"30\" x2=\"0\" y2=\"34\" fill=\"none\" stroke=\"black\" stroke-width=\"1\"/>",
   "terminals": [
     {
       "id": "t1",

@@ -11,6 +11,8 @@ import {
   CATEGORY_ORDER,
 } from '../element-library';
 import { atLeast, useEditorTier } from '../hooks/editor-tier';
+import { useCoarsePointer, usePhoneLandscape } from '../hooks/use-media-query';
+import { barAtLeast, useBottomBar } from '../hooks/bottom-bar';
 import { usePanels } from '../hooks/use-panels';
 import { useLocale, useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
@@ -117,7 +119,15 @@ export function LibraryPopover() {
   const setTool = useEditorStore((s) => s.setActiveTool);
   const outlineOpen = usePanels((s) => s.outlineOpen);
   const tier = useEditorTier();
-  const sheet = atLeast(tier, 'dense');
+  // A phone on its side gets the picker too: docked, the list and the canvas
+  // would share the little room there is.
+  const landscape = usePhoneLandscape();
+  const sheet = atLeast(tier, 'dense') || landscape;
+  const coarse = useCoarsePointer();
+  const { mode } = useBottomBar();
+  // The unified touch bar has no Select button; closing must not leave the
+  // user in a tool the bar cannot show.
+  const closeTo = sheet || (coarse && barAtLeast(mode, 'dense')) ? 'pan' : 'select';
   // Insets so the popover never reaches the floating chrome:
   //  - top: leave room for the TopBar     (12px gutter + 48px toolbar + 8px margin)
   //  - bottom: leave room for the bottom-toolbars / outline button
@@ -127,15 +137,17 @@ export function LibraryPopover() {
   // at bottom-3, so reserved bottom space = 40vh + 12px (anchor) + 8px (gap).
   const BOTTOM_INSET = outlineOpen
     ? 'calc(40vh + 20px)'
-    : '68px';
+    : coarse && barAtLeast(mode, 'dense')
+      ? '120px' // …and the touch strip above that bar
+      : '68px';
   const maxHeight = sheet
     ? undefined
     : `calc(100vh - ${TOP_INSET}px - ${BOTTOM_INSET})`;
   // Phone-class flow: the library is a full-canvas picker that pops up while
   // place mode is active *and* no element is armed yet. Picking an entry
-  // arms `placeKind` and hides the picker so the canvas is clear for the
-  // placement gesture; PlaceTool clears `placeKind` after each drop on
-  // touch (`disarmPlaceOnPhone`), so the picker reappears for the next pick.
+  // arms `placeKind` and hides the picker so the canvas stays clear for one
+  // drop after another; the touch strip names the armed kind and brings the
+  // picker back, and so does the Place button.
   if (!open) return null;
   if (sheet && placeKind != null) return null;
   // Phone-class layout: fill the canvas area between the top bar and the
@@ -143,7 +155,9 @@ export function LibraryPopover() {
   // edge (left, or right under `dir=rtl`).
   const wrapperStyle: React.CSSProperties = sheet
     ? {
-        top: `calc(${TOP_INSET}px + var(--ole-top-inset, 0px) + var(--ole-safe-top, 0px))`,
+        top: landscape
+          ? `calc(max(${TOP_INSET}px, 8px + var(--ole-top-inset, 0px)) + var(--ole-safe-top, 0px))`
+          : `calc(${TOP_INSET}px + var(--ole-top-inset, 0px) + var(--ole-safe-top, 0px))`,
         insetInlineStart: 'calc(0.75rem + var(--ole-edge-start))',
         insetInlineEnd: 'calc(0.75rem + var(--ole-edge-end))',
         bottom: 'calc(4rem + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px) + 0.75rem)',
@@ -170,12 +184,12 @@ export function LibraryPopover() {
           </span>
           <button
             type="button"
-            onClick={() => setTool(sheet ? 'pan' : 'select')}
-            className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+            onClick={() => setTool(closeTo)}
+            className="flex items-center justify-center rounded-md p-1 text-muted-foreground pointer-coarse:-my-1.5 pointer-coarse:-me-2 pointer-coarse:size-11 hover:bg-accent hover:text-accent-foreground"
             aria-label={t('common.close')}
             title={t('common.close')}
           >
-            <X className="size-3.5" />
+            <X className="size-3.5 pointer-coarse:size-5" />
           </button>
         </div>
         <LibraryBody sheet={sheet} />
@@ -249,7 +263,7 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
           <button
             type="button"
             onClick={onCreateComponent}
-            className="flex w-full cursor-pointer items-center gap-1.5 rounded-md border border-dashed border-border px-2 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-solid hover:bg-accent hover:text-accent-foreground"
+            className="flex w-full cursor-pointer items-center gap-1.5 rounded-md border border-dashed border-border px-2 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors pointer-coarse:min-h-11 hover:border-solid hover:bg-accent hover:text-accent-foreground"
           >
             <Plus className="size-3.5 shrink-0" />
             <span className="truncate">{t('library.createComponent')}</span>
@@ -288,7 +302,7 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
                   );
                 }}
               >
-                <summary className="flex cursor-pointer select-none items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground hover:bg-accent hover:text-accent-foreground">
+                <summary className="flex cursor-pointer select-none items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-semibold pointer-coarse:min-h-11 uppercase tracking-wide text-muted-foreground hover:bg-accent hover:text-accent-foreground">
                   <ChevronDown className="size-3 transition-transform [details:not([open])>summary>&]:-rotate-90" />
                   <span className="flex-1">{label}</span>
                   <CountChip>
@@ -327,7 +341,7 @@ function SearchBox({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={t('library.searchPlaceholder')}
-        className="h-7 w-full rounded-md border border-border/60 bg-background/50 ps-7 pe-7 text-xs placeholder:text-muted-foreground focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
+        className="h-7 w-full rounded-md border border-border/60 bg-background/50 ps-7 pe-7 pointer-coarse:h-11 pointer-coarse:pe-11 text-xs placeholder:text-muted-foreground focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
         aria-label={t('library.searchAria')}
       />
       {value && (
@@ -335,7 +349,7 @@ function SearchBox({
           type="button"
           aria-label={t('library.clearSearch')}
           onClick={() => onChange('')}
-          className="absolute end-1 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+          className="absolute end-1 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-sm p-0.5 pointer-coarse:end-0 pointer-coarse:size-11 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
         >
           <X className="size-3" />
         </button>
@@ -360,7 +374,7 @@ function ElementRow({
   const armed = useEditorStore(
     (s) => s.activeTool === 'place' && s.placeKind === entry.id,
   );
-  // On phone the library re-opens between every drop, so highlight the most
+  // When a phone re-opens the library to change the symbol, highlight the most
   // recently placed kind and scroll it into view — keeps "drop another of
   // the same" cheap without forcing the user to re-find it in the list.
   const recent = useEditorStore(
@@ -405,7 +419,7 @@ function ElementRow({
   return (
     <li
       ref={ref}
-      className={`group flex cursor-grab items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-accent active:cursor-grabbing ${
+      className={`group flex cursor-grab items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-accent active:cursor-grabbing ${
         armed
           ? 'bg-accent ring-1 ring-[var(--selection)]/60'
           : recent
@@ -426,7 +440,7 @@ function ElementRow({
           dangerouslySetInnerHTML={{ __html: entry.svg }}
         />
       </div>
-      <span className="truncate text-xs text-foreground/80 group-hover:text-accent-foreground">
+      <span className="line-clamp-2 min-w-0 text-xs leading-tight text-foreground/80 group-hover:text-accent-foreground">
         {name}
       </span>
       {custom && (

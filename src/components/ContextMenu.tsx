@@ -160,7 +160,7 @@ export function ContextMenuHost({ children }: { children: ReactNode }) {
                 role="menuitem"
                 disabled={entry.disabled}
                 className={cn(
-                  'flex w-full items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-left',
+                  'flex w-full items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-start',
                   'hover:bg-accent hover:text-accent-foreground',
                   'focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none',
                   entry.destructive &&
@@ -180,7 +180,7 @@ export function ContextMenuHost({ children }: { children: ReactNode }) {
                 {/* Keyboard shortcuts mean nothing on a phone or tablet
                     without a keyboard (the long-press menu). */}
                 {entry.shortcut ? (
-                  <span className="text-xs text-muted-foreground pointer-coarse:hidden">
+                  <span dir="ltr" className="text-xs text-muted-foreground pointer-coarse:hidden">
                     {entry.shortcut}
                   </span>
                 ) : null}

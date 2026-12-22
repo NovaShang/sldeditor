@@ -24,13 +24,15 @@ export function placeContextualToolbar(
   height: number,
   viewportWidth: number,
   viewportHeight: number,
+  /** Flip below when the gap above the selection ends higher than this. */
+  topFlip: number = CONTEXTUAL_TOP_FLIP_PX,
 ): { x: number; y: number } {
   const pad = CONTEXTUAL_EDGE_PAD_PX;
   const cx = (box.left + box.right) / 2;
   let x = cx - width / 2;
   // Above the selection unless that is too close to the top, then below.
   let y = box.top - CONTEXTUAL_GAP_PX - height;
-  if (box.top - CONTEXTUAL_GAP_PX < CONTEXTUAL_TOP_FLIP_PX) {
+  if (box.top - CONTEXTUAL_GAP_PX < topFlip) {
     y = box.bottom + CONTEXTUAL_GAP_PX;
   }
   // A selection panned fully off screen takes its toolbar with it rather

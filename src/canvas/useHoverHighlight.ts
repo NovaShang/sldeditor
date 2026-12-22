@@ -14,12 +14,15 @@
 
 import { useEffect, type RefObject } from 'react';
 import { useCanvasStoreApi } from '../store';
+import type { TerminalRef } from '../model';
 import { hitElement, hitNode, hitTerminal } from './hit-test';
-import { publishHoverElement } from './hover-bus';
+import { publishHoverElement, publishHoverPin } from './hover-bus';
 
 const C_HOST = 'ole-hover-element-host';
 const C_TERM = 'ole-hover-terminal-on';
 const C_NODE = 'ole-hover-node-on';
+/** How close (screen px) the pointer must be to a pin to name it. */
+const PIN_NEAR_PX = 10;
 
 export function useHoverHighlight(
   hostRef: RefObject<HTMLDivElement | null>,
@@ -92,10 +95,29 @@ export function useHoverHighlight(
       else host.removeAttribute('data-hover-node');
     };
 
+    // Outside the wire tool a hovered device shows its pins but they let the
+    // pointer through to the body, so the one meant is the one nearest.
+    const pinNear = (x: number, y: number): TerminalRef | null => {
+      let best: TerminalRef | null = null;
+      let within = PIN_NEAR_PX;
+      for (const el of markedTerminals) {
+        const r = el.getBoundingClientRect();
+        const d = Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y);
+        if (d <= within) {
+          within = d;
+          best = el.getAttribute('data-terminal-id') as TerminalRef;
+        }
+      }
+      return best;
+    };
+
     const onPointerMove = (e: PointerEvent) => {
       updateElementHover(hitElement(e.target));
 
       const terminal = hitTerminal(e.target);
+      publishHoverPin(
+        terminal?.includes('.') ? (terminal as TerminalRef) : pinNear(e.clientX, e.clientY),
+      );
       let nodeId: string | null = null;
       if (terminal) {
         nodeId = store.getState().internal.terminalToNode.get(terminal) ?? null;
@@ -108,6 +130,7 @@ export function useHoverHighlight(
     const onPointerLeave = () => {
       updateElementHover(null);
       updateNodeHover(null);
+      publishHoverPin(null);
     };
 
     host.addEventListener('pointermove', onPointerMove);

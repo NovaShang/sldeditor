@@ -42,6 +42,20 @@
   ],
   "params": [
     {
+      "name": "In",
+      "label": "额定电流",
+      "type": "number",
+      "unit": "A",
+      "showOnCanvas": true
+    },
+    {
+      "name": "poles",
+      "label": "极数",
+      "type": "number",
+      "unit": "P",
+      "showOnCanvas": true
+    },
+    {
       "name": "IDn",
       "label": "剩余动作电流",
       "type": "number",

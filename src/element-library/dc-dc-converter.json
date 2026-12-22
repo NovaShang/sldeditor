@@ -12,13 +12,15 @@
       "id": "t_in",
       "x": -20,
       "y": -40,
-      "orientation": "n"
+      "orientation": "n",
+      "current": "dc"
     },
     {
       "id": "t_out",
       "x": -20,
       "y": 0,
-      "orientation": "s"
+      "orientation": "s",
+      "current": "dc"
     }
   ],
   "params": [

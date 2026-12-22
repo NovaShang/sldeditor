@@ -2,6 +2,7 @@ export {
   useEditorStore,
   createEditorStore,
   soleSelectedAnnotation,
+  wiresOfNode,
   setDraftPersistence,
   isDraftPersistenceOn,
   stashDraft,

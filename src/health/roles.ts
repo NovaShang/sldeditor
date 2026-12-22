@@ -139,6 +139,25 @@ export const RATED_KINDS: Readonly<Record<string, { param: string; toKVA: number
   ups: { param: 'S', toKVA: 1 }, // kVA
 };
 
+/** Kinds in a conductor whose rated current `In` (A) must carry the load. */
+export const CURRENT_RATED_KINDS: ReadonlySet<string> = new Set([
+  'breaker',
+  'fuse',
+  'gfci-breaker',
+  'rcd',
+  'disconnector',
+]);
+
+/**
+ * Tags of contacts a hand or a machine part moves: S (switches, push-buttons;
+ * SA, SB, SQ in other habits) and B (position and level switches, sensors),
+ * IEC 81346-2. A two-way light switch is drawn with the changeover contact of
+ * a relay, and is nobody's relay.
+ */
+export function isActuatedTag(tag: string): boolean {
+  return /^[sb][a-z]?\d/i.test(tag);
+}
+
 /**
  * Circuit diagrams: devices that work BY TAG. A contact is drawn where it
  * switches, its coil where it is powered, and the only thing tying the two
@@ -182,3 +201,13 @@ export const OPERATED_KINDS: Readonly<Record<string, readonly OperatorFamily[]>>
   'overload-contact-break': ['protection'],
   'overload-contact-make': ['protection'],
 };
+
+/**
+ * A device tag as written on a circuit diagram, reduced to what identifies
+ * the device: first line, trimmed, leading dash dropped (IEC 81346 writes
+ * "-KM1"; "KM1" is the same device), case-insensitive. Empty → no tag.
+ */
+export function normalizeTag(name: string | undefined): string {
+  const first = (name ?? '').split(/\r\n|\r|\n/)[0];
+  return first.trim().replace(/^[-\u2212\u2013]+/, '').trim().toLowerCase();
+}

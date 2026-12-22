@@ -50,6 +50,20 @@
       "showOnCanvas": true
     },
     {
+      "name": "tripCurve",
+      "label": "脱扣曲线",
+      "type": "string",
+      "options": [
+        "B",
+        "C",
+        "D",
+        "K",
+        "Z"
+      ],
+      "prefixes": "In",
+      "showOnCanvas": true
+    },
+    {
       "name": "IDn",
       "label": "剩余动作电流",
       "type": "number",

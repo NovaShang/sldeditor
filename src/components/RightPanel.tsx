@@ -1,5 +1,6 @@
-import { useCoarsePointer } from '../hooks/use-media-query';
-import { inspectorAsSheet } from './inspector-sheet';
+import { useEffect } from 'react';
+import { useCoarsePointer, usePhoneLandscape } from '../hooks/use-media-query';
+import { inspectorAsSheet, trackPointers } from './inspector-sheet';
 import { InspectorSheet } from './InspectorSheet';
 import { libraryById } from '../element-library';
 import { atLeast, useEditorTier } from '../hooks/editor-tier';
@@ -29,7 +30,20 @@ export function RightPanel() {
   const tier = useEditorTier();
   const compactWidth = atLeast(tier, 'dense');
   const coarse = useCoarsePointer();
-  const asSheet = inspectorAsSheet(tier, coarse);
+  // A phone on its side has no height for a sheet: a full-height column.
+  const landscape = usePhoneLandscape();
+  const asSheet = !landscape && inspectorAsSheet(tier, coarse);
+  // On a phone the canvas is all there is: while a drawing tool is in hand,
+  // what it just made is selected but the panel stays out of the way.
+  const drawing = useEditorStore(
+    (s) =>
+      s.activeTool === 'place' ||
+      s.activeTool === 'wire' ||
+      s.activeTool === 'busbar' ||
+      s.activeTool === 'junction',
+  );
+
+  useEffect(() => trackPointers(), []);
 
   // Selecting a sheet clears every other selection (setSelectedSheet), so it
   // is an exclusive mode. An id with no sheet behind it (the sheet was just
@@ -44,6 +58,8 @@ export function RightPanel() {
     !selectedWire
   )
     return null;
+
+  if (drawing && coarse && (landscape || compactWidth)) return null;
 
   let title = t('props.title');
   let count: number | null = null;
@@ -116,7 +132,12 @@ export function RightPanel() {
       // `--ole-right-panel-reserve`: room kept free below the panel for the
       // view toolbar (default) — a host stacking its own floating buttons in
       // that corner raises it so they never cover the panel's last rows.
-      style={{
+      style={landscape ? {
+        // The bottom bar keeps to the other side (see FloatingToolbar).
+        top: 'calc(0.75rem + var(--ole-top-inset, 0px) + var(--ole-safe-top, 0px))',
+        bottom: 'calc(0.5rem + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px))',
+        insetInlineEnd: 'calc(0.75rem + var(--ole-edge-end))',
+      } : {
         top: `calc(${compactWidth ? '4.5rem' : '0.75rem'} + var(--ole-top-inset, 0px) + var(--ole-safe-top, 0px))`,
         insetInlineEnd: 'calc(0.75rem + var(--ole-edge-end))',
         maxHeight: `calc(100% - ${compactWidth ? '5.25rem' : '1.5rem'} - var(--ole-top-inset, 0px) - var(--ole-safe-top, 0px) - var(--ole-bottom-inset, 0px) - var(--ole-safe-bottom, 0px) - var(--ole-right-panel-reserve, 4.5rem))`,

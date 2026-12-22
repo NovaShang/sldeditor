@@ -19,6 +19,8 @@
  */
 
 import { useEditorStore } from '../store';
+import { planTouchingPins } from '../store/touching-pins';
+import type { WireEnd } from '../model';
 import {
   freePlacementAt,
   planPlaceFromTerminal,
@@ -35,7 +37,9 @@ export function PlaceGhost() {
   const fromRef = useEditorStore((s) => s.placeFromTerminal);
   // Through the compiled model, not the module-level lookup: the kind being
   // placed may be one this document defines.
-  const library = useEditorStore((s) => s.internal.library);
+  const internal = useEditorStore((s) => s.internal);
+  const diagram = useEditorStore((s) => s.diagram);
+  const library = internal.library;
 
   if (tool !== 'place' || !placeKind || !cursor) return null;
   const lib = library.get(placeKind);
@@ -68,8 +72,32 @@ export function PlaceGhost() {
     }
   }
 
+  // Pins that will connect to the ones they land on: ringed, and a free
+  // placement pulls the last few units onto the pin, as the drop does.
+  const GHOST = '\u0000ghost';
+  const touch = inLine
+    ? null
+    : planTouchingPins(
+        internal,
+        {
+          ...diagram,
+          elements: [...diagram.elements, { id: GHOST, kind: placeKind }],
+          layout: { ...(diagram.layout ?? {}), [GHOST]: { at } },
+          wires: [
+            ...(diagram.wires ?? []),
+            ...links.map((l) => ({ id: l.pin, ends: [l.from, `${GHOST}.${l.pin}`] as [WireEnd, WireEnd] })),
+          ],
+        },
+        [GHOST],
+        { magnet: links.length === 0 },
+      );
+  if (touch) at = [at[0] + touch.shift[0], at[1] + touch.shift[1]];
+
   return (
     <g className="ole-place-ghost-group" pointerEvents="none">
+      {touch?.touches.map((t) => (
+        <circle key={t.pin} cx={t.at[0]} cy={t.at[1]} r={7} className="ole-join" data-mode="preview" />
+      ))}
       {inLine && <InsertHighlight plan={inLine} />}
       {links.map((l) => (
         <g key={`${l.from}>${l.pin}`}>

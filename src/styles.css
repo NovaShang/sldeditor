@@ -797,6 +797,38 @@
   fill: var(--selection);
   stroke: none;
 }
+/* Pins a drop connects: a ring while dragging, closing on the joint once the
+   device is down. */
+.ole-join {
+  fill: color-mix(in oklch, var(--selection) 25%, transparent);
+  stroke: var(--selection);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ole-join[data-mode='done'] {
+  animation: ole-join-done 0.9s ease-out forwards;
+}
+@keyframes ole-join-done {
+  0% {
+    transform: scale(1.8);
+    opacity: 1;
+  }
+  40% {
+    transform: scale(0.7);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ole-join[data-mode='done'] {
+    animation: none;
+  }
+}
 /* Drop-target indicator during the wire drag — solid dot inside a halo
    ring so the user sees exactly where a release will land. */
 .ole-wire-preview-target-ring {
@@ -1063,6 +1095,13 @@
   .ole-terminal {
     display: inline;
     pointer-events: auto;
+  }
+  /* …except on an overview: there the dots, which never get smaller than a
+     few px, drown the symbols. The wire and place tools and the selected
+     device still show theirs. */
+  .ole-canvas-root[data-overview]:not(.tool-wire, .tool-place)
+    .ole-terminal:not([data-on-selected='true']) {
+    display: none;
   }
   .ole-element:hover .ole-element-hit {
     fill: transparent;

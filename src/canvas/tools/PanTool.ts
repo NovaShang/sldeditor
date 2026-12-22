@@ -5,6 +5,8 @@
  *                          or clearSelection on empty space.
  *   - Drag from selected → move the selected element(s) (DOM-direct preview,
  *     element              committed on pointerup via moveElements).
+ *   - Touch only: drag from a pin → draw a wire (`touchPinAt`), as the wire
+ *                          tool would. The device stays where it is.
  *   - Drag from elsewhere → pan the viewport.
  *   - Touch only: hold still on empty canvas for MARQUEE_HOLD_MS, then drag
  *     → box select. Holding still on to 700 ms instead opens the context
@@ -24,14 +26,17 @@
  */
 
 import type { ResolvedPlacement } from '../../compiler';
-import type { BusId, ElementId } from '../../model';
+import type { BusId, ElementId, TerminalRef } from '../../model';
 import { useEditorStore } from '../../store';
 import { snap } from '../grid';
+import { dropMoved } from '../join-feedback';
 import { hitAnnotation, hitElement, hitNode, hitWire } from '../hit-test';
 import { publishMarquee, publishMarqueeAnchor, type MarqueeRect } from '../marquee-bus';
 import { hitsInRect } from '../marquee-hit';
 import { transformAttr } from '../transform-attr';
-import type { Tool } from './types';
+import { touchPinAt } from '../wire-drag';
+import type { Tool, ToolContext } from './types';
+import { WireTool } from './WireTool';
 
 const TAP_THRESHOLD_PX = 4;
 /** Touch: how long a finger must rest on empty canvas before a drag draws a
@@ -57,6 +62,10 @@ interface PanState {
     originals: Map<ElementId, ResolvedPlacement>;
     busOriginals: Map<BusId, [number, number]>;
   } | null;
+  /** Touch: the pin under the finger. Dragging draws a wire from it. */
+  pin: TerminalRef | null;
+  /** That wire is being drawn. */
+  wiring: boolean;
   /** Touch box select: pending hold timer, then armed (held, not yet
    *  dragged) and drawing (the box follows the finger). */
   marqueeTimer: ReturnType<typeof setTimeout> | null;
@@ -77,7 +86,12 @@ export const PanTool: Tool = {
     // If the gesture starts on a currently-selected element, set up an
     // element drag so the same finger can move it instead of panning.
     // In read-only mode never arm the drag — every gesture just pans.
-    const startId = useEditorStore.getState().readOnly ? null : hitElement(e.target);
+    const readOnly = useEditorStore.getState().readOnly;
+    const pin =
+      !readOnly && e.pointerType === 'touch'
+        ? touchPinAt(e.target, [e.clientX, e.clientY], ctx)
+        : null;
+    const startId = readOnly || pin ? null : hitElement(e.target);
     let elementDrag: PanState['elementDrag'] = null;
     if (startId) {
       const store = useEditorStore.getState();
@@ -119,6 +133,8 @@ export const PanTool: Tool = {
       startTarget: e.target,
       moved: false,
       elementDrag,
+      pin,
+      wiring: false,
       marqueeTimer: null,
       marquee: null,
       startSvg: ctx.viewport.screenToSvg(e.clientX, e.clientY),
@@ -127,6 +143,7 @@ export const PanTool: Tool = {
     if (
       e.pointerType === 'touch' &&
       !elementDrag &&
+      !pin &&
       !useEditorStore.getState().readOnly &&
       isEmptyCanvas(e.target)
     ) {
@@ -150,6 +167,10 @@ export const PanTool: Tool = {
 
   onPointerMove(e, ctx) {
     if (!pan || e.pointerId !== pan.pointerId) return;
+    if (pan.wiring) {
+      WireTool.onPointerMove?.(e, ctx);
+      return;
+    }
     const dx = e.clientX - pan.startX;
     const dy = e.clientY - pan.startY;
     if (pan.marquee) {
@@ -171,6 +192,11 @@ export const PanTool: Tool = {
     if (!pan.moved && Math.hypot(dx, dy) > TAP_THRESHOLD_PX) {
       pan.moved = true;
       clearMarqueeTimer(pan);
+      if (pan.pin && startPinWire(e, ctx, pan.pin)) {
+        pan.wiring = true;
+        WireTool.onPointerMove?.(e, ctx);
+        return;
+      }
       try {
         ctx.hostEl.setPointerCapture(e.pointerId);
       } catch {
@@ -212,7 +238,10 @@ export const PanTool: Tool = {
     }
     ctx.hostEl.style.cursor = 'grab';
 
-    if (pan.marquee === 'drawing') {
+    if (pan.wiring) {
+      WireTool.onPointerUp?.(e, ctx);
+      ctx.hostEl.classList.remove('tool-wire');
+    } else if (pan.marquee === 'drawing') {
       const end = ctx.viewport.screenToSvg(e.clientX, e.clientY);
       const rect = rectFromPoints(pan.startSvg, end);
       if (rect.w >= MARQUEE_MIN || rect.h >= MARQUEE_MIN) {
@@ -232,7 +261,7 @@ export const PanTool: Tool = {
         for (const id of pan.elementDrag.busOriginals.keys()) {
           deltas.set(id, [ddx, ddy]);
         }
-        useEditorStore.getState().moveElements(deltas);
+        dropMoved(deltas);
       }
       // Clear bus preview transforms — store update repaints at the new at.
       for (const id of pan.elementDrag.busOriginals.keys()) {
@@ -248,7 +277,16 @@ export const PanTool: Tool = {
     pan = null;
   },
 
+  onPointerLeave(_e, ctx) {
+    // Only the wire lets go of the pointer's capture; everything else keeps
+    // following the finger over the toolbars.
+    if (!pan?.wiring) return;
+    dropPinWire(ctx);
+    pan = null;
+  },
+
   onPointerCancel(_e, ctx) {
+    if (pan?.wiring) dropPinWire(ctx);
     if (pan?.elementDrag) {
       // Roll back the live preview transforms — store wasn't mutated yet.
       for (const [id, orig] of pan.elementDrag.originals) {
@@ -268,11 +306,31 @@ export const PanTool: Tool = {
     pan = null;
   },
 
-  onDeactivate() {
+  onDeactivate(ctx) {
+    if (pan?.wiring) dropPinWire(ctx);
     endMarquee();
     pan = null;
   },
 };
+
+/** Start a wire at `pin`; from here on the wire tool's own handlers run it. */
+function startPinWire(e: PointerEvent, ctx: ToolContext, pin: TerminalRef): boolean {
+  const store = useEditorStore.getState();
+  const world = store.internal.terminals.get(pin)?.world;
+  if (!world) return false;
+  if (e.target instanceof Element && e.target.hasPointerCapture?.(e.pointerId)) {
+    e.target.releasePointerCapture(e.pointerId);
+  }
+  ctx.hostEl.classList.add('tool-wire');
+  store.setWireDragFrom({ spec: { end: pin }, world, ref: pin });
+  store.setWireFromTerminal(pin);
+  return true;
+}
+
+function dropPinWire(ctx: ToolContext): void {
+  WireTool.onPointerCancel?.(new PointerEvent('pointercancel'), ctx);
+  ctx.hostEl.classList.remove('tool-wire');
+}
 
 function clearMarqueeTimer(state: PanState) {
   if (state.marqueeTimer !== null) {

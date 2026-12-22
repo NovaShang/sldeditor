@@ -108,8 +108,8 @@ describe('control-circuit symbols', () => {
     expect(circuitTagCode('contactor-2p')).toBe('KM');
     expect(circuitTagCode('plc-inputs-8')).toBe('K');
     expect(circuitTagCode('plc-outputs-8')).toBe('K');
-    // A contact takes its operator's tag.
-    expect(circuitTagCode('changeover-contact')).toBeUndefined();
+    // A contact is of its operator's class until it is given that one's tag.
+    expect(circuitTagCode('changeover-contact')).toBe('K');
   });
 
   it('a relay with two changeovers numbers them 11-12-14 and 21-22-24', () => {

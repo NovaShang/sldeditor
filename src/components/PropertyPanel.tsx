@@ -5,8 +5,8 @@
  * lives in the panel header.
  */
 
-import { convertPower, displayPowerUnit, powerUnitChoices, readPowerInput } from '../lib/power-units';
-import { readNumberWithUnit, splitUnit, type NumberReading } from '../lib/number-entry';
+import { convertPower, displayPowerUnit, entryPowerUnit, powerUnitChoices, readPowerInput } from '../lib/power-units';
+import { readNumberWithUnit, splitMark, splitUnit, type NumberReading } from '../lib/number-entry';
 import { useEffect, useId, useRef, useState } from 'react';
 import { libraryById } from '../element-library';
 import { useLocale, useT, type Locale, type LocaleKey } from '../i18n';
@@ -57,6 +57,8 @@ import { continuationKey, familyOf, isContinuation } from '../lib/kind-families'
 import { centerOnWorld } from '../canvas/fit-to-content';
 import { cn } from '../lib/utils';
 import { contactDeviceOf } from '../lib/contact-numbers';
+import { pinName } from '../i18n/pin-names';
+import { sheetIndexAt } from '../model';
 import { pinLabelOf } from '../model/diagram-type';
 import { addContactItems } from './contact-actions';
 import { useContextMenu } from './ContextMenu';
@@ -240,7 +242,8 @@ function SchemaParamField({
 }) {
   const t = useT();
   const libT = useLibT();
-  const cur = element.params?.[field.name] ?? field.default;
+  const own = element.params?.[field.name];
+  const cur = own ?? field.default;
   const label = libT(`${element.kind}.param.${field.name}`, field.label ?? field.name);
   const onCommit = (next: ParamValue | undefined) => {
     const params = { ...(element.params ?? {}) };
@@ -269,8 +272,11 @@ function SchemaParamField({
     );
   }
   if (field.type === 'number') {
-    const implied = IMPLIED_DEFAULTS[field.name];
-    const value = typeof cur === 'number' ? cur : undefined;
+    // A library default that is not in the device is not on the drawing
+    // either: say so with a placeholder, never as a value that looks set.
+    const implied =
+      IMPLIED_DEFAULTS[field.name] ?? (typeof field.default === 'number' ? field.default : undefined);
+    const value = typeof own === 'number' ? own : undefined;
     const choices = powerUnitChoices(field.unit);
     if (field.unit && choices) {
       // The generic load's P is stored in MW while motors, sockets and lights
@@ -288,6 +294,26 @@ function SchemaParamField({
         />
       );
     }
+    const front = libraryById[element.kind]?.params?.find((p) => p.prefixes === field.name && p.options);
+    if (front?.options) {
+      return (
+        <MarkedNumberRow
+          label={label}
+          value={value}
+          unit={field.unit}
+          marks={front.options}
+          onCommit={(n, mark) => {
+            const params = { ...(element.params ?? {}) };
+            if (n === undefined) delete params[field.name];
+            else params[field.name] = n;
+            if (mark) params[front.name] = mark;
+            useEditorStore.getState().updateElement(id, {
+              params: Object.keys(params).length > 0 ? params : undefined,
+            });
+          }}
+        />
+      );
+    }
     return (
       <NumberRow
         label={label}
@@ -295,6 +321,20 @@ function SchemaParamField({
         unit={field.unit}
         placeholder={implied !== undefined ? t('props.defaultHint', { v: implied }) : undefined}
         onCommit={onCommit}
+      />
+    );
+  }
+  if (field.options) {
+    // The chosen one again takes it off, so no "none" button is needed; a
+    // value from elsewhere that is not on the list still shows.
+    const value = typeof own === 'string' ? own : '';
+    const options = value && !field.options.includes(value) ? [value, ...field.options] : field.options;
+    return (
+      <SegRow
+        label={label}
+        value={value}
+        options={options.map((o) => ({ value: o, label: o }))}
+        onChange={(v) => onCommit(v === value ? undefined : v)}
       />
     );
   }
@@ -367,8 +407,12 @@ function BusInspector({ bus }: { bus: Bus }) {
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
   const onName = (v: string) => {
     const name = v.trim();
-    updateBusEntry(id, { name: name === '' ? undefined : name });
+    // A bar named for the first time shows its name; one that has carried a
+    // name unseen until now (an older drawing) keeps it to itself.
+    const first = !bus.name && name !== '' && bus.showName === undefined && !circuit;
+    updateBusEntry(id, { name: name === '' ? undefined : name, ...(first ? { showName: true } : {}) });
   };
+  const nameShown = circuit ? bus.showName !== false : bus.showName === true;
   return (
     <div className="flex flex-col gap-2.5 overflow-y-auto px-3 py-3 text-xs">
       {circuit && <RailConductorRow bus={bus} />}
@@ -378,6 +422,11 @@ function BusInspector({ bus }: { bus: Bus }) {
         placeholder={bus.id}
         onCommit={onName}
       />
+      <Field label={t('props.label')}>
+        <ToggleButton active={nameShown} onClick={() => updateBusEntry(id, { showName: !nameShown })}>
+          {nameShown ? t('props.labelShown') : t('props.labelHidden')}
+        </ToggleButton>
+      </Field>
       <TextAreaRow
         key={id}
         label={t('props.note')}
@@ -410,7 +459,7 @@ function BusParams({ bus }: { bus: Bus }) {
     <div className="mt-1 flex flex-col gap-1.5 border-t border-border/40 pt-2.5">
       <NumberRow
         label="Un"
-        value={typeof cur.Un === 'number' ? cur.Un : 0}
+        value={typeof cur.Un === 'number' ? cur.Un : undefined}
         unit="kV"
         onCommit={(v) => onCommit('Un', v)}
       />
@@ -984,6 +1033,8 @@ function WirePanel({ wireId }: { wireId: WireId }) {
   const buses = useEditorStore((s) => s.diagram.buses);
   const junctions = useEditorStore((s) => s.diagram.junctions);
   const terminalToNode = useEditorStore((s) => s.internal.terminalToNode);
+  const library = useEditorStore((s) => s.internal.library);
+  const circuit = useEditorStore((s) => s.internal.diagramType === 'circuit');
   const setSelectedNode = useEditorStore((s) => s.setSelectedNode);
   const wire = (wires ?? []).find((w) => w.id === wireId);
   if (!wire) {
@@ -1008,7 +1059,7 @@ function WirePanel({ wireId }: { wireId: WireId }) {
     const elId = end.slice(0, dot);
     const pin = end.slice(dot + 1);
     const el = elemById.get(elId);
-    return { id: elId, label: el?.name ?? elId, pin };
+    return { id: elId, label: el?.name ?? elId, pin: pinName(t, el, library.get(el?.kind ?? ''), pin, circuit) ?? pin };
   };
   const a = describeEnd(wire.ends[0]);
   const b = describeEnd(wire.ends[1]);
@@ -1220,6 +1271,7 @@ function DeviceContactsSection({ id, element }: { id: string; element: Element }
   const library = useEditorStore((s) => s.internal.library);
   const terminals = useEditorStore((s) => s.internal.terminals);
   const btnRef = useRef<HTMLButtonElement>(null);
+  const layout = useEditorStore((s) => s.internal.layout);
   if (!isCircuitDiagram(diagram)) return null;
   const device = contactDeviceOf(diagram, element);
   if (!device) return null;
@@ -1235,6 +1287,13 @@ function DeviceContactsSection({ id, element }: { id: string; element: Element }
     const pairs: string[] = [];
     for (let i = 0; i < labels.length; i += 2) pairs.push(labels.slice(i, i + 2).join('-'));
     return pairs.join(' ');
+  };
+  // Which sheet a piece is drawn on, once there is more than one to look on.
+  const sheets = diagram.sheets ?? [];
+  const pageOf = (m: Element) => {
+    const at = sheets.length > 1 ? layout.get(m.id)?.at : undefined;
+    const page = at ? sheetIndexAt(sheets, at) : -1;
+    return page < 0 ? null : t('contacts.page', { n: page + 1, total: sheets.length });
   };
   const goTo = (m: Element) => {
     const st = useEditorStore.getState();
@@ -1264,10 +1323,13 @@ function DeviceContactsSection({ id, element }: { id: string; element: Element }
                 <button
                   type="button"
                   onClick={() => goTo(m)}
-                  className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left hover:bg-accent hover:text-accent-foreground"
+                  className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-start hover:bg-accent hover:text-accent-foreground"
                 >
                   <span className="truncate">{libT(`${m.kind}.name`, entry?.name ?? m.kind)}</span>
-                  <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{pinsOf(m)}</span>
+                  <span className="shrink-0 text-end font-mono text-[10px] text-muted-foreground">
+                    {pinsOf(m)}
+                    {pageOf(m) && <span className="block font-sans">{pageOf(m)}</span>}
+                  </span>
                 </button>
               </li>
             );
@@ -1659,6 +1721,9 @@ export function TextRow({
   const commonProps = {
     value: local,
     placeholder,
+    // A name reads in its own direction: "-QF1" stays "-QF1" in a
+    // right-to-left interface.
+    dir: 'auto' as const,
     onChange: (e: { target: { value: string } }) => draft.set(e.target.value),
     onFocus: draft.onFocus,
     onBlur: draft.onBlur,
@@ -1951,6 +2016,47 @@ function NumberRow({
 }
 
 /**
+ * A rating that is written with a letter in front of it: a breaker's "C16" is
+ * 16 A with trip curve C. The box takes the number alone or the marking as it
+ * stands on the device, and hands back both parts.
+ */
+function MarkedNumberRow({
+  label,
+  value,
+  unit,
+  marks,
+  onCommit,
+}: {
+  label: string;
+  value: number | undefined;
+  unit?: string;
+  marks: readonly string[];
+  onCommit: (v: number | undefined, mark?: string) => void;
+}) {
+  return (
+    <Field label={label}>
+      <NumberInput
+        label={label}
+        shown={value === undefined ? '' : String(value)}
+        unit={unit}
+        arrows
+        read={(text, locale) => readNumberWithUnit(splitMark(text, marks)[1], unit, locale)}
+        onCommit={(n, text) => {
+          const [mark] = splitMark(text, marks);
+          if (n === value && !mark) return false;
+          onCommit(n, mark);
+          // The box shows the number; the letter has moved to its own row.
+          return n === value ? false : undefined;
+        }}
+      />
+    </Field>
+  );
+}
+
+/** The unit last chosen for a rating stored in a given unit, this session. */
+const lastPickedUnit = new Map<string, string>();
+
+/**
  * A power rating (W/kW/MW, VA/kVA/MVA, var/kvar/Mvar). Stored in the
  * library's unit; shown in the unit the canvas label uses (a 0.006 MW load
  * reads 6 kW) unless the user picks another one, and typed in the picked unit
@@ -1971,8 +2077,16 @@ function PowerRow({
   unitLabel: string;
   onCommit: (v: number | undefined) => void;
 }) {
-  const [picked, setPicked] = useState<string | null>(null);
-  const unit = picked ?? displayPowerUnit(value, storedUnit);
+  const [picked, setPickedUnit] = useState<string | null>(null);
+  const setPicked = (u: string | null) => {
+    setPickedUnit(u);
+    if (u) lastPickedUnit.set(storedUnit, u);
+  };
+  // An empty field starts in kW / kVA (or the unit picked last), whatever the
+  // library stores: "630" typed for a transformer is 630 kVA, not 630 MVA.
+  const unit =
+    picked ??
+    (value ? displayPowerUnit(value, storedUnit) : lastPickedUnit.get(storedUnit) ?? entryPowerUnit(storedUnit));
   const shown = value === undefined ? '' : String(convertPower(value, storedUnit, unit));
   return (
     <Field label={label}>

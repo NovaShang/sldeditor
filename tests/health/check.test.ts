@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from '../../src/compiler';
 import { checkHealth, parseRatio, sameVoltageLevel } from '../../src/health';
+import { formatLoad } from '../../src/health/present';
 import type { DiagramFile } from '../../src/model';
 
 const run = (d: DiagramFile) => checkHealth(d, compile(d));
@@ -255,7 +256,8 @@ describe('labels', () => {
   });
 
   it('never reads amps against breaking capacity, or a model code as a rating', () => {
-    expect(named('Main 4P 63A', { In: 63, Icu: 10 })).toEqual([]);
+    // (63 A in front of the fixture's 90 kW is a finding of its own.)
+    expect(named('Main 4P 63A', { In: 63, Icu: 10 })).not.toContain('label-mismatch:QF2');
     expect(named('A-3AH05（R23-05A）', { In: 630 })).toEqual([]);
   });
 
@@ -326,5 +328,110 @@ describe('dismissal', () => {
     d.elements.push({ id: 'QF9', kind: 'breaker' });
     d.meta = { healthDismissed: ['unwired:QF9'] };
     expect(run(d).issues.find((i) => i.id === 'unwired:QF9')!.dismissed).toBe(true);
+  });
+});
+
+describe('rated current against the load behind it', () => {
+  /** QF2 at `In`, feeding `loads`, at `Un` kV. */
+  const feeder = (In: number | undefined, loads: DiagramFile['elements'], Un = 0.4): DiagramFile => {
+    const d = radial();
+    return {
+      ...d,
+      elements: [
+        ...d.elements.filter((e) => e.id !== 'L1' && e.id !== 'QF2'),
+        { id: 'QF2', kind: 'breaker', ...(In ? { params: { In } } : {}) },
+        ...loads,
+      ],
+      buses: [{ id: 'B1', ...(Un ? { params: { Un } } : {}) }],
+      wires: [
+        ...d.wires!.filter((w) => w.id !== 'w4'),
+        ...loads.map((l) => ({ id: `x${l.id}`, ends: ['QF2.t2', `${l.id}.${l.kind === 'async-motor' ? 't1' : l.kind === 'panelboard' ? 't_in' : 't_top'}`] as [`${string}.${string}`, `${string}.${string}`] })),
+      ],
+    };
+  };
+  const motor = (P: number) => ({ id: 'M1', kind: 'async-motor', params: { P } });
+  const found = (d: DiagramFile) => run(d).issues.find((i) => i.code === 'rating-below-load');
+
+  it('a 32 A breaker in front of a 90 kW motor', () => {
+    const issue = found(feeder(32, [motor(90)]))!;
+    expect(issue).toMatchObject({ severity: 'warning', targets: ['QF2', 'M1'] });
+    expect(issue.data).toMatchObject({ rating: 32, load: 130, kw: 90, a: 0.4 });
+    expect(run(feeder(32, [motor(90)])).ratings).toEqual({ compared: 1, total: 2 });
+  });
+
+  it('reads the least the load can draw: 15 kW on 32 A, and 20 kW, pass', () => {
+    expect(found(feeder(32, [motor(15)]))).toBeUndefined();
+    expect(found(feeder(32, [motor(20)]))).toBeUndefined();
+    // A drive in between would keep its reactive current off the breaker.
+    expect(found(feeder(32, [{ ...motor(20), params: { P: 20, cosphi: 0.8 } }]))).toBeUndefined();
+  });
+
+  it('stays silent where the voltage may be to neutral, and on a board\'s installed total', () => {
+    expect(found(feeder(25, [motor(11)], 0.23))).toBeUndefined();
+    expect(found(feeder(63, [{ id: 'DB1', kind: 'panelboard', params: { P: 60 } }]))).toBeUndefined();
+  });
+
+  it('does not add loads up: which run together is not on the drawing', () => {
+    const loads = [1, 2, 3, 4].map((n) => ({ id: `L${n}`, kind: 'load', params: { P: 0.015 } }));
+    expect(found(feeder(32, loads))).toBeUndefined();
+  });
+
+  it('says nothing where a figure is missing', () => {
+    for (const d of [feeder(undefined, [motor(90)]), feeder(32, [motor(90)], 0), feeder(32, [{ id: 'M1', kind: 'async-motor' }])]) {
+      expect(found(d)).toBeUndefined();
+      expect(run(d).ratings.compared).toBe(0);
+    }
+  });
+
+  it('a load fed from two sides is nobody\'s alone', () => {
+    const d = feeder(32, [motor(90)]);
+    d.elements.push({ id: 'G2', kind: 'genset' }, { id: 'QF3', kind: 'breaker', params: { In: 250 } });
+    d.wires!.push({ id: 'g1', ends: ['G2.t_out', 'QF3.t1'] }, { id: 'g2', ends: ['QF3.t2', 'M1.t1'] });
+    expect(found(d)).toBeUndefined();
+  });
+
+  it('follows the load through a transformer, at the breaker\'s own voltage', () => {
+    // 500 kW behind a 10 kV breaker: 29 A there, 722 A below.
+    const d = feeder(32, [], 10);
+    d.elements.push({ id: 'T1', kind: 'transformer-2w' }, { id: 'L1', kind: 'load', params: { P: 0.5 } });
+    d.buses!.push({ id: 'B2', params: { Un: 0.4 } });
+    d.wires!.push(
+      { id: 't1', ends: ['QF2.t2', 'T1.t1'] },
+      { id: 't2', ends: ['T1.t2', 'B2'] },
+      { id: 't3', ends: ['B2', 'L1.t_top'] },
+    );
+    expect(found(d)).toBeUndefined();
+    expect(run(d).ratings.compared).toBe(1);
+  });
+});
+
+describe('DC device on an AC side', () => {
+  const pcs = (pin: string, extra: DiagramFile['elements'] = [], wires: DiagramFile['wires'] = []): DiagramFile => ({
+    version: '1',
+    elements: [{ id: 'PCS1', kind: 'converter-bidir' }, { id: 'BAT1', kind: 'battery' }, ...extra],
+    wires: extra.length ? wires : [{ id: 'w', ends: ['BAT1.t_left', `PCS1.${pin}`] }],
+  });
+  it('a battery on the AC pin, also through a fuse', () => {
+    expect(codes(pcs('t_ac'))).toContain('dc-on-ac:BAT1');
+    const viaFuse = pcs('', [{ id: 'F1', kind: 'fuse' }], [
+      { id: 'a', ends: ['BAT1.t_left', 'F1.t1'] },
+      { id: 'b', ends: ['F1.t2', 'PCS1.t_ac'] },
+    ]);
+    expect(codes(viaFuse)).toContain('dc-on-ac:BAT1');
+  });
+  it('the DC pin is right, and a unit hung on an AC board is left alone', () => {
+    expect(codes(pcs('t_dc')).join()).not.toContain('dc-on-ac');
+    const board = pcs('', [{ id: 'PV1', kind: 'pv' }], [
+      { id: 'a', ends: ['BAT1.t_left', 'B1'] },
+      { id: 'b', ends: ['PCS1.t_ac', 'B1'] },
+    ]);
+    board.buses = [{ id: 'B1' }];
+    expect(codes(board).join()).not.toContain('dc-on-ac');
+  });
+});
+
+describe('formatLoad', () => {
+  it('keeps the half kilowatt of a small load', () => {
+    expect([5.5, 0.25, 9.96, 12.4, 0].map(formatLoad)).toEqual(['5.5', '0.3', '10', '12', '0']);
   });
 });

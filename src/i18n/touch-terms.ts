@@ -15,6 +15,8 @@ import type { LocaleKey } from './messages';
 const TOUCH_TERMS: Partial<Record<LocaleKey, LocaleKey>> = {
   'onboard.step1.body': 'onboard.step1.bodyTouch',
   'onboard.step2.body': 'onboard.step2.bodyTouch',
+  'onboard.step3.body': 'onboard.step3.bodyTouch',
+  'onboard.rail.body': 'onboard.rail.bodyTouch',
   'mode.placeNoKind': 'mode.placeNoKindTouch',
   'mode.selectEmpty': 'mode.selectEmptyTouch',
   'mode.selectWithSel': 'mode.selectWithSelTouch',

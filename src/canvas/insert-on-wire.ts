@@ -225,10 +225,10 @@ export function applyInsert(
 /** Place a new `kind` in line per `plan`, in one undo step. */
 export function dropElementInLine(kind: string, plan: InsertPlan): ElementId {
   const store = useEditorStore.getState();
-  const { id, name } = newPlacedElement(store.diagram, kind);
+  const { id, ...given } = newPlacedElement(store.diagram, kind);
   const m = store.internal;
   store.dispatch((d) => {
-    const el: Element = { id, kind, ...(name ? { name } : {}) };
+    const el: Element = { id, kind, ...given };
     return applyInsert({ ...d, elements: [...d.elements, el] }, m, id, plan);
   });
   store.setSelection([id]);

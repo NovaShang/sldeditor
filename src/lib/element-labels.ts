@@ -76,11 +76,21 @@ export function labelLines(re: ResolvedElement, mode: LabelMode, sheetRef?: stri
   const lines: string[] = nameLines(re.element.name, re.element.id);
   if (mode !== 'all') return lines;
   const params = re.element.params ?? {};
-  for (const p of re.libraryDef?.params ?? []) {
+  const fields = re.libraryDef?.params ?? [];
+  const given = (name: string) => {
+    const v = params[name];
+    return v === undefined || v === null || v === '' ? undefined : v;
+  };
+  for (const p of fields) {
     if (!p.showOnCanvas) continue;
-    const v = params[p.name];
-    if (v === undefined || v === null || v === '') continue;
-    lines.push(formatParamValue(v, p.unit));
+    const v = given(p.name);
+    if (v === undefined) continue;
+    // Printed with the value it goes in front of: "C16", the way the device
+    // itself is marked, rather than "16A" and a loose "C".
+    if (p.prefixes && given(p.prefixes) !== undefined) continue;
+    const front = fields.find((q) => q.prefixes === p.name && q.showOnCanvas);
+    const prefix = front && given(front.name);
+    lines.push(prefix !== undefined ? `${prefix}${v}` : formatParamValue(v, p.unit));
   }
   if (sheetRef) lines.push(sheetRef);
   return lines;

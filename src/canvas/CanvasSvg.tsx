@@ -21,13 +21,16 @@ import {
   Search,
   Trash2,
   Undo2,
+  Unplug,
 } from 'lucide-react';
 import { useContextMenu, type ContextMenuEntry } from '../components/ContextMenu';
 import { addContactItems } from '../components/contact-actions';
 import { openQuickInsert } from '../components/quick-insert-state';
 import { useT } from '../i18n';
 import { hasContent } from '../model';
-import { useEditorStore } from '../store';
+import { useEditorStore, wiresOfNode, type ToolId } from '../store';
+import { isCoarsePointer } from '../hooks/use-media-query';
+import { useRefitOnRotate } from './useRefitOnRotate';
 import { setViewportApi } from './viewport-bus';
 import { dropElement } from './drop-on-bus';
 import { selectAll } from './select-all';
@@ -45,6 +48,7 @@ import { ElementLayer } from './ElementLayer';
 import { MarqueeOverlay } from './MarqueeOverlay';
 import { PlaceGhost } from './PlaceGhost';
 import { InsertPreview } from './InsertPreview';
+import { JoinLayer } from './JoinLayer';
 import { SelectionOverlay } from './SelectionOverlay';
 import { SheetLayer } from './SheetLayer';
 import { hitSheet } from './sheet-hit';
@@ -53,13 +57,15 @@ import { HealthLayer } from './HealthLayer';
 import { TerminalLayer } from './TerminalLayer';
 import { WireLayer } from './WireLayer';
 import { WirePreview } from './WirePreview';
-import { hitAnnotation, hitElement, hitElementLabel, hitNode } from './hit-test';
+import { hitAnnotation, hitElement, hitElementLabel, hitNode, hitWire } from './hit-test';
 import { dispatchSyntheticPointerCancel } from './synthetic-pointer-cancel';
 import { exitDrawingState } from './useKeyboardShortcuts';
 import { useHoverHighlight } from './useHoverHighlight';
 import { useTools } from './useTools';
 import { useViewport } from './useViewport';
 import { isInTextEntry } from '../lib/text-entry';
+
+const DRAWING_TOOLS: ReadonlySet<ToolId> = new Set(['wire', 'busbar', 'junction', 'place']);
 
 const IS_MAC =
   typeof navigator !== 'undefined' && /Mac|iP(ad|hone|od)/.test(navigator.platform);
@@ -88,6 +94,7 @@ export function CanvasSvg() {
   const viewport = useViewport(hostRef, groupRef);
   useTools(hostRef, viewport);
   useHoverHighlight(hostRef);
+  useRefitOnRotate(hostRef, viewport);
   useEffect(() => {
     setViewportApi(viewport);
     return () => setViewportApi(null);
@@ -139,9 +146,12 @@ export function CanvasSvg() {
           store.setSelection([elementId]);
         }
       } else {
+        // A wire: select the one under the pointer, as a left click does. A
+        // potential picked beforehand (Alt-click) stays picked — the menu
+        // names both the wire and the whole group either way.
         const nodeId = hitNode(target);
         if (nodeId && store.selectedNode !== nodeId) {
-          store.setSelectedNode(nodeId);
+          store.setSelectedWire(hitWire(target));
         } else if (!nodeId) {
           // Right-click on a sheet's border / title block: select the sheet
           // so the menu's Delete removes it, same as the Delete key.
@@ -155,7 +165,10 @@ export function CanvasSvg() {
       const hasAnnotationSelection = s.selectedAnnotations.length > 0;
       // Cut/copy/delete cover both channels; rotate/mirror are element-only.
       const hasSelection = hasElementSelection || hasAnnotationSelection;
-      const hasNodeSelection = s.selectedNode != null;
+      const wireId = hasSelection || !hitNode(target) ? null : hitWire(target);
+      // Every wire on the same potential: one busbar's worth of feeders.
+      const groupId = wireId ? hitNode(target) : null;
+      const groupSize = groupId ? wiresOfNode(s.diagram, s.internal, groupId).length : 0;
       const sheetSelected = s.selectedSheet;
       const hasClipboard = !!s.clipboard;
       const selectionIds = new Set(s.selection);
@@ -250,7 +263,7 @@ export function CanvasSvg() {
         },
         { type: 'separator' },
         {
-          label: hasNodeSelection && !hasSelection ? t('menu.disconnect') : t('menu.delete'),
+          label: wireId ? t('menu.disconnect') : t('menu.delete'),
           shortcut: 'Del',
           icon: Trash2,
           destructive: true,
@@ -261,11 +274,28 @@ export function CanvasSvg() {
             // (selecting it cleared the others); removing it keeps its
             // contents on the canvas.
             if (sheetSelected) st.removeSheet(sheetSelected);
-            else if (hasNodeSelection && !hasSelection) st.deleteSelectedNode();
+            else if (wireId) {
+              st.setSelectedWire(wireId);
+              st.deleteSelectedWire();
+            }
             else st.deleteSelection();
           },
-          disabled: !hasSelection && !hasNodeSelection && !sheetSelected,
+          disabled: !hasSelection && !wireId && !sheetSelected,
         },
+        ...(groupId && groupSize > 1
+          ? [
+              {
+                label: t('menu.disconnectAll', { n: groupSize }),
+                icon: Unplug,
+                destructive: true,
+                onSelect: () => {
+                  const st = useEditorStore.getState();
+                  st.setSelectedNode(groupId);
+                  st.deleteSelectedNode();
+                },
+              },
+            ]
+          : []),
       ];
       contextMenu.open(clientX, clientY, items);
     },
@@ -313,6 +343,10 @@ export function CanvasSvg() {
         data = null;
         timer = undefined;
         if (!d) return;
+        // A drawing tool has no menu: there a long press only meant "leave the
+        // tool", the touch twin of right-click. A finger held still is somebody
+        // aiming, and on touch the tool strip has a Done button.
+        if (isCoarsePointer() && DRAWING_TOOLS.has(useEditorStore.getState().activeTool)) return;
         // Cancel the active tool's in-progress gesture so the long-press
         // doesn't double as a drag commit when the user releases.
         dispatchSyntheticPointerCancel(host, d.pointerId);
@@ -415,6 +449,7 @@ export function CanvasSvg() {
           <AnnotationDraftPreview />
           <PlaceGhost />
           <InsertPreview />
+          <JoinLayer />
           <MarqueeOverlay />
         </g>
       </svg>

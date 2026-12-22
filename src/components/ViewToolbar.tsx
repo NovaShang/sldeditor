@@ -3,9 +3,9 @@ import {
   Grid2x2,
   Maximize2,
   Minus,
-  MoreHorizontal,
   Plus,
   Type,
+  Eye,
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Tooltip } from './ui/tooltip';
@@ -670,7 +670,7 @@ export function ViewMenuButton({ stacked }: { stacked?: boolean } = {}) {
             : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
         )}
       >
-        <MoreHorizontal className="size-4" />
+        <Eye className="size-4" />
         {slot.labels && <span className="max-w-full truncate">{t('view.menu')}</span>}
       </button>
     </Tooltip>
@@ -683,7 +683,7 @@ export function ViewMenuButton({ stacked }: { stacked?: boolean } = {}) {
         aria-label={t('view.menu')}
         aria-pressed={menuOpen}
       >
-        <MoreHorizontal />
+        <Eye />
       </Button>
     </Tooltip>
   );

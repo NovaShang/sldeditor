@@ -107,7 +107,7 @@ describe('add contact', () => {
     store().setPlaceKind('break-contact');
     expect(store().placeTemplate).toBeNull();
     clickAt(300, 0);
-    expect(newest().name).toBeUndefined();
+    expect(newest().name).toBe('-K1');
 
     store().armContact('KM1', 'make-contact');
     store().setActiveTool('select');
@@ -121,7 +121,7 @@ describe('add contact', () => {
     expect(newest()).toMatchObject({ name: '-KM1', pinLabels: { t1: '23', t2: '24' } });
     // One step: undo drops the name and the numbers together.
     store().undo();
-    expect(newest().name).toBeUndefined();
+    expect(newest().name).toBe('-K1');
     expect(newest().pinLabels).toBeUndefined();
   });
 

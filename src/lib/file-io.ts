@@ -6,6 +6,7 @@
  * the host's file saver (`setFileSaver`, a download by default) without it.
  */
 
+import { compile } from '../compiler';
 import { t } from '../i18n';
 import type { DiagramFile } from '../model';
 import { saveFile } from './file-saver';
@@ -26,24 +27,32 @@ const supportsFsa = (): boolean =>
 const isAbort = (e: unknown): boolean =>
   e instanceof DOMException && e.name === 'AbortError';
 
+/** The chosen file is not a drawing: a picture, a PDF, a CAD file, broken or
+ *  unrelated JSON. The message is ready to show as it is. */
+export class NotADrawingError extends Error {
+  constructor() {
+    super(t('io.notADrawing'));
+    this.name = 'NotADrawingError';
+  }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+
 function parseDiagram(text: string): DiagramFile {
-  let raw: unknown;
   try {
-    raw = JSON.parse(text);
-  } catch (e) {
-    throw new Error(t('io.parseFailed', { err: (e as Error).message }));
+    const raw: unknown = JSON.parse(text);
+    if (!isRecord(raw) || raw.version !== '1' || !Array.isArray(raw.elements)) throw new NotADrawingError();
+    for (const list of [raw.elements, raw.buses, raw.junctions, raw.wires, raw.annotations, raw.sheets]) {
+      if (list != null && !(Array.isArray(list) && list.every(isRecord))) throw new NotADrawingError();
+    }
+    const diagram = raw as unknown as DiagramFile;
+    // Whatever else is missing shows up here, before the open drawing is touched.
+    compile(diagram);
+    return diagram;
+  } catch {
+    throw new NotADrawingError();
   }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new Error(t('io.notObject'));
-  }
-  const obj = raw as Record<string, unknown>;
-  if (obj.version !== '1') {
-    throw new Error(t('io.versionMismatch', { actual: JSON.stringify(obj.version) }));
-  }
-  if (!Array.isArray(obj.elements)) {
-    throw new Error(t('io.elementsMissing'));
-  }
-  return obj as unknown as DiagramFile;
 }
 
 function serialize(diagram: DiagramFile): string {
@@ -97,6 +106,19 @@ export async function openDiagram(): Promise<{
   });
 }
 
+/** What a file is called before the user names it: the drawing's title. */
+const nameFor = (d: DiagramFile, session: FileSession | null): string => {
+  if (session?.name) return session.name;
+  // The characters no file system takes, and dots a name may not end with.
+  const title = (d.meta?.title ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .slice(0, 80)
+    .replace(/^[\s.]+|[\s.]+$/g, '');
+  return `${title || 'diagram'}.json`;
+};
+
 /**
  * Save a DiagramFile to disk. With an existing handle and `saveAs=false`,
  * overwrites in place; otherwise prompts for a destination (or downloads in
@@ -109,6 +131,7 @@ export async function saveDiagram(
   options: { saveAs?: boolean } = {},
 ): Promise<FileSession | null> {
   const text = serialize(diagram);
+  const name = nameFor(diagram, session);
 
   if (!options.saveAs && session?.handle) {
     const writable = await session.handle.createWritable();
@@ -121,7 +144,7 @@ export async function saveDiagram(
     let handle: FileSystemFileHandle;
     try {
       handle = await window.showSaveFilePicker!({
-        suggestedName: session?.name ?? 'diagram.json',
+        suggestedName: name,
         types: [{ description: t('topbar.file.fileDescription'), accept: ACCEPT }],
       });
     } catch (e) {
@@ -138,8 +161,8 @@ export async function saveDiagram(
   // it). We can't track a real handle.
   await saveFile(
     new Blob([text], { type: 'application/json' }),
-    session?.name ?? 'diagram.json',
+    name,
     'application/json',
   );
-  return session ?? { name: 'diagram.json' };
+  return session ?? { name };
 }

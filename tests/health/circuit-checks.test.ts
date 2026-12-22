@@ -209,3 +209,12 @@ describe('single-line rules on a circuit diagram', () => {
     expect(codes(d)).toContain('open-side:QF1');
   });
 });
+
+describe('switches worked by hand', () => {
+  it('a two-way switch drawn with a changeover contact needs no coil', () => {
+    const named = (name: string) =>
+      codes(circuit([{ id: 'C', kind: 'changeover-contact', name }])).filter((c) => c.startsWith('contact-without'));
+    for (const n of ['S10', '-S11', 'SA1', '-B2']) expect(named(n), n).toEqual([]);
+    for (const n of ['-K1', '-KM3', '-X1']) expect(named(n), n).toEqual(['contact-without-operator:C']);
+  });
+});

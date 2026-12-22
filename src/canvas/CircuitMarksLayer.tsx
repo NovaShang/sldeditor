@@ -8,9 +8,10 @@
  *     terminal, upright whatever the symbol's rotation. Hidden with the other
  *     labels at label mode 'off'.
  *   - `BusNameLayer` — supply-rail names (L, N, +24V…) at the start of each
- *     named bus, in the element-label type. Also hidden at 'off'.
+ *     named bus, in the element-label type. Also hidden at 'off'. On a
+ *     single-line diagram: the busbars whose name is switched on.
  *
- * Both render nothing for a single-line document. Neither takes pointer
+ * The first two render nothing for a single-line document. None takes pointer
  * events: they are ink, not handles.
  */
 
@@ -69,15 +70,16 @@ export function PinLabelLayer() {
 
 export function BusNameLayer() {
   const internal = useCanvasStore((s) => s.internal);
-  const off = useCanvasStore((s) => s.diagram.meta?.labelMode === 'off');
+  const mode = useCanvasStore((s) => s.diagram.meta?.labelMode ?? 'all');
+  const off = mode === 'off';
   const labelFs = useCanvasStore((s) => resolveLabelFontSize(s.diagram.meta?.labelFontSize));
   const runtime = useRuntime().props;
   const names = useMemo(
     () =>
       off
         ? []
-        : placeBusNames(internal, labelFs).filter((n) => runtime[n.busId]?.visible !== false),
-    [internal, labelFs, off, runtime],
+        : placeBusNames(internal, labelFs, mode).filter((n) => runtime[n.busId]?.visible !== false),
+    [internal, labelFs, mode, off, runtime],
   );
   if (names.length === 0) return null;
   return (

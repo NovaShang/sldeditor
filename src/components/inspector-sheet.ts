@@ -85,3 +85,33 @@ export function setInspectorSheetTop(top: number | null): void {
 export function getInspectorSheetTop(): number | null {
   return sheetTop;
 }
+
+// Fingers / buttons down anywhere on the page, so the sheet's auto-pan can
+// wait for a drag that began with the selecting tap to end: moving the canvas
+// under a drag in progress would throw the drag off. Tracked for as long as
+// the editor is up, not from the sheet's first mount: the press that opens the
+// very first sheet comes before it.
+let pointersDown = 0;
+
+export function arePointersDown(): boolean {
+  return pointersDown > 0;
+}
+
+/** Start counting; returns the stop function. */
+export function trackPointers(): () => void {
+  const down = () => {
+    pointersDown++;
+  };
+  const up = () => {
+    pointersDown = Math.max(0, pointersDown - 1);
+  };
+  window.addEventListener('pointerdown', down, true);
+  window.addEventListener('pointerup', up, true);
+  window.addEventListener('pointercancel', up, true);
+  return () => {
+    pointersDown = 0;
+    window.removeEventListener('pointerdown', down, true);
+    window.removeEventListener('pointerup', up, true);
+    window.removeEventListener('pointercancel', up, true);
+  };
+}

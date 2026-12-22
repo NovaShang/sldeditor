@@ -11,13 +11,15 @@
       "id": "t_left",
       "x": -10,
       "y": 0,
-      "orientation": "w"
+      "orientation": "w",
+      "current": "dc"
     },
     {
       "id": "t_right",
       "x": 15,
       "y": 0,
-      "orientation": "e"
+      "orientation": "e",
+      "current": "dc"
     }
   ],
   "params": [

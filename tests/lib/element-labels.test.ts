@@ -17,6 +17,7 @@ import {
   elementLabelBoxes,
   fallbackAnchor,
   labelLineHeight,
+  labelLines,
   placeLabel,
   resolveLabelFontSize,
 } from '../../src/lib/element-labels';
@@ -278,5 +279,15 @@ describe('elementLabelBoxes', () => {
     const small = elementLabelBoxes(compile(d)).get('QF1')!;
     const big = elementLabelBoxes(compile(d), { labelFontSize: 14 }).get('QF1')!;
     expect(big.x2 - big.x1).toBeCloseTo(2 * (small.x2 - small.x1));
+  });
+});
+
+describe('trip curve', () => {
+  const lines = (params: Record<string, string | number>) =>
+    labelLines({ element: { id: 'QF1', kind: 'breaker', params }, libraryDef: breaker }, 'all');
+  it('prints as one marking with the rated current', () => {
+    expect(lines({ In: 16, tripCurve: 'C', poles: 1 })).toEqual(['QF1', 'C16', '1P']);
+    expect(lines({ In: 16 })).toEqual(['QF1', '16A']);
+    expect(lines({ tripCurve: 'B' })).toEqual(['QF1', 'B']);
   });
 });

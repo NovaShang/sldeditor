@@ -14,18 +14,18 @@ import { targetBox } from '../health/present';
 import { useHostActions } from '../hooks/use-host-actions';
 import { useLocale, useT } from '../i18n';
 import { annotationBBox } from '../lib/annotation-geom';
+import { advisePrint, checkPrint } from '../lib/print-check';
 import { cn } from '../lib/utils';
 import {
   clampSheetScale,
   DEFAULT_LABEL_FONT,
   formatSheetScale,
   labelFontForPrint,
+  MM_PER_UNIT,
   NICE_SCALES,
   PAPER_LABEL,
   PAPER_ORDER,
-  PRINT_TEXT_MIN_MM,
   PRINT_TEXT_TARGET_MM,
-  printedMm,
   SHEET_OWN_FIELDS,
   SHEET_SHARED_FIELDS,
   sheetContentArea,
@@ -99,7 +99,19 @@ export function SheetInspector({ sheetId }: { sheetId: string }) {
     () => (sheet ? sheetOverflowIds(diagram, internal, sheet).length > 0 : false),
     [diagram, internal, sheet],
   );
-  if (!sheet) return null;
+  const print = useMemo(
+    () => (sheet ? checkPrint(diagram, internal, MM_PER_UNIT / clampSheetScale(sheet.scale), sheet) : null),
+    [diagram, internal, sheet],
+  );
+  const collide = (print?.overlaps.length ?? 0) > 0;
+  // Worked out only when there is something to fix: a paper this drawing
+  // prints on properly, else null (it needs more than one sheet).
+  const troubled = !!sheet && (collide || !!print?.small);
+  const plan = useMemo(
+    () => (troubled && sheet ? advisePrint(diagram, internal, sheet.paper, sheet) : null),
+    [troubled, diagram, internal, sheet],
+  );
+  if (!sheet || !print) return null;
 
   const st = () => useEditorStore.getState();
   const scale = clampSheetScale(sheet.scale);
@@ -110,8 +122,8 @@ export function SheetInspector({ sheetId }: { sheetId: string }) {
     : [...NICE_SCALES, scale].sort((x, y) => x - y);
 
   const labelFont = diagram.meta?.labelFontSize ?? DEFAULT_LABEL_FONT;
-  const mm = printedMm(labelFont, scale);
-  const small = mm < PRINT_TEXT_MIN_MM;
+  const mm = print.labelMm;
+  const small = print.small;
   // "1,2 mm" in German: a millimetre figure is read, not parsed.
   const fmtMm = (v: number) =>
     new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
@@ -164,14 +176,23 @@ export function SheetInspector({ sheetId }: { sheetId: string }) {
       {/* Legibility: the answer to "on A4 I can't read it". Always shown, so
           the number is familiar before it ever turns amber. */}
       <div className="flex flex-col gap-1.5">
-        <Note tone={small ? 'warn' : 'quiet'}>
+        <Note tone={small || collide ? 'warn' : 'quiet'}>
           {t('sheet.textHeight', { mm: fmtMm(mm) })}
           {small && (
             <span className="mt-0.5 block">
               {t('sheet.textSmall', { target: fmtMm(PRINT_TEXT_TARGET_MM) })}
             </span>
           )}
+          {collide && <span className="mt-0.5 block">{t('sheet.labelsOverlap')}</span>}
+          {(collide || (small && !canEnlarge)) && !plan && (
+            <span className="mt-0.5 block">{t('sheet.splitSheets')}</span>
+          )}
         </Note>
+        {plan && (plan.paper !== sheet.paper || collide) && (
+          <ActionButton emphasis onClick={() => st().applyPrintPlan(plan, sheet.id)}>
+            {t('sheet.usePaper', { paper: PAPER_LABEL[plan.paper] })}
+          </ActionButton>
+        )}
         {small && canEnlarge && (
           <ActionButton emphasis onClick={() => st().enlargeLabelsForPrint(sheet.id)}>
             {t('sheet.enlargeLabels')}

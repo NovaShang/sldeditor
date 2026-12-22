@@ -122,4 +122,30 @@ describe('replacing a drawing', () => {
     await click(item('New'));
     expect(ask).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['a picture', '\u0089PNG\r\n\u001a\n'],
+    ['a DXF', '0\nSECTION\n'],
+    ['JSON cut short', '{"version":"1","elements":[{"id":'],
+    ['other JSON', '{"name":"x"}'],
+    ['null', 'null'],
+    ['a damaged drawing', '{"version":"1","elements":[null]}'],
+    ['damaged wires', '{"version":"1","elements":[],"wires":[{"id":"w1"}]}'],
+  ])('%s: one plain sentence, and the drawing stays', async (_, text) => {
+    vi.stubGlobal('showOpenFilePicker', async () => [
+      { getFile: async () => ({ name: 'x', text: async () => text }) },
+    ]);
+    const ask = vi.fn(() => true);
+    const say = vi.fn();
+    vi.stubGlobal('confirm', ask);
+    vi.stubGlobal('alert', say);
+    const btn = mount(<FileMenu />);
+    await click(btn);
+    await click(item('Open'));
+    expect(say.mock.calls).toEqual([
+      ['Only drawings saved from this editor as .json files can be opened here.'],
+    ]);
+    expect(ask).not.toHaveBeenCalled();
+    expect(title()).toBe('Rail');
+  });
 });

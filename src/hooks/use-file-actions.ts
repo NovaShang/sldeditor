@@ -6,7 +6,7 @@
 import { useEffect } from 'react';
 import { fitToContentSoon } from '../canvas';
 import { useLocale, useT } from '../i18n';
-import { openDiagram, saveDiagram } from '../lib/file-io';
+import { NotADrawingError, openDiagram, saveDiagram } from '../lib/file-io';
 import {
   hasDiagramContent,
   isDraftPersistenceOn,
@@ -14,6 +14,7 @@ import {
   restoreDraftBackup,
   useEditorStore,
 } from '../store';
+import { useNotice } from './use-notice';
 
 export interface FileBackupItem {
   id: string;
@@ -78,7 +79,11 @@ export function useFileActions(): FileActions {
         fitToContentSoon();
       }
     } catch (e) {
-      alert(t('topbar.file.openFailed', { err: (e as Error).message }));
+      alert(
+        e instanceof NotADrawingError
+          ? e.message
+          : t('topbar.file.openFailed', { err: (e as Error).message }),
+      );
     }
   };
 
@@ -86,7 +91,9 @@ export function useFileActions(): FileActions {
     try {
       const { diagram, fileSession } = useEditorStore.getState();
       const session = await saveDiagram(diagram, fileSession);
-      if (session) setFileSession(session);
+      if (!session) return;
+      setFileSession(session);
+      useNotice.getState().show(t('topbar.file.saved', { name: session.name }));
     } catch (e) {
       alert(t('topbar.file.saveFailed', { err: (e as Error).message }));
     }
@@ -96,7 +103,9 @@ export function useFileActions(): FileActions {
     try {
       const { diagram, fileSession } = useEditorStore.getState();
       const session = await saveDiagram(diagram, fileSession, { saveAs: true });
-      if (session) setFileSession(session);
+      if (!session) return;
+      setFileSession(session);
+      useNotice.getState().show(t('topbar.file.saved', { name: session.name }));
     } catch (e) {
       alert(t('topbar.file.saveFailed', { err: (e as Error).message }));
     }

@@ -143,7 +143,7 @@ function MenuItem({
     >
       {icon}
       <span className="flex-1">{children}</span>
-      {hint && <span className="text-xs tabular-nums text-muted-foreground">{hint}</span>}
+      {hint && <span className="text-xs tabular-nums text-muted-foreground pointer-coarse:hidden">{hint}</span>}
     </button>
   );
 }

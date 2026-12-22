@@ -1,26 +1,22 @@
 /**
- * Phone-class UX helpers shared by the drawing tools (place / wire / busbar /
- * text). On a narrow coarse-pointer viewport the user expects a "one-shot"
- * gesture: pick a tool, place / wire / etc. once, and snap back to the
- * default pan tool. Desktop and tablet keep the sticky-tool behavior since
- * the keyboard / stylus makes re-entry cheap and multi-place is common.
+ * Touch helpers shared by the drawing tools.
  *
- * The viewport-width gate keeps tablet (iPad ≈ 768px portrait, also a
- * coarse pointer) on the desktop-style flow — the unified bottom bar /
- * full-screen library are only the phone form factor.
+ * On a phone held either way the editor shows one unified bottom bar whose
+ * resting tool is Pan. Tools that make one thing (busbar, junction, shapes)
+ * drop back to it after each use. Wire and Place are what people repeat, so
+ * they stay until the user leaves them: the strip above the bar says what a
+ * finger does now and carries the Done button (`TouchToolStrip`).
  */
 
 import { useEditorStore } from '../store';
 import { BREAKPOINTS } from '../hooks/editor-tier';
+import { isCoarsePointer } from '../hooks/use-media-query';
+import type { ToolContext } from './tools/types';
 
-function isPhoneUx(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    if (!window.matchMedia('(pointer: coarse)').matches) return false;
-  } catch {
-    return false;
-  }
-  return window.innerWidth < BREAKPOINTS.dense;
+/** A phone, upright or sideways. A tablet's short side is wider than this. */
+export function isPhoneUx(): boolean {
+  if (!isCoarsePointer()) return false;
+  return Math.min(window.innerWidth, window.innerHeight) < BREAKPOINTS.dense;
 }
 
 export function exitToPanOnPhone(): void {
@@ -28,13 +24,19 @@ export function exitToPanOnPhone(): void {
   useEditorStore.getState().setActiveTool('pan');
 }
 
-/**
- * On a phone-class viewport, drop the currently armed place kind without
- * leaving place mode. PlaceTool calls this after each successful placement
- * so the LibraryPopover (hidden while armed on mobile) reappears for the
- * next pick. Sticky `lastPlaceKind` is preserved by `setPlaceKind(null)`.
- */
-export function disarmPlaceOnPhone(): void {
-  if (!isPhoneUx()) return;
-  useEditorStore.getState().setPlaceKind(null);
+/** Leave a drawing tool for Pan on a phone. What was just drawn is still
+ *  selected; clear it, or its property sheet would slide over the drawing the
+ *  moment the user is done. A tap on the object brings the sheet up. */
+export function finishDrawingOnPhone(): void {
+  const store = useEditorStore.getState();
+  store.setActiveTool('pan');
+  store.clearSelection();
+}
+
+/** The finger lifted over something that is not the canvas (a toolbar, a
+ *  sheet): nothing should be drawn underneath it. */
+export function releasedOffCanvas(e: PointerEvent, ctx: ToolContext): boolean {
+  if (typeof document.elementFromPoint !== 'function') return false;
+  const under = document.elementFromPoint(e.clientX, e.clientY);
+  return under != null && !ctx.hostEl.contains(under);
 }
