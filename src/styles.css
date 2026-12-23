@@ -62,6 +62,7 @@
     --canvas-grid: #d4d4d4;
     --canvas-grid-strong: #b8b8b8;
     --selection: #0891b2;
+    --guide: #e11d74;
 
     /* Runtime (viewer) alarm colours. The host-facing tokens are
        `--ole-alarm-warn` / `-alarm` / `-fault`, which are deliberately NOT
@@ -110,6 +111,7 @@
     --canvas-grid: #2f2f2f;
     --canvas-grid-strong: #525252;
     --selection: #0891b2;
+    --guide: #fb5fa6;
   }
 }
 
@@ -822,6 +824,32 @@
 .ole-insert-cut {
   fill: var(--selection);
   stroke: none;
+}
+/* Picked in the outline: here it is. */
+.ole-flash {
+  fill: color-mix(in oklch, var(--selection) 30%, transparent);
+  stroke: var(--selection);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  animation: ole-flash 1s ease-out forwards;
+}
+@keyframes ole-flash {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* Alignment guides while dragging: pins in line, equal gaps. */
+.ole-guide {
+  stroke: var(--guide);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.ole-guide-end {
+  fill: var(--guide);
 }
 /* Pins a drop connects: a ring while dragging, closing on the joint once the
    device is down. */

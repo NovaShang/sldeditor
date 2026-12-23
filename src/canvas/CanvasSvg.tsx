@@ -50,6 +50,8 @@ import { MarqueeOverlay } from './MarqueeOverlay';
 import { PlaceGhost } from './PlaceGhost';
 import { InsertPreview } from './InsertPreview';
 import { JoinLayer } from './JoinLayer';
+import { FlashLayer } from './FlashLayer';
+import { GuideLayer } from './GuideLayer';
 import { SelectionOverlay } from './SelectionOverlay';
 import { SheetLayer } from './SheetLayer';
 import { cancelGesture, isDragging } from './gesture';
@@ -466,6 +468,8 @@ export function CanvasSvg() {
           <PlaceGhost />
           <InsertPreview />
           <JoinLayer />
+          <FlashLayer />
+          <GuideLayer />
           <MarqueeOverlay />
         </g>
       </svg>

@@ -6,13 +6,19 @@
  */
 
 import { useEffect } from 'react';
-import { useEditorStore, type ToolId } from '../store';
+import { arrangeable, useEditorStore, type ArrangeOp, type ToolId } from '../store';
+import { DELETE_CLOSES_WIRE } from '../store/series';
 import { isTypingKeyEvent } from '../lib/text-entry';
 import { requestSheetDelete } from '../components/sheet-delete';
 import { openQuickInsertAtPointer } from '../components/quick-insert-state';
 import { isDragging } from './gesture';
 import { finishTextEdit, takeTypingTail } from './text-edit';
 import { selectAll } from './select-all';
+import { duplicateHere } from './duplicate';
+import { pasteHere } from './paste';
+import { GRID_SIZE } from './grid';
+import { flashJoins } from './join-feedback';
+import { arrangeSelection } from './arrange-selection';
 
 /**
  * Step out of drawing state. Wire/busbar tools always return to select, and
@@ -85,6 +91,41 @@ const TOOL_KEYS: Readonly<Partial<Record<string, ToolId>>> = {
   d: 'table',
 };
 
+/** One press moves the selection by a step of the grid, with Shift by five. */
+const ARROWS: Readonly<Partial<Record<string, [number, number]>>> = {
+  ArrowLeft: [-GRID_SIZE, 0],
+  ArrowRight: [GRID_SIZE, 0],
+  ArrowUp: [0, -GRID_SIZE],
+  ArrowDown: [0, GRID_SIZE],
+};
+const FAST = 5;
+
+/** Alt + letter, the keys Figma uses; the letters lie as the directions do.
+ *  Shift + Alt spaces evenly. */
+export const ARRANGE_KEYS: Readonly<Record<ArrangeOp, string>> = {
+  left: 'A',
+  centerX: 'H',
+  right: 'D',
+  top: 'W',
+  centerY: 'V',
+  bottom: 'S',
+  distributeX: 'H',
+  distributeY: 'V',
+};
+
+function arrangeOpOf(e: KeyboardEvent): ArrangeOp | undefined {
+  // On a Mac Option + letter types another character; the key itself tells.
+  const key = /^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : e.code.replace(/^Key/, '');
+  return (Object.keys(ARRANGE_KEYS) as ArrangeOp[]).find(
+    (op) => ARRANGE_KEYS[op] === key && op.startsWith('distribute') === e.shiftKey,
+  );
+}
+
+/** Something that has a use of its own for the arrow keys has the focus. */
+const takesArrows = (target: EventTarget | null) =>
+  target instanceof Element &&
+  target.closest('[role=menu], [role=listbox], [role=radiogroup], [role=slider], [role=tablist], [role=dialog]') !== null;
+
 export function useKeyboardShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -155,19 +196,43 @@ export function useKeyboardShortcuts(): void {
         if (k === 'v') {
           if (!store.clipboard) return;
           e.preventDefault();
-          store.pasteClipboard();
+          pasteHere();
+          return;
+        }
+        // Without a selection the browser may have its bookmark.
+        if (k === 'd' && hasCopyable) {
+          e.preventDefault();
+          duplicateHere();
           return;
         }
       }
       if (mod) return; // ignore other modified keys
 
+      const arrow = ARROWS[e.key];
+      if (arrow) {
+        if (e.altKey || e.defaultPrevented || takesArrows(e.target)) return;
+        if (store.selection.length + store.selectedAnnotations.length === 0 && !store.selectedSheet) return;
+        e.preventDefault();
+        const n = e.shiftKey ? FAST : 1;
+        flashJoins(store.nudgeSelection(arrow[0] * n, arrow[1] * n));
+        return;
+      }
+      if (e.altKey) {
+        const op = arrangeOpOf(e);
+        const { align, distribute } = arrangeable(store.diagram, store.internal, store.selection, store.selectedAnnotations);
+        if (!op || !(e.shiftKey ? distribute : align)) return;
+        e.preventDefault();
+        arrangeSelection(op);
+        return;
+      }
+
       // Single-letter tools. Each one that acts also cancels the browser's
       // default: Firefox's "search for text when you start typing" (and its
       // quick-find bar) otherwise opens on the same keystroke and takes the
       // focus, so the next letter types into the find bar instead.
-      // Alt+letter is left to the browser (menu access keys).
+      // Alt+letter is for lining things up, else the browser's (menu access keys).
       const tool =
-        e.altKey || e.key.length !== 1 || !Object.hasOwn(TOOL_KEYS, e.key.toLowerCase())
+        e.key.length !== 1 || !Object.hasOwn(TOOL_KEYS, e.key.toLowerCase())
           ? undefined
           : TOOL_KEYS[e.key.toLowerCase()];
       if (tool) {
@@ -197,7 +262,7 @@ export function useKeyboardShortcuts(): void {
           // annotations) in a single undo entry.
           if (store.selection.length > 0 || store.selectedAnnotations.length > 0) {
             e.preventDefault();
-            store.deleteSelection();
+            store.deleteSelection({ closeWires: e.shiftKey ? !DELETE_CLOSES_WIRE : DELETE_CLOSES_WIRE });
           } else if (store.selectedWire) {
             e.preventDefault();
             store.deleteSelectedWire();

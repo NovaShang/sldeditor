@@ -8,6 +8,7 @@
 
 import { create } from 'zustand';
 import { getViewportApi } from '../canvas/viewport-bus';
+import { middleOfCanvas, pointerOnCanvas } from '../canvas/pointer';
 import { hitBus, hitTerminal } from '../canvas/hit-test';
 import type { DiagramType, WireEnd } from '../model';
 import type { LibraryEntry } from '../model/library';
@@ -49,39 +50,10 @@ export function closeQuickInsert(): void {
   useQuickInsert.setState({ at: null });
 }
 
-let lastPointer: [number, number] | null = null;
-let tracking = false;
-
-/** Remember where the mouse is, so "/" can open the palette under it. */
-export function trackPointer(): void {
-  if (tracking || typeof window === 'undefined') return;
-  tracking = true;
-  window.addEventListener(
-    'pointermove',
-    (e) => {
-      lastPointer = [e.clientX, e.clientY];
-    },
-    { passive: true, capture: true },
-  );
-}
-
-/**
- * Open at the mouse when it is over the canvas, else in the middle of the
- * canvas (keyboard users, a mouse resting on a panel).
- */
+/** Open at the mouse when it is over the canvas, else in the middle of it. */
 export function openQuickInsertAtPointer(): void {
-  if (typeof document === 'undefined') return;
-  const root = document.querySelector('.ole-canvas-root');
-  if (!root) return;
-  const r = root.getBoundingClientRect();
-  const inside =
-    lastPointer !== null &&
-    lastPointer[0] >= r.left &&
-    lastPointer[0] <= r.right &&
-    lastPointer[1] >= r.top &&
-    lastPointer[1] <= r.bottom;
-  const [x, y] = inside ? lastPointer! : [r.left + r.width / 2, r.top + r.height / 2];
-  openQuickInsert(x, y);
+  const at = pointerOnCanvas() ?? middleOfCanvas();
+  if (at) openQuickInsert(...at);
 }
 
 /** Kinds picked here this session, latest first: shown before typing. */

@@ -17,13 +17,13 @@ import { useLibT } from '../i18n/library';
 import { searchEntries } from '../lib/library-search';
 import type { LibraryEntry } from '../model/library';
 import { useEditorStore } from '../store';
+import { trackPointer } from '../canvas/pointer';
 import { OtherTypeMatches } from './OtherTypeMatches';
 import {
   closeQuickInsert,
   quickInsertEntries,
   quickInsertPlace,
   recentQuickInserts,
-  trackPointer,
   useQuickInsert,
   type QuickInsertAt,
 } from './quick-insert-state';

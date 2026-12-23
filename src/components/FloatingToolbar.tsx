@@ -38,6 +38,7 @@ import {
 import { atLeast, useEditorTier } from '../hooks/editor-tier';
 import { usePanels } from '../hooks/use-panels';
 import { useHostActions } from '../hooks/use-host-actions';
+import { pasteHere } from '../canvas/paste';
 import { useNotice } from '../hooks/use-notice';
 import { useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
@@ -1019,7 +1020,7 @@ function OverflowMenuButton({
         {t('menu.copy')}
       </PopoverItem>
       <PopoverItem
-        onClick={run(() => useEditorStore.getState().pasteClipboard())}
+        onClick={run(() => pasteHere())}
         icon={<Clipboard />}
         disabled={!hasClipboard}
       >

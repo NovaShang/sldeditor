@@ -160,6 +160,11 @@ function visibleBand(rect: DOMRect): { y0: number; y1: number } {
   return { y0, y1 };
 }
 
+/** The part of the canvas nothing lies over, in canvas-local px. */
+export function visibleArea(rect: DOMRect): { x0: number; x1: number; y0: number; y1: number } {
+  return { ...visibleSpan(rect), ...visibleBand(rect) };
+}
+
 /**
  * Fit the whole rendered drawing to the viewport with padding. Falls back to a
  * centered 100% reset when the canvas is empty. Returns false if the
