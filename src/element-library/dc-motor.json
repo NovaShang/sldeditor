@@ -28,6 +28,24 @@
       "type": "number",
       "unit": "kW",
       "showOnCanvas": true
+    },
+    {
+      "name": "hp",
+      "label": "马力",
+      "type": "number",
+      "unit": "HP",
+      "showOnCanvas": "listed",
+      "standard": "ansi"
+    },
+    {
+      "name": "In",
+      "label": "额定电流",
+      "type": "number",
+      "unit": "A",
+      "showOnCanvas": "listed",
+      "ansi": {
+        "format": "{} FLA"
+      }
     }
   ],
   "source": {

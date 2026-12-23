@@ -204,6 +204,12 @@ export interface Element {
   name?: string;
   note?: string;
   params?: Record<string, ParamValue>;
+  /**
+   * The params with `showOnCanvas: 'listed'` that are printed beside this device, by
+   * name. The editor adds one when it is filled in. Absent in files from
+   * before such params existed: nothing is printed that was not there then.
+   */
+  labelParams?: string[];
   state?: Record<string, ParamValue>;
   /**
    * Ink colour of the symbol. Purely presentational — it never reaches the
@@ -248,7 +254,14 @@ export interface Bus {
   by?: Provenance;
   name?: string;
   note?: string;
+  /** Declared by the `busbar` library entry: `Un` (kV), `In` (A), `Icw` (kA). */
   params?: Record<string, ParamValue>;
+  /**
+   * The params with `showOnCanvas: 'listed'` that are printed beside this bar, by
+   * name. The editor adds one when it is filled in. Absent in files from
+   * before such params existed: nothing is printed that was not there then.
+   */
+  labelParams?: string[];
   /**
    * Print the busbar's name and rated voltage beside it, on canvas and in
    * every export. The editor sets it on each busbar it creates; a host that
@@ -314,6 +327,15 @@ export interface Wire {
    * effect on routing or connectivity.
    */
   label?: string;
+  /** What the line is made of: `cable` (type) and `size` (cores and
+   *  cross-section), see `WIRE_PARAMS`. */
+  params?: Record<string, ParamValue>;
+  /**
+   * The params with `showOnCanvas: 'listed'` that are printed beside this line, by
+   * name. The editor adds one when it is filled in. Absent in files from
+   * before such params existed: nothing is printed that was not there then.
+   */
+  labelParams?: string[];
   /** Ink colour. Presentational only — routing and connectivity ignore it. */
   color?: DiagramColor;
 }

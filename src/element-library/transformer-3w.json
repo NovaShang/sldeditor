@@ -26,6 +26,60 @@
       "orientation": "s"
     }
   ],
+  "params": [
+    {
+      "name": "S",
+      "label": "容量",
+      "type": "number",
+      "unit": "MVA",
+      "showOnCanvas": "listed"
+    },
+    {
+      "name": "ratio",
+      "label": "变比",
+      "type": "string",
+      "showOnCanvas": "listed"
+    },
+    {
+      "name": "Uk12",
+      "label": "阻抗电压 高-中",
+      "type": "number",
+      "unit": "%",
+      "showOnCanvas": "listed",
+      "format": "uk12={}",
+      "ansi": {
+        "format": "{}Z H-X"
+      }
+    },
+    {
+      "name": "Uk13",
+      "label": "阻抗电压 高-低",
+      "type": "number",
+      "unit": "%",
+      "showOnCanvas": "listed",
+      "format": "uk13={}",
+      "ansi": {
+        "format": "{}Z H-Y"
+      }
+    },
+    {
+      "name": "Uk23",
+      "label": "阻抗电压 中-低",
+      "type": "number",
+      "unit": "%",
+      "showOnCanvas": "listed",
+      "format": "uk23={}",
+      "ansi": {
+        "format": "{}Z X-Y"
+      }
+    },
+    {
+      "name": "vectorGroup",
+      "label": "联结组别",
+      "type": "string",
+      "showOnCanvas": "listed"
+    }
+  ],
   "label": {
     "x": 4,
     "y": -64,

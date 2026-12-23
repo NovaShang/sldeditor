@@ -59,7 +59,8 @@ describe('applySymbolStandard', () => {
   it('leaves entries without an alternate drawing untouched', () => {
     for (const [id, entry] of LIBRARY) {
       if (entry.variants) continue;
-      expect(ANSI.get(id)).toBe(entry);
+      // Its ratings may be worded differently; the symbol is the same.
+      expect({ ...ANSI.get(id), params: entry.params }).toEqual(entry);
     }
   });
 
@@ -67,7 +68,8 @@ describe('applySymbolStandard', () => {
     for (const base of withVariants) {
       const applied = ANSI.get(base.id)!;
       expect(applied.terminals).toEqual(base.terminals);
-      expect(applied.params).toEqual(base.params);
+      const stored = (e: typeof base) => e.params?.map((p) => [p.name, p.type, p.unit, p.showOnCanvas]);
+      expect(stored(applied)).toEqual(stored(base));
       expect(applied.state).toEqual(base.state);
       expect(applied.category).toBe(base.category);
       expect(applied.stretchable).toEqual(base.stretchable);

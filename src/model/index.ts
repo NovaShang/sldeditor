@@ -76,6 +76,7 @@ export type {
 } from './binding';
 
 export { normalizePath } from './wire-path';
+export { wireParams } from './wire-params';
 export { allTerminals, terminalRole } from './library';
 
 export type {

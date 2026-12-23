@@ -22,8 +22,9 @@
  * Pure: (DiagramFile, InternalModel) → HealthReport. No store, no DOM.
  */
 
-import type { DiagramFile, ParamValue } from '../model';
+import type { DiagramFile, Element, ParamValue } from '../model';
 import { isCircuitDiagram } from '../model/diagram-type';
+import { isParamPrinted } from '../lib/param-labels';
 import type { InternalModel } from '../compiler/internal-model';
 import { findReroutable } from '../compiler/wire-routing';
 import { findMisreadWires, pinOwner } from '../compiler/wire-clearance';
@@ -256,6 +257,13 @@ function namedValues(name: string): Map<string, number[]> {
     out.set(u.dim, list);
   }
   return out;
+}
+
+const KW_PER_HP = 0.7457;
+
+function cosphiOf(e: Element, kind: string): number {
+  const pf = num(e.params?.cosphi);
+  return pf && pf > 0 && pf <= 1 ? pf : kind === 'heater' ? 1 : 0.9;
 }
 
 // ── graph ───────────────────────────────────────────────────────────────
@@ -749,7 +757,8 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
     for (const p of def.params) {
       const u = p.unit ? UNIT_SCALE[p.unit.toLowerCase()] : undefined;
       const v = num(re.element.params?.[p.name]);
-      if (!u || v === undefined) continue;
+      // Only what the drawing prints can contradict what it prints.
+      if (!u || v === undefined || (p.showOnCanvas === 'listed' && !isParamPrinted(p, re.element))) continue;
       const inName = named.get(u.dim);
       if (!inName || inName.length !== 1 || Number.isNaN(inName[0])) continue;
       const pv = v * u.scale;
@@ -774,15 +783,19 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
       const re = m.elements.get(id)!;
       const k = re.element.kind;
       const p = num(re.element.params?.P);
-      if (p === undefined || !(p > 0)) return null;
+      if (p === undefined || !(p > 0)) {
+        // A motor rated in horsepower.
+        const hp = k.endsWith('-motor') ? num(re.element.params?.hp) : undefined;
+        if (!hp || !(hp > 0)) return null;
+        const kw = hp * KW_PER_HP;
+        return { kw, kva: kw / cosphiOf(re.element, k) };
+      }
       // load.P is MW, the rest kW. Motors and EV chargers had no P before
       // 2026-10-24 and the AI sometimes wrote one in MW (0.0075 for 7.5 kW);
       // nothing in those kinds is rated under 50 W, so read that as MW.
       const legacyMW = (k.endsWith('-motor') || k === 'ev-charger') && p < 0.05;
       const kw = k === 'load' || legacyMW ? p * 1000 : p;
-      const pf = num(re.element.params?.cosphi);
-      const cos = pf && pf > 0 && pf <= 1 ? pf : k === 'heater' ? 1 : 0.9;
-      return { kw, kva: kw / cos };
+      return { kw, kva: kw / cosphiOf(re.element, k) };
     };
     /** Devices in the component of `startNodes` once `cut` is removed. */
     const behind = (startNodes: string[], cutDev: string | null, cutNode: string | null) => {

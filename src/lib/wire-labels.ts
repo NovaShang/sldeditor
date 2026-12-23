@@ -95,6 +95,7 @@ export interface WireRenderLike {
   wireId: string;
   path: readonly [number, number][];
   label?: string;
+  cable?: string;
 }
 
 /** Clearance kept between a wrapped label and the wire it must not reach. */
@@ -130,14 +131,16 @@ export function placeWireLabels(
 
   for (const r of renders.values()) {
     const label = r.label?.trim();
-    if (!label) continue;
+    const texts = [label, r.cable].filter((s): s is string => !!s);
+    if (texts.length === 0) continue;
     const placed = placeWireLabel(r.path, fontSize);
     if (!placed) continue;
-    let lines = [label];
+    let lines = texts;
+    const longest = Math.max(...texts.map((s) => s.length));
     if (placed.textAnchor === 'start') {
       // A vertical run: the text flows right from x = wire + offset.
       const wireX = placed.world[0] - offset;
-      const textEnd = placed.world[0] + label.length * charW;
+      const textEnd = placed.world[0] + longest * charW;
       verticals ??= collectVerticals(renders);
       const gap = nearestRight(
         verticals,
@@ -149,15 +152,16 @@ export function placeWireLabels(
       if (gap !== null) {
         const room = gap - offset - NEIGHBOUR_CLEARANCE;
         const maxChars = Math.max(MIN_WRAP_CHARS, Math.floor(room / charW));
-        if (label.length > maxChars) lines = wrapWords(label, maxChars);
+        if (longest > maxChars) lines = texts.flatMap((s) => (s.length > maxChars ? wrapWords(s, maxChars) : [s]));
       }
     }
     if (lines.length === 1) {
       out.set(r.wireId, { ...placed, lines, lineHeight });
       continue;
     }
-    // Centre the stacked block where the single line's baseline was.
-    const shift = ((lines.length - 1) * lineHeight) / 2;
+    // Centre the stacked block where the single line's baseline was; above a
+    // horizontal run it grows upward, clear of the wire.
+    const shift = (lines.length - 1) * lineHeight * (placed.textAnchor === 'start' ? 0.5 : 1);
     out.set(r.wireId, {
       world: [placed.world[0], placed.world[1] - shift],
       textAnchor: placed.textAnchor,

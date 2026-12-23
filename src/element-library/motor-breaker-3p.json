@@ -77,6 +77,13 @@
       "type": "string",
       "unit": "A",
       "showOnCanvas": true
+    },
+    {
+      "name": "Icu",
+      "label": "分断能力",
+      "type": "number",
+      "unit": "kA",
+      "showOnCanvas": "listed"
     }
   ],
   "label": {

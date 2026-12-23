@@ -1,4 +1,5 @@
 export { compile, modelWhenMoved, redrawWires, routesOfPlaced } from './compile';
+export { keepLabelParams, settleLabelParams } from './label-params';
 export { findReroutable, keepWireRoutes, settleWires, withRerouted } from './wire-routing';
 export type { Reroutable } from './wire-routing';
 export {
