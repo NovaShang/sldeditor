@@ -383,6 +383,7 @@ export const ui: UiTable = {
   'mode.junction': 'Clique para adicionar uma junção; sobre um fio, ela se conecta',
   'mode.placeNoKind': 'Escolha um tipo de elemento na biblioteca à esquerda',
   'mode.placeFromTerm': 'Solte no destino — o novo elemento se conectará de volta ao terminal de origem',
+  'mode.placeContact': 'Clique para colocar o contato de {tag} · sobre um fio, entra em série',
   'mode.placeNormal': 'Clique em um espaço vazio para posicionar; ou arraste de um terminal/barramento para posicionar e conectar · solte sobre um fio para inserir em série',
   'mode.placeNormalCircuit': 'Clique em um espaço vazio para posicionar; ou arraste de um terminal/trilho para posicionar e conectar · solte sobre um fio para inserir em série',
   'mode.text': 'Clique para inserir texto · clique duas vezes para editar · arraste o selecionado para mover · {del} para remover',

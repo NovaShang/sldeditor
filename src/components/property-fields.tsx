@@ -3,7 +3,7 @@
  * commits on Enter or blur and never loses what was typed.
  */
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { ESC_KEEPS_TEXT, isImeKey, markTypingEnded, onLeavingPage } from '../canvas/text-edit';
 import { useLocale, useT, type Locale } from '../i18n';
@@ -274,6 +274,17 @@ export function TextRow({
   const listId = useId();
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const entered = useRef(false);
+  // As high as the text, wrapped lines included: `rows` counts line breaks
+  // only, and a name just over the width showed the upper half of its rest.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!multiline || !el) return;
+    el.style.height = 'auto';
+    const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(el);
+    const most = TEXT_ROW_MAX_ROWS * parseFloat(lineHeight) + parseFloat(paddingTop) + parseFloat(paddingBottom);
+    const border = el.offsetHeight - el.clientHeight;
+    if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, Math.ceil(most) || Infinity) + border}px`;
+  }, [local, multiline]);
   const commonProps = {
     'aria-label': label,
     value: local,

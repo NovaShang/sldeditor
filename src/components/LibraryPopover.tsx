@@ -125,6 +125,7 @@ export function LibraryPopover() {
   const t = useT();
   const open = useEditorStore((s) => s.activeTool === 'place');
   const placeKind = useEditorStore((s) => s.placeKind);
+  const contactArmed = useEditorStore((s) => s.placeTemplate !== null);
   const setTool = useEditorStore((s) => s.setActiveTool);
   const outlineOpen = usePanels((s) => s.outlineOpen);
   const tier = useEditorTier();
@@ -157,7 +158,9 @@ export function LibraryPopover() {
   // arms `placeKind` and hides the picker so the canvas stays clear for one
   // drop after another; the touch strip names the armed kind and brings the
   // picker back, and so does the Place button.
-  if (!open) return null;
+  // "Add contact" has chosen already: the library would only lie over the
+  // device. The Place tool or its key brings it.
+  if (!open || contactArmed) return null;
   if (sheet && placeKind != null) return null;
   // Phone-class layout: fill the canvas area between the top bar and the
   // unified bottom bar. Wider viewports keep the classic 288px dock at the start

@@ -940,8 +940,7 @@ export const SelectTool: Tool = {
     if (id && !store.internal.junctions.has(id)) {
       e.preventDefault();
       e.stopPropagation();
-      // On the label the caret goes under the pointer; from the device body
-      // there is no text under it, so the caret goes to the end.
+      // For `RENAME_SELECTS` off: the caret goes under the pointer.
       if (labelId) armEditCaret(labelId, e.clientX, e.clientY);
       store.setEditingElement(id);
     }

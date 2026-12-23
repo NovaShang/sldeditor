@@ -238,6 +238,7 @@ function ToolHint() {
   const active = useEditorStore((s) => s.activeTool);
   const placeKind = useEditorStore((s) => s.placeKind);
   const placeFrom = useEditorStore((s) => s.placeFromTerminal);
+  const contactOf = useEditorStore((s) => s.placeTemplate?.tag);
   const wireFrom = useEditorStore((s) => s.wireDragFrom);
   const busbarStart = useEditorStore((s) => s.busbarDrawStart);
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
@@ -309,6 +310,7 @@ function ToolHint() {
     case 'place':
       if (!placeKind) text = tk('mode.placeNoKind');
       else if (placeFrom) text = t('mode.placeFromTerm');
+      else if (contactOf) text = t('mode.placeContact', { tag: contactOf });
       else text = tt('mode.placeNormal');
       cancelHint = true;
       break;

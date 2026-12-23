@@ -393,6 +393,7 @@ export const ui: UiTable = {
   'mode.junction': 'Cliquez pour ajouter une jonction ; sur un fil, elle s’y raccorde',
   'mode.placeNoKind': 'Choisissez un type d\'élément dans la bibliothèque à gauche',
   'mode.placeFromTerm': 'Relâchez sur la cible — le nouvel élément se connectera à la borne source',
+  'mode.placeContact': 'Cliquez pour placer le contact de {tag} · sur un fil, il s’insère en série',
   'mode.placeNormal': 'Cliquez sur un espace vide pour placer ; ou glissez depuis une borne / un jeu de barres pour placer et connecter · déposez-le sur un fil pour l\'insérer en série',
   'mode.placeNormalCircuit': 'Cliquez sur un espace vide pour placer ; ou glissez depuis une borne / un rail pour placer et connecter · déposez-le sur un fil pour l\'insérer en série',
   'mode.text': 'Cliquez pour placer du texte · double-cliquez pour modifier · glissez la sélection pour déplacer · {del} pour retirer',

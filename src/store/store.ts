@@ -1140,8 +1140,9 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
       wireFromTerminal: tool === 'wire' ? cur.wireFromTerminal : null,
       wireDragFrom: tool === 'wire' ? cur.wireDragFrom : null,
       placeFromTerminal: tool === 'place' ? cur.placeFromTerminal : null,
-      placeTemplate:
-        tool === 'place' && cur.placeTemplate?.kind === placeKind ? cur.placeTemplate : null,
+      // "Add contact" is over as soon as a tool is chosen; `armContact` sets it
+      // after this.
+      placeTemplate: null,
       annotationDraft: null,
     });
   },

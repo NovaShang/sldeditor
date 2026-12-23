@@ -393,6 +393,7 @@ export const ui: UiTable = {
   'mode.junction': 'Klicken setzt einen Verbindungspunkt, auf einer Leitung mit Anschluss',
   'mode.placeNoKind': 'Einen Elementtyp aus der Bibliothek links auswählen',
   'mode.placeFromTerm': 'Am Ziel loslassen — das neue Element wird mit dem Quellanschluss verbunden',
+  'mode.placeContact': 'Klicken setzt den Kontakt von {tag} · auf einer Leitung wird er eingefügt',
   'mode.placeNormal': 'Auf freie Fläche klicken zum Platzieren; oder von einem Anschluss / einer Sammelschiene ziehen, um zu platzieren und zu verbinden · auf einer Leitung ablegen, um es in Reihe einzufügen',
   'mode.placeNormalCircuit': 'Auf freie Fläche klicken zum Platzieren; oder von einem Anschluss / einer Schiene ziehen, um zu platzieren und zu verbinden · auf einer Leitung ablegen, um es in Reihe einzufügen',
   'mode.text': 'Klicken, um Text zu setzen · Doppelklick zum Bearbeiten · Ziehen zum Verschieben der Auswahl · {del} zum Entfernen',

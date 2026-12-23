@@ -250,12 +250,12 @@ describe('editing part of a text note', () => {
     expect(editableText(el)).toBe('One\nTwo\n\nFour\nFive\n');
   });
 
-  it('the element name editor also opens with a caret, not a selection', async () => {
+  it('the element name editor opens with the name selected, so typing replaces it', async () => {
     await act(async () => store().setEditingElement('QF1'));
     const ed = container.querySelector<HTMLDivElement>('.ole-element-name-editor [contenteditable]')!;
     expect(ed).toBeTruthy();
     const sel = document.getSelection()!;
-    expect(sel.isCollapsed).toBe(true);
-    expect(ed.contains(sel.getRangeAt(0).startContainer)).toBe(true);
+    expect(sel.toString()).toBe(ed.textContent);
+    expect(ed.contains(sel.getRangeAt(0).commonAncestorContainer)).toBe(true);
   });
 });
