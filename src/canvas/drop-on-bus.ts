@@ -28,6 +28,7 @@ import { useEditorStore, wireIdFromEnds } from '../store';
 import { newPlacedElement } from '../store/id-allocator';
 import { isCircuitDiagram } from '../model/diagram-type';
 import { snap } from './grid';
+import { facingWhenFree, turnedTo, turnsWhenPlaced, type Turn } from './placed-turn';
 import { dropElementInLine, planInsertOnWire } from './insert-on-wire';
 import { connectTouchingPins } from '../store/touching-pins';
 import { flashJoins } from './join-feedback';
@@ -66,7 +67,7 @@ export function dropElement(
 
   const target = nearestBus(diagram, at);
   if (!target) {
-    const placedAt = freePlacementAt(lib, at);
+    const { at: placedAt, turn } = freePlacement(lib, at);
     const taps = planRailTaps(lib, placedAt);
     const { id: newId, ...given } = newPlacedElement(diagram, kind);
     if (taps.length === 0) {
@@ -74,7 +75,7 @@ export function dropElement(
       placeConnected(newId, true, (d) => ({
         ...d,
         elements: [...d.elements, { id: newId, kind, ...given }],
-        layout: { ...(d.layout ?? {}), [newId]: { at: placedAt } },
+        layout: { ...(d.layout ?? {}), [newId]: { at: placedAt, ...turn } },
       }));
       store.setSelection([newId]);
       return { newElementId: newId, attachedToBus: false };
@@ -98,10 +99,11 @@ export function dropElement(
   }
 
   const { busId, busAt, axis } = target;
-  const tapPin = pickTapTerminal(lib, axis);
+  const { lib: turned, turn } = turnedTo(lib, store.internal, awayFrom(target, at));
+  const tapPin = turnsWhenPlaced(lib, store.internal) ? turned.terminals[0].id : pickTapTerminal(lib, axis);
   const { id: newId, ...given } = newPlacedElement(diagram, kind);
 
-  const tapLocal = lib.terminals.find((t) => t.id === tapPin);
+  const tapLocal = turned.terminals.find((t) => t.id === tapPin);
   const dropX = axis === 'x' ? at[0] : busAt[0];
   const dropY = axis === 'y' ? at[1] : busAt[1];
   const placedAt: [number, number] = tapLocal
@@ -110,7 +112,7 @@ export function dropElement(
 
   placeConnected(newId, false, (d) => {
     const newElement: Element = { id: newId, kind, ...given };
-    const placement: Placement = { at: placedAt };
+    const placement: Placement = { at: placedAt, ...turn };
     const newEnd = `${newId}.${tapPin}` as TerminalRef;
     const wire: Wire = {
       id: wireIdFromEnds(busId, newEnd),
@@ -177,6 +179,12 @@ function nearestBus(d: DiagramFile, at: [number, number]): NearestBus | null {
   }
   if (!best) return null;
   return { busId: best.busId, busAt: best.busAt, axis: best.axis };
+}
+
+/** The way a pin faces that looks back at the bus from `at`. */
+function awayFrom({ busAt, axis }: NearestBus, at: [number, number]): Orientation {
+  if (axis === 'x') return at[1] >= busAt[1] ? 'n' : 's';
+  return at[0] >= busAt[0] ? 'w' : 'e';
 }
 
 function pickTapTerminal(lib: LibraryEntry, busAxis: 'x' | 'y'): string {
@@ -261,6 +269,18 @@ export function planRailTaps(lib: LibraryEntry, placedAt: [number, number]): Pla
     links.push({ from: rail.bus.id, fromWorld: [p.world[0], railY], pin: p.id, pinWorld: p.world });
   }
   return links;
+}
+
+/**
+ * Where a free placement lands and which way round (see `placed-turn`).
+ * Shared with the place ghost.
+ */
+export function freePlacement(lib: LibraryEntry, at: [number, number]): { at: [number, number]; turn: Turn } {
+  const { internal } = useEditorStore.getState();
+  if (!turnsWhenPlaced(lib, internal)) return { at: freePlacementAt(lib, at), turn: {} };
+  const { lib: turned, turn } = turnedTo(lib, internal, facingWhenFree(internal, at));
+  const pin = turned.terminals[0];
+  return { at: [snap(at[0]) - pin.x, snap(at[1]) - pin.y], turn };
 }
 
 /** World units above / below a multi-pole row searched for pins to line up with. */
@@ -407,6 +427,11 @@ const OPPOSITE: Record<Orientation, Orientation> = {
   w: 'e',
 };
 
+/** Stands for a symbol that can be turned to face any way. */
+const ANY_WAY: Pick<LibraryEntry, 'terminals'> = {
+  terminals: (['n', 's', 'e', 'w'] as const).map((o) => ({ id: o, x: 0, y: 0, orientation: o })),
+};
+
 /** The coordinate a row of poles spreads along: across the exit direction. */
 const ACROSS: Record<Orientation, 0 | 1> = { n: 0, s: 0, e: 1, w: 1 };
 
@@ -492,7 +517,7 @@ function termWorldDist(
  * its head at the end of a horizontal run.
  */
 function junctionExit(
-  lib: LibraryEntry,
+  lib: Pick<LibraryEntry, 'terminals'>,
   jid: WireEnd,
   world: [number, number],
   cursor: [number, number],
@@ -548,6 +573,7 @@ export interface PlaceLink {
 export interface PlacePlan {
   source: PlaceSource;
   placedAt: [number, number];
+  turn: Turn;
   /** The pressed source's link first, then any further poles wired with it. */
   links: PlaceLink[];
 }
@@ -569,7 +595,7 @@ export interface PlacePlan {
  * pin 2 connects 2-1, 4-3 and 6-5.
  */
 export function planPlaceFromTerminal(
-  lib: LibraryEntry,
+  entry: LibraryEntry,
   sourceRef: WireEnd,
   cursorAt: [number, number],
 ): PlacePlan | null {
@@ -580,12 +606,15 @@ export function planPlaceFromTerminal(
   const dy = cursorAt[1] - resolved.world[1];
   const treatAsClick = dx * dx + dy * dy <= CLICK_SLOP_SQ;
   const isJunction = !resolved.isBus && !sourceRef.includes('.');
+  const { internal } = useEditorStore.getState();
+  const turns = turnsWhenPlaced(entry, internal);
   const source: PlaceSource = isJunction
     ? {
         ...resolved,
-        orientation: junctionExit(lib, sourceRef, resolved.world, cursorAt, treatAsClick),
+        orientation: junctionExit(turns ? ANY_WAY : entry, sourceRef, resolved.world, cursorAt, treatAsClick),
       }
     : resolved;
+  const { lib, turn } = turnedTo(entry, internal, OPPOSITE[source.orientation]);
 
   const cursorPlaceAt: [number, number] = [snap(cursorAt[0]), snap(cursorAt[1])];
   const poles = sourcePoles(sourceRef);
@@ -633,7 +662,7 @@ export function planPlaceFromTerminal(
       links.push({ from: s.ref, fromWorld: s.world, pin: t.id, pinWorld: p });
     });
   }
-  return { source, placedAt, links };
+  return { source, placedAt, turn, links };
 }
 
 /**
@@ -656,7 +685,7 @@ export function dropElementFromTerminal(
 
   placeConnected(newId, false, (d) => {
     const newElement: Element = { id: newId, kind, ...given };
-    const placement: Placement = { at: plan.placedAt };
+    const placement: Placement = { at: plan.placedAt, ...plan.turn };
     const wires: Wire[] = plan.links.map((l) => {
       const newPinRef = `${newId}.${l.pin}` as TerminalRef;
       return { id: wireIdFromEnds(l.from, newPinRef), ends: [l.from, newPinRef] };

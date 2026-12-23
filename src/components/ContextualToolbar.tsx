@@ -5,14 +5,19 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { FlipHorizontal, ListPlus, RotateCw, Spline, Trash2 } from 'lucide-react';
+import { AlignStartVertical, CopyPlus, FlipHorizontal, ListPlus, Replace, RotateCw, Spline, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Tooltip } from './ui/tooltip';
 import { useCoarsePointer } from '../hooks/use-media-query';
 import { useT } from '../i18n';
-import { useEditorStore } from '../store';
+import { duplicateHere } from '../canvas/duplicate';
+import { MOD } from '../lib/platform-keys';
+import { arrangeable, useEditorStore } from '../store';
+import { DELETE_CLOSES_WIRE } from '../store/series';
 import { isTypingKeyEvent } from '../lib/text-entry';
+import { arrangeItems } from './arrange-items';
 import { useContextMenu } from './ContextMenu';
+import { openChangeKind } from './quick-insert-state';
 import { ColorMenu } from './ColorMenu';
 import { useToolbarPlacement } from './use-toolbar-placement';
 import { addContactItems, addContactSource } from './contact-actions';
@@ -20,6 +25,22 @@ import { addContactItems, addContactSource } from './contact-actions';
 /** A line across the bar, lying or upright. */
 function Divider() {
   return <div aria-hidden className="m-1 shrink-0 basis-px self-stretch bg-border" />;
+}
+
+function hint(name: string, keys: string, text: string) {
+  return (
+    <div className="space-y-0.5">
+      <div>
+        <span className="font-medium">{name}</span>
+        {keys && (
+          <span dir="ltr" className="ms-1.5 text-muted-foreground pointer-coarse:hidden">
+            {keys}
+          </span>
+        )}
+      </div>
+      <div className="text-muted-foreground">{text}</div>
+    </div>
+  );
 }
 
 export function ContextualToolbar() {
@@ -103,6 +124,18 @@ export function ContextualToolbar() {
     !colorInPanel &&
     (selection.length > 0 || selectedWire != null || selectedAnnotations.length > 0);
 
+  const canAlign = useEditorStore(
+    (s) => arrangeable(s.diagram, s.internal, s.selection, s.selectedAnnotations).align,
+  );
+  const canChange = useEditorStore(
+    (s) =>
+      s.selection.length === 1 &&
+      s.selectedAnnotations.length === 0 &&
+      !!s.internal.elements.get(s.selection[0])?.libraryDef,
+  );
+  const alignRef = useRef<HTMLButtonElement>(null);
+  const kindRef = useRef<HTMLButtonElement>(null);
+
   return (
     <div
       ref={ref}
@@ -173,6 +206,55 @@ export function ContextualToolbar() {
           <Divider />
         </>
       )}
+      {canAlign && (
+        <Tooltip content={hint(t('arrange.title'), '', t('arrange.hint'))}>
+          <Button
+            ref={alignRef}
+            variant="ghost"
+            size="icon"
+            className="size-7 pointer-coarse:size-11"
+            onClick={() => {
+              const r = alignRef.current!.getBoundingClientRect();
+              contextMenu.open(r.left, r.bottom + 4, arrangeItems(t));
+            }}
+            aria-label={t('arrange.title')}
+            aria-haspopup="menu"
+          >
+            <AlignStartVertical />
+          </Button>
+        </Tooltip>
+      )}
+      {!isNodeMode && !isWireMode && !onlyJoints && (
+        <Tooltip content={hint(t('menu.duplicate'), `${MOD}D`, t('ctx.duplicateHint'))}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7 pointer-coarse:size-11"
+            onClick={duplicateHere}
+            aria-label={t('menu.duplicate')}
+          >
+            <CopyPlus />
+          </Button>
+        </Tooltip>
+      )}
+      {canChange && soleId && (
+        <Tooltip content={hint(t('kind.change'), '', t('kind.changeHint'))}>
+          <Button
+            ref={kindRef}
+            variant="ghost"
+            size="icon"
+            className="size-7 pointer-coarse:size-11"
+            onClick={() => {
+              const r = kindRef.current!.getBoundingClientRect();
+              openChangeKind(soleId, r.left - 12, r.bottom - 8);
+            }}
+            aria-label={t('kind.change')}
+            aria-haspopup="dialog"
+          >
+            <Replace />
+          </Button>
+        </Tooltip>
+      )}
       {!hideTransform && (
         <>
           <Tooltip
@@ -237,7 +319,7 @@ export function ContextualToolbar() {
                 ? t('ctx.deleteHintWire')
                 : isNodeMode
                   ? t('ctx.deleteHintNode')
-                  : t('ctx.deleteHintElement')}
+                  : t(DELETE_CLOSES_WIRE ? 'ctx.deleteHintClose' : 'ctx.deleteHintElement')}
             </div>
           </div>
         }

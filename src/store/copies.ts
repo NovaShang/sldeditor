@@ -345,10 +345,11 @@ export function busReaching(d: DiagramFile, m: InternalModel, id: BusId, ats: re
     const margin = last.length ? Math.min(...last.map((t) => (end - t) * dir)) : MARGIN_MIN;
     const by = (v - end) * dir + Math.min(MARGIN_MAX, Math.max(MARGIN_MIN, margin));
     const next = end + dir * Math.ceil(by / (2 * STEP)) * 2 * STEP;
-    const [a, b] = [Math.min(end + dir * (GAP + 1), next), Math.max(end + dir * (GAP + 1), next)];
+    const [a, b] = [Math.min(end + dir * (GAP + 1 + STEP), next), Math.max(end + dir * (GAP + 1 + STEP), next)];
+    // Not up to another bus either: the two would read as one.
     const c = g.at[1 - k];
     const strip: Box =
-      k === 0 ? { minX: a, maxX: b, minY: c - 2, maxY: c + 2 } : { minX: c - 2, maxX: c + 2, minY: a, maxY: b };
+      k === 0 ? { minX: a - STEP, maxX: b + STEP, minY: c - 2, maxY: c + 2 } : { minX: c - 2, maxX: c + 2, minY: a - STEP, maxY: b + STEP };
     return others.some((o) => meet(strip, o, [0, 0])) ? end : next;
   };
   const old = [lo, hi];

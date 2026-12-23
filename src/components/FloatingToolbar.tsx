@@ -38,7 +38,9 @@ import {
 import { atLeast, useEditorTier } from '../hooks/editor-tier';
 import { usePanels } from '../hooks/use-panels';
 import { useHostActions } from '../hooks/use-host-actions';
+import { fitToContentSoon } from '../canvas/fit-to-content';
 import { pasteHere } from '../canvas/paste';
+import { revealSoon } from '../canvas/reveal';
 import { useNotice } from '../hooks/use-notice';
 import { useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
@@ -733,10 +735,8 @@ function useLayoutActions() {
   const explicit = layout ?? {};
   return {
     hasAnyElement: elements.length > 0,
-    hasArrangedAny: Object.keys(explicit).length > 0,
     hasGapsAll: elements.some((el) => !explicit[el.id]),
     hasSelection: selection.length > 0,
-    selectionHasArranged: selection.some((id) => !!explicit[id]),
     selectionHasGaps: selection.some((id) => !explicit[id]),
   };
 }
@@ -771,6 +771,17 @@ function NumberWiresButton({ iconOnly }: { iconOnly?: boolean }) {
   );
 }
 
+/** Lay out and show the result: it may stand somewhere else now. */
+function layoutAll(): void {
+  useEditorStore.getState().autoArrangeAll();
+  fitToContentSoon();
+}
+function layoutSelection(): void {
+  const s = useEditorStore.getState();
+  s.autoArrangeSelection();
+  revealSoon(s.selection);
+}
+
 function LayoutMenuButton({ iconOnly }: { iconOnly?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -796,16 +807,16 @@ function LayoutMenuButton({ iconOnly }: { iconOnly?: boolean }) {
       }
     >
       <PopoverItem
-        onClick={run(() => useEditorStore.getState().autoArrangeAll())}
+        onClick={run(() => layoutAll())}
         icon={<Wand2 />}
-        disabled={!a.hasAnyElement || !a.hasArrangedAny}
+        disabled={!a.hasAnyElement}
       >
         {t('layout.allAuto')}
       </PopoverItem>
       <PopoverItem
-        onClick={run(() => useEditorStore.getState().autoArrangeSelection())}
+        onClick={run(() => layoutSelection())}
         icon={<Wand2 />}
-        disabled={!a.hasSelection || !a.selectionHasArranged}
+        disabled={!a.hasSelection}
       >
         {t('layout.selAuto')}
       </PopoverItem>
@@ -1038,16 +1049,16 @@ function OverflowMenuButton({
       ) : (
         <>
           <PopoverItem
-            onClick={run(() => useEditorStore.getState().autoArrangeAll())}
+            onClick={run(() => layoutAll())}
             icon={<Wand2 />}
-            disabled={!a.hasAnyElement || !a.hasArrangedAny}
+            disabled={!a.hasAnyElement}
           >
             {t('layout.allAuto')}
           </PopoverItem>
           <PopoverItem
-            onClick={run(() => useEditorStore.getState().autoArrangeSelection())}
+            onClick={run(() => layoutSelection())}
             icon={<Wand2 />}
-            disabled={!a.hasSelection || !a.selectionHasArranged}
+            disabled={!a.hasSelection}
           >
             {t('layout.selAuto')}
           </PopoverItem>

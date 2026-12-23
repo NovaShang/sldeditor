@@ -14,7 +14,7 @@ import { useEditorStore } from '../store';
 import { usePanels } from '../hooks/use-panels';
 import { useHostActions } from '../hooks/use-host-actions';
 import { useT } from '../i18n';
-import { useHealth } from '../health/use-health';
+import { useHealthPace, useTimelyHealth } from '../health/pace';
 import { formatLoad, issueText, markerPoint, targetBox } from '../health/present';
 import { placeBusNames } from '../lib/circuit-marks';
 import { resolveLabelFontSize } from '../lib/element-labels';
@@ -33,7 +33,8 @@ export function HealthLayer() {
   const on = usePanels((s) => s.healthMarkers);
   const readOnly = useEditorStore((s) => s.readOnly);
   const internal = useEditorStore((s) => s.internal);
-  const report = useHealth();
+  useHealthPace();
+  const report = useTimelyHealth();
   const panelOpen = usePanels((s) => s.healthOpen);
   const focus = usePanels((s) => s.healthFocus);
   const labelMode = useEditorStore((s) => s.diagram.meta?.labelMode ?? 'all');

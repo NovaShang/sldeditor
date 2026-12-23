@@ -66,8 +66,10 @@ import {
 } from './id-allocator';
 import { normalizePath } from '../model/wire-path';
 import { arrange, type ArrangeOp } from './arrange';
+import { autoArranged } from './auto-arrange';
 import { busReaching, duplicateOffset, pasteOffset, withCopies, type ClipboardData, type Copied } from './copies';
 import { keepPlaces } from './keep-places';
+import { withKind, type KindChange } from './replace-kind';
 import { showEditedBus } from './bus-label';
 import { DELETE_CLOSES_WIRE, healSeries } from './series';
 import { annotationKind, clampSymbolScale } from '../model';
@@ -93,7 +95,6 @@ import {
 } from '../model/sheet';
 import { computeContentBbox } from '../lib/export-image';
 import { sheetContentIds } from '../canvas/sheet-hit';
-import { libraryById } from '../element-library';
 import { familyOf } from '../lib/kind-families';
 import { endOwner, translateManualWirePaths } from './group-move';
 import { planSheetFit, sheetContentBox, type PrintPlan } from '../lib/print-check';
@@ -525,12 +526,13 @@ export interface EditorState {
   updateWire: (id: WireId, patch: Partial<Pick<Wire, 'label' | 'color'>>) => void;
   updateElement: (id: ElementId, patch: Partial<Element>) => void;
   /**
-   * Swap an element to another kind of the same family (see
-   * `lib/kind-families.ts`) in place: id, name, colour, placement and wires
-   * stay. State is dropped (its fields belong to the old kind) and params the
-   * new kind does not declare are dropped with it. One undo entry.
+   * Make an element another kind in place, in one undo entry: id, name,
+   * colour, position, the ratings and states both kinds have, and the wires
+   * stay. Within a family (`lib/kind-families.ts`) the pins are the same ones
+   * and the state goes; otherwise see `replace-kind.ts`. Returns how many
+   * wires have no pin any more and end free, and which params went.
    */
-  changeKind: (id: ElementId, kind: string) => void;
+  changeKind: (id: ElementId, kind: string) => { loose: number; dropped: string[] };
   /**
    * Mark a health-check issue intentional (or undo that). Stored in
    * `meta.healthDismissed` so it travels with the document; one undo entry.
@@ -1247,60 +1249,17 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     lastCopy = { of: put(clip, by, taps), by, again: !!again };
   },
 
+  // Circuit diagrams have no auto-layout: dropping positions would only pile
+  // the drawing onto the placement grid.
   autoArrangeAll: () => {
-    get().dispatch((d) => {
-      // Circuit diagrams have no auto-layout: dropping positions would only
-      // pile the drawing onto the placement grid.
-      if (isCircuitDiagram(d)) return d;
-      const hasDeviceLayout = d.layout && Object.keys(d.layout).length > 0;
-      const hasBusLayout = (d.buses ?? []).some((b) => b.layout);
-      if (!hasDeviceLayout && !hasBusLayout) return d;
-      const { layout: _layout, ...rest } = d;
-      void _layout;
-      const buses = d.buses?.map((b) => {
-        const { layout: _bl, ...bRest } = b;
-        void _bl;
-        return bRest;
-      });
-      return { ...rest, buses };
-    });
+    const { internal } = get();
+    get().dispatch((d) => (isCircuitDiagram(d) || d.elements.length === 0 ? d : autoArranged(d, internal)));
   },
 
   autoArrangeSelection: () => {
-    const { selection } = get();
+    const { selection, internal } = get();
     if (selection.length === 0) return;
-    const drop = new Set(selection);
-    get().dispatch((d) => {
-      if (isCircuitDiagram(d)) return d; // see autoArrangeAll
-      let changed = false;
-      let layout = d.layout;
-      if (layout) {
-        const next: Record<ElementId, Placement> = {};
-        for (const [id, p] of Object.entries(layout)) {
-          if (drop.has(id)) {
-            changed = true;
-            continue;
-          }
-          next[id] = p;
-        }
-        if (changed) layout = Object.keys(next).length ? next : undefined;
-      }
-      let buses = d.buses;
-      if (buses) {
-        const next = buses.map((b) => {
-          if (drop.has(b.id) && b.layout) {
-            changed = true;
-            const { layout: _bl, ...rest } = b;
-            void _bl;
-            return rest;
-          }
-          return b;
-        });
-        if (changed) buses = next;
-      }
-      if (!changed) return d;
-      return { ...d, layout, buses };
-    });
+    get().dispatch((d) => (isCircuitDiagram(d) ? d : autoArranged(d, internal, new Set(selection))));
   },
 
   fillUnplacedAll: () => {
@@ -2010,11 +1969,21 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   },
 
   changeKind: (id, kind) => {
-    const def = libraryById[kind];
-    if (!def) return;
-    const keep = new Set((def.params ?? []).map((p) => p.name));
+    const none = { loose: 0, dropped: [] };
+    const { internal } = get();
+    const def = internal.library.get(kind);
     const from = get().diagram.elements.find((e) => e.id === id)?.kind;
-    if (!from || from === kind) return;
+    if (!def || !from || from === kind) return none;
+    if (!familyOf(kind)?.kinds.includes(from)) {
+      let made: KindChange | null = null;
+      get().dispatch((d) => {
+        made = withKind(d, internal, id, kind);
+        return made?.diagram ?? d;
+      });
+      const { loose, dropped } = (made as KindChange | null) ?? none;
+      return { loose, dropped };
+    }
+    const keep = new Set((def.params ?? []).map((p) => p.name));
     const fam = familyOf(kind);
     const flip = !!fam?.mirrorOnSwap && fam.kinds.includes(from);
     get().dispatch((d) => {
@@ -2034,6 +2003,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
       const next = mirror ? rest : { ...rest, mirror: true };
       return { ...d, elements, layout: { ...d.layout, [id]: next } };
     });
+    return none;
   },
 
   updateElement: (id, patch) => {
