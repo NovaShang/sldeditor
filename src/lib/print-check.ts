@@ -40,7 +40,7 @@ import {
   labelBlockWidth,
   resolveLabelFontSize,
 } from './element-labels';
-import { placeWireLabels } from './wire-labels';
+import { placeWireTexts, wireTextBox } from './wire-labels';
 
 /** Bounds of what a sheet holds (inside or overlapping it), for fitting;
  *  `null` sheet = everything on the canvas. */
@@ -112,7 +112,13 @@ export function sheetInkBox(
   }
   if ((mode ?? 'all') !== 'off') {
     const fs = resolveLabelFontSize(labelFontSize);
-    for (const p of placeWireLabels(internal.wireRenders, fs).values()) {
+    for (const p of placeWireTexts(internal.wireRenders, fs)) {
+      if (p.part === 'cable') {
+        const c = wireTextBox(p, fs, labelBlockWidth);
+        const b = { minX: c.x1, minY: c.y1, maxX: c.x2, maxY: c.y2 };
+        if (overlaps(b)) add(b);
+        continue;
+      }
       const [lx, ly] = p.world;
       const w = labelBlockWidth(p.lines, fs);
       const x0 = p.textAnchor === 'middle' ? lx - w / 2 : lx;

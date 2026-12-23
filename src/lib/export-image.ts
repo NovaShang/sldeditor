@@ -66,7 +66,7 @@ import {
   resolveLabelFontSize,
 } from './element-labels';
 import { outlinePdfText } from './text-outlines';
-import { placeWireLabels } from './wire-labels';
+import { placeWireTexts, wireTextBox } from './wire-labels';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PADDING = 24;
@@ -266,7 +266,7 @@ export function buildExportSvg(
         place,
         lines.length,
         labelFs,
-        labelOffsetOf(model, re.element),
+        labelOffsetOf(re.element),
       );
       for (let i = 0; i < lines.length; i++) {
         out.push(
@@ -283,14 +283,13 @@ export function buildExportSvg(
     // `fill` is emitted only when the wire is actually coloured, so an
     // uncoloured diagram still inherits the group's `fill="black"` and its
     // bytes are unchanged.
-    const wireLabels = placeWireLabels(model.wireRenders, labelFs);
-    for (const r of model.wireRenders.values()) {
-      const placed = wireLabels.get(r.wireId);
-      if (!placed) continue;
-      const ink = r.color ? ` fill="${exportInk(r.color)}"` : '';
+    for (const placed of placeWireTexts(model.wireRenders, labelFs)) {
+      const color = model.wireRenders.get(placed.wireId)!.color;
+      const ink = color ? ` fill="${exportInk(color)}"` : '';
+      const turn = placed.upward ? ` transform="rotate(-90 ${placed.world[0]} ${placed.world[1]})"` : '';
       placed.lines.forEach((line, i) => {
         out.push(
-          `    <text x="${placed.world[0]}" y="${placed.world[1] + i * placed.lineHeight}" text-anchor="${placed.textAnchor}"${ink}>${escapeXml(line)}</text>`,
+          `    <text x="${placed.world[0]}" y="${placed.world[1] + i * placed.lineHeight}" text-anchor="${placed.textAnchor}"${ink}${turn}>${escapeXml(line)}</text>`,
         );
       });
     }
@@ -702,7 +701,7 @@ export function computeContentBbox(model: InternalModel, opts: ExportOptions): B
         place,
         lines.length,
         labelFs,
-        labelOffsetOf(model, re.element),
+        labelOffsetOf(re.element),
       );
       const w = labelBlockWidth(lines, labelFs);
       const h = lines.length * lineHeight;
@@ -712,7 +711,13 @@ export function computeContentBbox(model: InternalModel, opts: ExportOptions): B
     }
     // Wire labels — offset perpendicular from the wire, so they can extend
     // past the polyline's own bbox.
-    for (const placed of placeWireLabels(model.wireRenders, labelFs).values()) {
+    for (const placed of placeWireTexts(model.wireRenders, labelFs)) {
+      if (placed.part === 'cable') {
+        const b = wireTextBox(placed, labelFs, labelBlockWidth);
+        update(b.x1, b.y1);
+        update(b.x2, b.y2);
+        continue;
+      }
       const [lx, ly] = placed.world;
       const w = labelBlockWidth(placed.lines, labelFs);
       const x0 = placed.textAnchor === 'middle' ? lx - w / 2 : lx;

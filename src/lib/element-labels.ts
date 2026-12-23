@@ -184,12 +184,8 @@ export function anchorWorld(
 
 /** How far an element's label is from its usual place: where the user put it,
  *  or where a longer one found room (`compiler/label-room.ts`). */
-export function labelOffsetOf(
-  model: { labelShift?: ReadonlyMap<ElementId, [number, number]> },
-  element: Pick<Element, 'id' | 'labelOffset'>,
-): [number, number] | undefined {
-  return element.labelOffset ?? model.labelShift?.get(element.id);
-}
+export const labelOffsetOf = (element: Pick<Element, 'labelOffset' | 'labelPlace'>): [number, number] | undefined =>
+  element.labelOffset ?? element.labelPlace;
 
 /** Fully-resolved label block placement for one element. */
 export interface PlacedLabel {
@@ -339,7 +335,6 @@ export function elementLabelBoxes(
   model: {
     elements: ReadonlyMap<ElementId, ResolvedElement>;
     layout: ReadonlyMap<ElementId, ResolvedPlacement>;
-    labelShift?: ReadonlyMap<ElementId, [number, number]>;
   },
   opts: { labelMode?: LabelMode; labelFontSize?: number; sheets?: readonly Sheet[] } = {},
 ): Map<ElementId, LabelBox> {
@@ -359,7 +354,7 @@ export function elementLabelBoxes(
       world: [ax, ay],
       textAnchor: align,
       dy,
-    } = placeLabel(anchor, re.libraryDef, place, lines.length, fs, labelOffsetOf(model, re.element));
+    } = placeLabel(anchor, re.libraryDef, place, lines.length, fs, labelOffsetOf(re.element));
     const w = labelTextWidth(lines, fs);
     const x1 = align === 'middle' ? ax - w / 2 : align === 'end' ? ax - w : ax;
     // Ink, not line boxes: ascender above the first baseline, descender below

@@ -17,26 +17,57 @@ const ANSI: readonly LibraryParamField[] = [{ ...SIZE, conductor: 'ansi' }, CABL
 
 /** Cross-sections of IEC 60228 above the AWG numbers and below 250 kcmil. */
 const MM2_ONLY: ReadonlySet<number> = new Set([25, 35, 50, 70, 95, 120, 150, 185, 240]);
+const KCMIL: ReadonlySet<number> = new Set([250, 300, 350, 400, 500, 600, 700, 750, 800, 900, 1000, 1250, 1500, 1750, 2000]);
+
+/** "2 sets of", "(3)", "2-" before a gauge or "3/C". */
+const SETS = String.raw`(?:\(\s*\d+\s*\)\s*|\d+\s*(?:sets?|runs?)\s*(?:of\s+)?|\d+\s*-\s*(?=#|\d+\s*/\s*[0c]))?`;
+/** "4×", "4×(3×", "4G", "3#", "3/C", "3C-". */
+const CORES = String.raw`(?:\d+\s*[x×х*]\s*\(?\s*)*(?:\d+\s*(?:[x×х*g]|/\s*c\b\s*[-,]?|c\s*-|-?\s*(?=#))\s*)?`;
+const SIZE_OF = String.raw`(#?)\s*(\d+(?:[.,]\d+)?)(\s*/\s*0)?(?![\d.])`;
+const FIRST = new RegExp(`^${SETS}${CORES}${SIZE_OF}`, 'i');
+/** What may follow: smaller conductors, "+1×50", "/25", "+ 1#4 G". */
+const NEXT = new RegExp(String.raw`^[\s)]*[+/,&]\s*\(?${CORES}${SIZE_OF}\)*(?:\s*(?:PEN|PE|EGC|N|G|E)\b)?`, 'i');
+
+type SizeUnit = 'mm²' | 'AWG' | 'kcmil' | '#';
+
+/** The unit of one conductor's number, or null when it can be read two ways. */
+function unitOfSize([, gauge, number, aught]: RegExpExecArray, ansi: boolean): SizeUnit | null {
+  if (aught) return gauge ? '#' : 'AWG';
+  const n = Number(number.replace(',', '.'));
+  if (gauge) return KCMIL.has(n) ? 'kcmil' : '#';
+  if (!(n > 0)) return null;
+  if (!ansi || MM2_ONLY.has(n) || !Number.isInteger(n)) return 'mm²';
+  return KCMIL.has(n) ? 'kcmil' : n <= 40 ? 'AWG' : null;
+}
 
 /**
- * A cross-section with its unit. The unit belongs to the value: `2` typed on an
- * ANSI drawing is 2 AWG for good, and stays so when the drawing goes over to
- * IEC. Text that names a unit, or that this cannot read, is left alone.
+ * A cross-section with its unit, as it is stored when it is entered. The unit
+ * belongs to the value: `2` typed on an ANSI drawing is 2 AWG for good, and
+ * stays so when the drawing goes over to IEC.
  *
  *  - "4/0" is a gauge on any drawing, and so is "#2", which says so already.
- *  - On an ANSI drawing 250 and up is kcmil. Between the two there is only
- *    mm²: "95" is neither a gauge nor a kcmil size.
+ *  - AWG ends at 4/0. From 250 up an ANSI drawing means kcmil. Between the two
+ *    there is only mm²: "95" is neither a gauge nor a kcmil size.
+ *  - Whatever is not certain gets nothing, and then nowhere: `100` on an ANSI
+ *    drawing, text that cannot be read to its end, sizes in two units.
  */
 export function withSizeUnit(value: string, standard: SymbolStandard | undefined): string {
   const text = value.trim().replace(/mm\s*\^?2(?!\d)/gi, 'mm²');
   if (!/\d/.test(text) || /²|mm|sq|awg|cmil|mcm/i.test(text)) return text;
-  // The size of the main conductors: after "4×", "4G", "3#", "(3)", or alone.
-  const m = /^(?:\(\d+\)\s*|\d+\s*-\s*(?=#|\d+\/0))?(?:\d+\s*[x×*]\s*\(?\s*)*(?:\d+\s*(?:[x×*g]|(?=#))\s*)?(#?)\s*(\d+(?:[.,]\d+)?)(\/0)?(?=$|[\s+)/,])/i.exec(text);
-  if (!m) return text;
-  const n = Number(m[2].replace(',', '.'));
-  if (m[3]) return m[1] ? text : `${text} AWG`;
-  if (m[1]) return n >= 250 ? `${text} kcmil` : text;
-  if (!(n > 0)) return text;
-  if (standard !== 'ansi' || MM2_ONLY.has(n) || !Number.isInteger(n)) return `${text} mm²`;
-  return n >= 250 ? `${text} kcmil` : n <= 40 ? `${text} AWG` : text;
+  const ansi = standard === 'ansi';
+  const first = FIRST.exec(text);
+  if (!first) return text;
+  const units = new Set([unitOfSize(first, ansi)]);
+  let rest = text.slice(first[0].length);
+  for (let m = NEXT.exec(rest); m; m = NEXT.exec(rest)) {
+    units.add(unitOfSize(m, ansi));
+    rest = rest.slice(m[0].length);
+  }
+  if (/[^\s)]/.test(rest)) return text;
+  // "3×25+1×16": one of them can only be mm², so the other is as well.
+  if (ansi && units.has('mm²') && !/#|\/\s*0/.test(text)) units.delete('AWG');
+  const [unit] = units;
+  // "3/C 4" is not how an IEC cable is written, whatever the drawing says.
+  if (units.size !== 1 || !unit || unit === '#' || (unit === 'mm²' && /\d\s*\/?\s*c\b/i.test(text))) return text;
+  return `${text} ${unit}`;
 }

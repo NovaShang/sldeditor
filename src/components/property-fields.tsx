@@ -681,7 +681,7 @@ export function PowerRow({
   unitLabel: string;
   read: (text: string, unit: string, locale: Locale) => NumberReading;
   possible?: (n: number) => boolean;
-  onCommit: (v: number | undefined) => void;
+  onCommit: (v: number | undefined, text: string) => void;
 }) {
   const t = useT();
   const [picked, setPicked] = useState<string | null>(null);
@@ -699,9 +699,12 @@ export function PowerRow({
           possible={possible}
           onCommit={(n, text) => {
             const suffix = n === undefined ? '' : splitUnit(text)[1].toLowerCase();
-            if (suffix) setPicked(choices.find((c) => c.toLowerCase() === suffix) ?? null);
+            // The unit stays while the number is being corrected: 1000 kVA does
+            // not turn into 1 MVA under the hands of someone typing 1250.
+            if (n === undefined) setPicked(null);
+            else setPicked(suffix ? (choices.find((c) => c.toLowerCase() === suffix) ?? null) : unit);
             if (n === value && !raw) return false;
-            onCommit(n);
+            onCommit(n, text);
           }}
         />
         <select

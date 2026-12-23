@@ -20,7 +20,7 @@ import { targetBox } from '../health/present';
 import { annotationBBox } from '../lib/annotation-geom';
 import { busNameBox, placeBusNames } from '../lib/circuit-marks';
 import { elementLabelBoxes, labelBlockWidth, resolveLabelFontSize } from '../lib/element-labels';
-import { placeWireLabels } from '../lib/wire-labels';
+import { placeWireTexts, wireTextBox } from '../lib/wire-labels';
 import { isContinuation } from '../lib/kind-families';
 import type {
   LibraryEntry,
@@ -267,7 +267,11 @@ function wireTextsOf(m: InternalModel, d: DiagramFile): Box[] {
   if (d.meta?.labelMode === 'off') return [];
   const fs = resolveLabelFontSize(d.meta?.labelFontSize);
   return [
-    ...[...placeWireLabels(m.wireRenders, fs).values()].map((l) => {
+    ...placeWireTexts(m.wireRenders, fs).map((l) => {
+      if (l.part === 'cable') {
+        const b = wireTextBox(l, fs, labelBlockWidth);
+        return { minX: b.x1, maxX: b.x2, minY: b.y1, maxY: b.y2 };
+      }
       // Beside an upright wire a text wraps when something stands next to it.
       const w = l.textAnchor === 'middle' ? labelBlockWidth(l.lines, fs) : 3 * fs;
       const x = l.textAnchor === 'middle' ? l.world[0] - w / 2 : l.world[0];

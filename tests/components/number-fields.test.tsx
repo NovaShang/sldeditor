@@ -169,10 +169,10 @@ describe('numeric fields', () => {
     expect(params()).toEqual({ In: 20, tripCurve: 'C' });
     // 1600, not 1.6 A with curve K.
     await type(field('Rated current'), '1.6k');
-    expect(params()).toEqual({ In: 20, tripCurve: 'C' });
+    expect(params()).toEqual({ In: 1600, tripCurve: 'C' });
     // Not a trip curve: refused, not cut down to a number.
     await type(field('Rated current'), 'X10');
-    expect(params()).toEqual({ In: 20, tripCurve: 'C' });
+    expect(params()).toEqual({ In: 1600, tripCurve: 'C' });
     expect(field('Rated current').getAttribute('aria-invalid')).toBe('true');
   });
 
@@ -200,6 +200,24 @@ describe('numeric fields', () => {
     await type(field('Rated apparent power'), '630');
     expect(store().diagram.elements[0].params?.S).toBe(0.63);
     expect(field('Rated apparent power').value).toBe('630');
+  });
+
+  it('the unit does not flip while a value is corrected', async () => {
+    await act(async () =>
+      store().setDiagram({ version: '1', elements: [{ id: 'T1', kind: 'transformer-2w' }, { id: 'L1', kind: 'load' }], layout: { T1: { at: [0, 0] }, L1: { at: [90, 0] } } }),
+    );
+    const S = () => store().diagram.elements[0].params?.S;
+    await select(['T1']);
+    await type(field('Rated apparent power'), '1000');
+    expect(S()).toBe(1);
+    expect(field('Rated apparent power').value).toBe('1000');
+    await type(field('Rated apparent power'), '1250');
+    expect(S()).toBe(1.25);
+    // Selected again it reads 1.25 MVA; 1600 there is asked about.
+    await select(['L1']);
+    await select(['T1']);
+    await type(field('Rated apparent power'), '1600');
+    expect(container.textContent).toContain('Did you mean 1.6 MVA?');
   });
 
   it('no unit is carried over from the last device, and a wild value is asked about', async () => {

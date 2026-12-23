@@ -12,7 +12,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import { compile, keptForEdit, modelWhenMoved, settleWires, type InternalModel } from '../compiler';
+import { compile, dragShowed, keptForEdit, modelWhenMoved, settleWires, withCablesOf, type InternalModel } from '../compiler';
 import { findMisreadWires } from '../compiler/wire-clearance';
 import type { AnnotationId, DiagramFile, ElementId, TerminalRef, Wire, WireEnd, WireId } from '../model';
 import { useCanvasStore, useEditorStore } from '../store';
@@ -173,6 +173,8 @@ export function previewDrop(host: Element, drop: Drop | null): void {
     share = Infinity;
     shapes.clear();
     if (!live) return;
+    // The drop that may follow leaves the texts where they were seen.
+    dragShowed(live.base, live.after);
     live = null;
     tell();
     return;
@@ -236,9 +238,12 @@ let pulledCount = 0;
 function modelAfter({ deltas, adds, edit }: Drop, hurried: boolean): InternalModel {
   const { diagram, internal } = useEditorStore.getState();
   if (!edit && [...deltas.values()].every(([dx, dy]) => dx === 0 && dy === 0)) return internal;
-  if (edit) return settleWires(diagram, internal, edit.apply(keptForEdit(diagram, internal))).internal;
+  // A cable that gave way to another conductor does not go back and forth.
+  const last = live?.base === internal ? live.after : internal;
+  const calm = (d: DiagramFile) => withCablesOf(last, d);
+  if (edit) return settleWires(diagram, internal, calm(edit.apply(keptForEdit(diagram, internal)))).internal;
   // `applyMoves` also carries hand-drawn routes along, as the drop will.
-  const after = applyMoves(keptForEdit(diagram, internal), internal, deltas);
+  const after = { ...calm(applyMoves(keptForEdit(diagram, internal), internal, deltas)) };
   // A wire pulled at one end goes to the router, as the drop will do.
   const by = (end: WireEnd) => deltas.get(endOwner(end)) ?? [0, 0];
   const pulled = (w: Wire) => String(by(w.ends[0])) !== String(by(w.ends[1]));
@@ -250,7 +255,6 @@ function modelAfter({ deltas, adds, edit }: Drop, hurried: boolean): InternalMod
   if (adds) after.wires = [...(after.wires ?? []), ...adds];
   let still: InternalModel['wireRenders'] | undefined;
   if (hurried) {
-    const last = live?.base === internal ? live.after : internal;
     still = new Map(last.wireRenders);
     const mine: Wire[] = [];
     for (const w of after.wires ?? []) {
@@ -294,7 +298,8 @@ function keepingRenders(next: InternalModel, last: InternalModel): InternalModel
     const was = last.wireRenders.get(id);
     if (
       was && !r.drawn && !was.drawn && !r.userEdited === !was.userEdited && r.label === was.label &&
-      r.color === was.color && r.path.length === was.path.length &&
+      r.color === was.color && r.cable === was.cable && JSON.stringify(r.cableAt) === JSON.stringify(was.cableAt) &&
+      r.path.length === was.path.length &&
       r.path.every((p, i) => p[0] === was.path[i][0] && p[1] === was.path[i][1])
     ) {
       next.wireRenders.set(id, was);

@@ -105,11 +105,12 @@ export interface WireRender {
   userEdited?: boolean;
   /** Display label carried over from `Wire.label` (phase designation etc.). */
   label?: string;
-  /** What `Wire.params` prints, on a line of its own after the label:
-   *  "YJV22 4×95 mm²". */
+  /** What `Wire.params` prints, apart from the label: "YJV22 4×95 mm²". */
   cable?: string;
-  /** How far the text is from its usual place, when the cable needed room. */
-  labelShift?: [number, number];
+  /** Where that text is (`label-room.ts`); absent when labels are off. */
+  cableAt?: import('../lib/wire-labels').PlacedWireLabelBlock;
+  /** `Wire.cablePlace` it was worked out from, or would be stored as. */
+  cablePlace?: import('../model').CablePlace;
   /** Ink colour carried over from `Wire.color`. Same pass-through as `label`:
    *  the canvas and the exporters both read the compiled model, so copying it
    *  here keeps them from disagreeing about a wire's colour. */
@@ -135,9 +136,6 @@ export interface InternalModel {
   /** Automatic wires whose plain route is not clear, whichever way they are
    *  drawn. Absent for documents that draw every wire plain. */
   unclear?: ReadonlySet<import('../model').WireId>;
-  /** Labels with later ratings that found no room in their usual place, and how
-   *  far away they are (`label-room.ts`). */
-  labelShift?: ReadonlyMap<ElementId, [number, number]>;
   terminalToNode: Map<WireEnd, NodeId>;
   elementToTerminals: Map<ElementId, TerminalRef[]>;
   diagnostics: Diagnostic[];

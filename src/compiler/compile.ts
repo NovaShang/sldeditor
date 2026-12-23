@@ -38,7 +38,7 @@ import { paramLines } from '../lib/param-labels';
 import { wireParams } from '../model/wire-params';
 import { computeWireHops, hoppedPath } from '../lib/wire-hops';
 import { plainRoutes, routeWires, wireEndWorld } from './auto-route';
-import { findLabelRoom } from './label-room';
+import { placeCables } from './label-room';
 import { applySymbolStandard, mergeCustomKinds } from './library-index';
 import {
   emptyInternalModel,
@@ -509,8 +509,6 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile, s
     }
     automatic.push(w);
   }
-  // The routes are found round the usual places.
-  delete m.labelShift;
   const settled = validWires.flatMap((wire) => {
     const kept = still?.get(wire.id)?.path;
     const path = kept ?? manual.get(wire.id);
@@ -538,8 +536,8 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile, s
   for (const w of validWires) {
     const kept = still?.get(w.id);
     if (kept) {
-      if (kept.labelShift) {
-        const { labelShift: _then, ...line } = kept;
+      if (kept.cableAt) {
+        const { cableAt: _then, cablePlace: _place, ...line } = kept;
         m.wireRenders.set(w.id, line);
       } else m.wireRenders.set(w.id, kept);
       continue;
@@ -555,7 +553,7 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile, s
       ...(w.color ? { color: w.color } : {}),
     });
   }
-  findLabelRoom(m, diagram);
+  placeCables(m, diagram);
 }
 
 /**

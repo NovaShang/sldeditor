@@ -130,17 +130,17 @@ describe('the cable of a wire', () => {
     expect(halves.every((w) => w.labelParams?.length === 2)).toBe(true);
   });
 
-  it('gets a line of its own under the label, clear above a horizontal run', () => {
+  it('stands on the other side of a level run than the label, which stays', () => {
     const d: DiagramFile = {
       version: '1',
       elements: [],
       junctions: [{ id: 'J1', layout: { at: [0, 0] } }, { id: 'J2', layout: { at: [200, 0] } }],
-      wires: [{ id: 'w', ends: ['J1', 'J2'], label: 'W1', params: { size: '4x16' }, labelParams: ['size'] }],
+      wires: [{ id: 'w', ends: ['J1', 'J2'], label: 'W1', params: { size: '4x16 mm²' }, labelParams: ['size'] }],
     };
     const ys = [...svg(d).matchAll(/<text x="[^"]+" y="([^"]+)"[^>]*>(?:W1|4x16 mm²)</g)].map((m) => Number(m[1]));
     expect(ys).toHaveLength(2);
-    expect(ys[0]).toBeLessThan(ys[1]);
-    expect(ys[1]).toBeLessThan(0);
+    expect(ys[0]).toBe(-8);
+    expect(ys[1]).toBeGreaterThan(5);
   });
 });
 
@@ -162,11 +162,13 @@ describe('wording', () => {
     ['genset', { S: 1250, cosphi: 0.8 }, ['1250kVA', 'cosφ=0.8'], ['1250kVA', '0.8PF']],
     ['async-motor', { P: 15, In: 28 }, ['15kW', '28A'], ['15kW', '28A FLA']],
     ['async-motor', { hp: 20 }, ['20HP'], ['20HP']],
+    ['async-motor', { hp: 0.3333 }, ['1/3HP'], ['1/3HP']],
+    ['async-motor', { hp: 0.4 }, ['0.4HP'], ['0.4HP']],
     ['ct', { ratio: '400/5A', accuracy: '5P20', burden: 15 }, ['400/5A', '5P20', '15VA'], ['400/5A', '5P20', '15VA']],
     ['fuse', { In: 60, ulFuseClass: 'J' }, ['60A', 'Class J'], ['60A', 'Class J']],
     ['fuse', { fuseClass: 'gG' }, ['gG'], ['gG']],
     ['fuse', { ulFuseClass: 'Class RK1' }, ['Class RK1'], ['Class RK1']],
-    ['breaker', { In: 300, frame: 400 }, ['300A', 'Inm=400A'], ['300A', '400AF']],
+    ['breaker', { In: 300, frame: 400 }, ['300A', 'Frame 400A'], ['300A', '400AF']],
     ['contactor', { nemaSize: '2' }, ['Size 2'], ['Size 2']],
     ['contactor', { nemaSize: 'NEMA 1' }, ['NEMA 1'], ['NEMA 1']],
     ['ct', { ansiBurden: 'B-0.5' }, ['B-0.5'], ['B-0.5']],
@@ -199,7 +201,7 @@ describe('wording', () => {
           wires: [{ id: 'w', ends: ['J1', 'J2'], params, labelParams: ['cable', 'size'] }],
         }).wireRenders.values(),
       ][0].cable;
-    expect(cable({ cable: 'NYY-J', size: '5x16' }, 'iec')).toBe('NYY-J 5x16 mm²');
+    expect(cable({ cable: 'NYY-J', size: '5x16 mm²' }, 'iec')).toBe('NYY-J 5x16 mm²');
     expect(cable({ size: '95mm²' }, 'iec')).toBe('95mm²');
     expect(cable({ size: '2 AWG' }, 'iec')).toBe('2 AWG');
     expect(cable({ cable: 'THHN', size: '3#4/0 AWG' }, 'ansi')).toBe('3#4/0 AWG THHN');

@@ -6,7 +6,8 @@
  */
 
 import type { Locale } from '../i18n';
-import type { LibraryParamField } from '../model';
+import type { DiagramFile, LibraryParamField, ParamValue } from '../model';
+import { libraryById } from '../element-library';
 import { readNumber, splitUnit, type NumberReading } from './number-entry';
 import { displayPowerUnit, entryPowerUnit, formatParamValue, powerUnitChoices } from './power-units';
 
@@ -71,19 +72,23 @@ function convert(n: number, from: string, to: string | undefined): number | null
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** `text` without the words the drawing prints round the value. */
+/** `text` without the words a drawing prints round the value, to either
+ *  standard: "400AF" can be typed on an IEC one. */
 function bare(text: string, field: LibraryParamField): string {
-  let s = text.replace(new RegExp(`^${escape(field.name)}\\s*[=:]\\s*`, 'i'), '');
-  const [before = '', after = ''] = (field.format ?? '').split('{}').map((w) => w.trim());
-  if (before) s = s.replace(new RegExp(`^${escape(before)}\\s*`, 'i'), '');
-  if (after) s = s.replace(new RegExp(`\\s*${escape(after)}$`, 'i'), '');
+  let s = text.replace(new RegExp(`^${escape(field.name)}(?:\\s*[=:]\\s*|\\s+(?=\\d))`, 'i'), '');
+  if (field.name === 'frame') s = s.replace(/^(?:Inm|Imn)\s*=?\s*/i, '').replace(/(\d\s*)AF$/i, '$1A');
+  for (const format of [field.format, field.ansi?.format]) {
+    const [before = '', after = ''] = (format ?? '').split('{}').map((w) => w.trim());
+    if (before) s = s.replace(new RegExp(`^${escape(before)}\\s*`, 'i'), '');
+    if (after) s = s.replace(new RegExp(`\\s*${escape(after)}$`, 'i'), '');
+  }
   return s;
 }
 
-/** "1/2", "7 1/2", "7-1/2", "½": how horsepower is written. */
+/** "1/2", "1/3", "7 1/2", "7-1/2", "½": how horsepower is written. */
 function readFraction(text: string): number | null {
-  const m = /^(?:(\d+)(?:\s+|\s*-\s*))?(\d+)\s*[/⁄]\s*([248]|16)$/.exec(text.trim());
-  return m ? Number(m[1] ?? 0) + Number(m[2]) / Number(m[3]) : null;
+  const m = /^(?:(\d+)(?:\s+|\s*-\s*))?(\d+)\s*[/⁄]\s*([2-8]|1[0268]|20)$/.exec(text.trim());
+  return m ? Number((Number(m[1] ?? 0) + Number(m[2]) / Number(m[3])).toFixed(4)) : null;
 }
 
 /**
@@ -97,12 +102,14 @@ export function readRating(
   locale?: Locale,
 ): NumberReading {
   // "7½" would turn into "71⁄2".
-  const s = bare(text.replace(/(\d)\s*([½¼¾⅛⅜⅝⅞])/g, '$1 $2').normalize('NFKC').trim(), field);
+  const s = bare(text.replace(/(\d)\s*([½¼¾⅓⅔⅙⅛⅜⅝⅞])/g, '$1 $2').normalize('NFKC').trim(), field);
   const [number, suffix] = splitUnit(s);
   const fraction = field.unit === 'HP' ? readFraction(number) : null;
   const reading: NumberReading = fraction !== null ? { value: fraction } : readNumber(number, locale);
   if (!reading || 'ambiguous' in reading) return reading;
-  const from = suffix || shownUnit;
+  // "22k": the prefix alone, of what the field measures.
+  const base = /^[kM]$/.test(suffix) && unitOf(field.unit)?.base;
+  const from = base ? suffix + base : suffix || shownUnit;
   if (!from) return field.unit ? null : reading;
   const value = convert(reading.value, from, field.unit);
   return value === null ? null : { value };
@@ -129,9 +136,10 @@ export function isPossible(field: LibraryParamField, value: number): boolean {
   return value >= 0 && (field.name !== 'cosphi' || value <= 1);
 }
 
-/** Nominal voltages of low-voltage systems. A few are transmission voltages in
- *  kV as well; the question costs those one look. */
+/** Nominal voltages of low-voltage systems. */
 const LOW_VOLTS = new Set([120, 127, 208, 220, 230, 240, 277, 347, 380, 400, 415, 440, 480, 575, 600, 660, 690]);
+/** Those that are grid voltages in kV as well. */
+const GRID_KV = new Set([220, 230, 380, 400]);
 /** Medium voltages as they are said in kV; nothing runs at so many volts. */
 const MEDIUM_KV = new Set([2.4, 4.16, 4.8, 6.6, 6.9, 7.2, 11, 12.47, 13.2, 13.8, 20, 22.9, 23, 24.9, 26.4, 33, 34.5, 46, 69]);
 /** Highest usual power of one device, in MW or MVA; 200 for the rest. */
@@ -141,8 +149,17 @@ const MOST_MW: Record<string, number> = { 'transformer-2w': 1500, 'transformer-3
  * What was probably meant by a value that is a thousand times off for the
  * device: 750 MW for a load, 480 kV for a 480 V supply. Asked, never changed:
  * the value stands until the user takes the other one.
+ *
+ * `was`: the value it replaces, when the number was typed without a unit. A
+ * 1 MVA transformer corrected to "1250" is not one of 1250 MVA. `volts`: the
+ * other voltages on the drawing, in kV.
  */
-export function likelyMeant(field: LibraryParamField, kind: string, value: number): number | null {
+export function likelyMeant(
+  field: LibraryParamField,
+  kind: string,
+  value: number,
+  { was, volts = [] }: { was?: number; volts?: readonly number[] } = {},
+): number | null {
   const unit = unitOf(field.unit);
   if (!unit || !(value > 0)) return null;
   const x = value * unit.factor;
@@ -153,9 +170,17 @@ export function likelyMeant(field: LibraryParamField, kind: string, value: numbe
     case 'VA':
     case 'var':
       if (field.name === 'Sk' || field.name === 'burden') return null;
+      // Typed in the unit the old value was shown in.
+      if (was && was * unit.factor >= 1e6 && value / was >= 200) return down;
+      if (was && was * unit.factor >= 1e5 && x < 1e6 && was / value >= 500) return up;
       return x > (MOST_MW[kind] ?? 200) * 1e6 ? down : null;
     case 'V': {
       if (field.unit === 'V') return ['Uc', 'MCOV', 'VPR'].includes(field.name) && x < 40 ? up : null;
+      if (GRID_KV.has(value)) {
+        // 400 is a grid's kV or a board's volts: the rest of the drawing says.
+        if (volts.some((v) => v >= 60)) return null;
+        return kind !== 'grid-source' || volts.some((v) => v < 1) ? down : null;
+      }
       if (x > 1.2e6 || LOW_VOLTS.has(value)) return down;
       return field.name === 'Un' && MEDIUM_KV.has(Number(x.toPrecision(12))) ? up : null;
     }
@@ -172,3 +197,16 @@ export const inWords = (field: LibraryParamField, value: number): string => {
   const n = convert(value, field.unit!, unit);
   return n === null ? formatParamValue(value, field.unit) : `${n} ${unit}`;
 };
+
+/** Every voltage on a drawing but those of `except`, in kV. */
+export function voltagesOf(d: DiagramFile, except: ReadonlySet<string>): number[] {
+  const all: { id: string; kind?: string; params?: Record<string, ParamValue> }[] = [...d.elements, ...(d.buses ?? [])];
+  return all.flatMap(({ id, kind = 'busbar', params }) => {
+    if (!params || except.has(id)) return [];
+    const unit = libraryById[kind]?.params?.find((f) => f.name === 'Un')?.unit;
+    const Un = typeof params.Un === 'number' && unit ? [params.Un * (unit === 'V' ? 1e-3 : 1)] : [];
+    const ratio = /transformer/.test(kind) && kind in libraryById ? String(params.ratio ?? '') : '';
+    const factor = /[\d\s]V\s*$/i.test(ratio) ? 1e-3 : 1;
+    return [...Un, ...(ratio.match(/\d+(?:\.\d+)?/g) ?? []).map((n) => Number(n) * factor)];
+  });
+}

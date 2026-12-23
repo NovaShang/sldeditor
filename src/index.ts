@@ -62,6 +62,7 @@ export type {
   Orientation,
   ParamValue,
   PinName,
+  CablePlace,
   Placement,
   Provenance,
   RectAnnotation,

@@ -9,7 +9,8 @@ import { libraryById } from '../element-library';
 import { useT, type LocaleKey } from '../i18n';
 import { paramName, useLibT } from '../i18n/library';
 import { unlistedParams } from '../lib/param-labels';
-import { inWords, isPossible, likelyMeant, readRating, unitChoices } from '../lib/param-entry';
+import { splitUnit } from '../lib/number-entry';
+import { inWords, isPossible, likelyMeant, readRating, unitChoices, voltagesOf } from '../lib/param-entry';
 import {
   type Element,
   type LibraryEntry,
@@ -61,9 +62,14 @@ function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: 
   const mixed = values.some((v) => v !== values[0]);
   const own = mixed ? undefined : values[0];
   /** Asked about what was typed here just now, not each time it is looked at. */
-  const [asked, setAsked] = useState(false);
-  const commit = (next: ParamValue | undefined) => {
-    setAsked(true);
+  const [asked, setAsked] = useState<{ was?: number } | null>(null);
+  /** `text`: what was typed, when it was a number. */
+  const ask = (text?: string) =>
+    setAsked(text !== undefined && splitUnit(text)[1] === '' && typeof own === 'number' ? { was: own } : {});
+  /** Taking the other value starts the field over, in the unit it reads best in. */
+  const [taken, setTaken] = useState(0);
+  const commit = (next: ParamValue | undefined, text?: string) => {
+    ask(text);
     setParams(targets, [field], { [field.name]: next });
   };
 
@@ -84,9 +90,21 @@ function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: 
   if (field.type === 'number') {
     // A symbol of the user's own may measure anything, a frost too.
     const known = targets.every((x) => x.kind in libraryById);
-    const meant = known && asked && typeof own === 'number' ? likelyMeant(field, targets[0].kind, own) : null;
+    const meant =
+      known && asked && typeof own === 'number'
+        ? likelyMeant(field, targets[0].kind, own, {
+            ...asked,
+            volts: voltagesOf(useEditorStore.getState().diagram, new Set(targets.map((x) => x.id))),
+          })
+        : null;
     const question = meant !== null && (
-      <MeantRow text={t('props.didYouMean', { v: inWords(field, meant) })} onAccept={() => commit(meant)} />
+      <MeantRow
+        text={t('props.didYouMean', { v: inWords(field, meant) })}
+        onAccept={() => {
+          commit(meant);
+          setTaken(taken + 1);
+        }}
+      />
     );
     // A library default that is not in the device is not on the drawing
     // either: say so with a placeholder, never as a value that looks set.
@@ -105,6 +123,7 @@ function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: 
       return (
         <>
           <PowerRow
+            key={taken}
             {...common}
             field={field}
             choices={choices}
@@ -126,7 +145,7 @@ function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: 
             marks={front.options}
             read={(text, locale) => readRating(text, field, field.unit, locale)}
             onCommit={(n, mark) => {
-              setAsked(true);
+              ask();
               setParams(targets, [field, front], { [field.name]: n, ...(mark ? { [front.name]: mark } : {}) });
             }}
           />
@@ -142,7 +161,7 @@ function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: 
           placeholder={implied !== undefined ? t('props.defaultHint', { v: implied }) : undefined}
           read={(text, locale) => readRating(text, field, field.unit, locale)}
           literal={field.name === 'poles' && known ? polesAndN : undefined}
-          onCommit={(n, text) => commit(n ?? text)}
+          onCommit={(n, text) => commit(n ?? text, text)}
         />
         {question}
       </>

@@ -27,8 +27,9 @@ export const WIRE_LABEL_OFFSET = 8;
 export interface PlacedWireLabel {
   /** World position of the text anchor point (SVG baseline). */
   world: [number, number];
-  /** SVG `text-anchor`: horizontal segments center, vertical ones flow right. */
-  textAnchor: 'start' | 'middle';
+  /** SVG `text-anchor`: horizontal segments center, vertical ones flow right
+   *  ('end': a cable on the left of its wire). */
+  textAnchor: 'start' | 'middle' | 'end';
 }
 
 /**
@@ -88,6 +89,14 @@ export interface PlacedWireLabelBlock extends PlacedWireLabel {
   lines: string[];
   /** Baseline-to-baseline distance between `lines`. */
   lineHeight: number;
+  /** Runs up along its wire, turned a quarter about `world`. */
+  upward?: boolean;
+}
+
+/** A text of a wire: its name, or its cable. */
+export interface PlacedWireText extends PlacedWireLabelBlock {
+  wireId: string;
+  part: 'name' | 'cable';
 }
 
 /** The fields of a compiled `WireRender` that label placement reads. */
@@ -96,7 +105,7 @@ export interface WireRenderLike {
   path: readonly [number, number][];
   label?: string;
   cable?: string;
-  labelShift?: [number, number];
+  cableAt?: PlacedWireLabelBlock;
 }
 
 /** Clearance kept between a wrapped label and the wire it must not reach. */
@@ -132,16 +141,14 @@ export function placeWireLabels(
 
   for (const r of renders.values()) {
     const label = r.label?.trim();
-    const texts = [label, r.cable].filter((s): s is string => !!s);
-    if (texts.length === 0) continue;
+    if (!label) continue;
     const placed = placeWireLabel(r.path, fontSize);
     if (!placed) continue;
-    let lines = texts;
-    const longest = Math.max(...texts.map((s) => s.length));
+    let lines = [label];
     if (placed.textAnchor === 'start') {
       // A vertical run: the text flows right from x = wire + offset.
       const wireX = placed.world[0] - offset;
-      const textEnd = placed.world[0] + longest * charW;
+      const textEnd = placed.world[0] + label.length * charW;
       verticals ??= collectVerticals(renders);
       const gap = nearestRight(
         verticals,
@@ -153,18 +160,18 @@ export function placeWireLabels(
       if (gap !== null) {
         const room = gap - offset - NEIGHBOUR_CLEARANCE;
         const maxChars = Math.max(MIN_WRAP_CHARS, Math.floor(room / charW));
-        if (longest > maxChars) lines = texts.flatMap((s) => (s.length > maxChars ? wrapWords(s, maxChars) : [s]));
+        if (label.length > maxChars) lines = wrapWords(label.split(/\s+/), maxChars);
       }
     }
     if (lines.length === 1) {
-      out.set(r.wireId, { ...placed, world: shifted(placed.world, r), lines, lineHeight });
+      out.set(r.wireId, { ...placed, lines, lineHeight });
       continue;
     }
     // Centre the stacked block where the single line's baseline was; above a
     // horizontal run it grows upward, clear of the wire.
     const shift = (lines.length - 1) * lineHeight * (placed.textAnchor === 'start' ? 0.5 : 1);
     out.set(r.wireId, {
-      world: shifted([placed.world[0], placed.world[1] - shift], r),
+      world: [placed.world[0], placed.world[1] - shift],
       textAnchor: placed.textAnchor,
       lines,
       lineHeight,
@@ -173,8 +180,38 @@ export function placeWireLabels(
   return out;
 }
 
-const shifted = ([x, y]: [number, number], { labelShift: s }: WireRenderLike): [number, number] =>
-  s ? [x + s[0], y + s[1]] : [x, y];
+/**
+ * Every text on the wires, in drawing order: a wire's name, then its cable. The
+ * name is where it would be without the cable, so that it always says which
+ * conductor it is on; the cable is where `compiler/label-room.ts` found room
+ * for it on its own wire.
+ */
+export function placeWireTexts(
+  renders: ReadonlyMap<string, WireRenderLike>,
+  fontSize: number = LABEL_FONT_SIZE,
+): PlacedWireText[] {
+  const names = placeWireLabels(renders, fontSize);
+  const out: PlacedWireText[] = [];
+  for (const { wireId, cable, cableAt } of renders.values()) {
+    const name = names.get(wireId);
+    if (name) out.push({ ...name, wireId, part: 'name' });
+    if (cable && cableAt) out.push({ ...cableAt, wireId, part: 'cable' });
+  }
+  return out;
+}
+
+/** The rectangle of a wire's text. `width` measures its lines. */
+export function wireTextBox(
+  { world: [x, y], textAnchor, lines, lineHeight, upward }: PlacedWireLabelBlock,
+  fontSize: number,
+  width: (lines: string[], fontSize: number) => number,
+): { x1: number; y1: number; x2: number; y2: number } {
+  const w = width(lines, fontSize);
+  const [up, down] = [0.8 * fontSize, (lines.length - 1) * lineHeight + 0.25 * fontSize];
+  if (upward) return { x1: x - up, x2: x + 0.2 * fontSize, y1: y - w / 2, y2: y + w / 2 };
+  const x1 = textAnchor === 'middle' ? x - w / 2 : textAnchor === 'end' ? x - w : x;
+  return { x1, x2: x1 + w, y1: y - up, y2: y + down };
+}
 
 interface VRun {
   x: number;
@@ -222,10 +259,10 @@ function nearestRight(
 }
 
 /** Greedy word wrap; a single word longer than `maxChars` keeps its own line. */
-function wrapWords(text: string, maxChars: number): string[] {
+export function wrapWords(words: readonly string[], maxChars: number): string[] {
   const lines: string[] = [];
   let cur = '';
-  for (const word of text.split(/\s+/)) {
+  for (const word of words) {
     if (cur === '') cur = word;
     else if (cur.length + 1 + word.length <= maxChars) cur += ` ${word}`;
     else {

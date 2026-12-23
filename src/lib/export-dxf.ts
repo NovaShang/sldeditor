@@ -87,7 +87,7 @@ import {
   placeLabel,
   resolveLabelFontSize,
 } from './element-labels';
-import { placeWireLabels } from './wire-labels';
+import { placeWireTexts } from './wire-labels';
 
 export interface DxfExportOptions {
   /** Used as the $PROJECTNAME header value when present. */
@@ -275,7 +275,7 @@ export function buildExportDxf(
         place,
         lines.length,
         labelFs,
-        labelOffsetOf(model, re.element),
+        labelOffsetOf(re.element),
       );
       // Lines stack downward in screen-space → upward separation in DXF Y-up
       // becomes negative spacing on the screen-Y, i.e. positive when flipped.
@@ -288,14 +288,12 @@ export function buildExportDxf(
     // the canvas / SVG-export placement, and taking the wire's ink the way
     // they do there. Element structural labels above deliberately stay
     // neutral; see AnnotationLayer for why the two differ.
-    const wireLabels = placeWireLabels(model.wireRenders, labelFs);
-    for (const [id, r] of model.wireRenders) {
-      const placed = wireLabels.get(id);
-      if (!placed || !keptWires.has(id)) continue;
-      w.setColor(dxfColor(r.color));
+    for (const placed of placeWireTexts(model.wireRenders, labelFs)) {
+      if (!keptWires.has(placed.wireId)) continue;
+      w.setColor(dxfColor(model.wireRenders.get(placed.wireId)!.color));
       placed.lines.forEach((line, i) => {
         const p = worldToDxf([placed.world[0], placed.world[1] + i * placed.lineHeight]);
-        w.text(LAYER_LABELS, p, line, labelFs, 0, false, placed.textAnchor);
+        w.text(LAYER_LABELS, p, line, labelFs, placed.upward ? 90 : 0, false, placed.textAnchor);
       });
     }
     w.setColor(undefined);

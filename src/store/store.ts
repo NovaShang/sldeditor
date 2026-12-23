@@ -22,7 +22,9 @@ import {
   compile,
   keepWireRoutes,
   keptForEdit,
+  asShown,
   settleLabelParams,
+  settleLabels,
   settleWires,
   withRerouted,
   type InternalModel,
@@ -128,6 +130,13 @@ const HISTORY_LIMIT = 100;
 /** Documents that were open in a store: put back by a host (its own undo),
  *  they come back line for line, not as an edit of what is open now. */
 const seen = new WeakSet<DiagramFile>();
+/** Documents that were arranged as a whole: their labels are placed anew. */
+const arranged = new WeakSet<DiagramFile>();
+const allArranged = (d: DiagramFile, internal: InternalModel): DiagramFile => {
+  const out = autoArranged(d, internal);
+  if (out !== d) arranged.add(out);
+  return out;
+};
 const opened = (d: DiagramFile): DiagramFile => {
   seen.add(d);
   return d;
@@ -771,7 +780,11 @@ function edited(
   // came from a host that edits the document directly.
   const next = seen.has(mutated)
     ? { diagram: mutated, internal: compile(mutated) }
-    : settleWires(diagram, internal, pruneStaleLayout(settleLabelParams(base, mutated)));
+    : settleLabels(
+        { diagram, internal },
+        settleWires(diagram, internal, pruneStaleLayout(settleLabelParams(base, asShown(internal, mutated)))),
+        arranged.has(mutated),
+      );
   opened(next.diagram);
   return next;
 }
@@ -1289,7 +1302,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   // the drawing onto the placement grid.
   autoArrangeAll: () => {
     const { internal } = get();
-    get().dispatch((d) => (isCircuitDiagram(d) || d.elements.length === 0 ? d : autoArranged(d, internal)));
+    get().dispatch((d) => (isCircuitDiagram(d) || d.elements.length === 0 ? d : allArranged(d, internal)));
   },
 
   autoArrangeSelection: () => {

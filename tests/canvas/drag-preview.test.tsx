@@ -11,7 +11,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dropMoved, planMoved } from '../../src/canvas/join-feedback';
 import { endPull, previewDrop, previewNewWire, previewPulled, useLiveModel } from '../../src/canvas/live-routes';
-import type { InternalModel } from '../../src/compiler';
+import { compile, type InternalModel } from '../../src/compiler';
+import { elementLabelBoxes } from '../../src/lib/element-labels';
+import { placeWireTexts } from '../../src/lib/wire-labels';
 import type { DiagramFile, WireEnd } from '../../src/model';
 import { useEditorStore, type WireEndSpec } from '../../src/store';
 
@@ -76,6 +78,72 @@ function tangle(seed: number): DiagramFile {
     ],
   };
 }
+
+describe('labels that found a place of their own', () => {
+  /** Four feeders with the frame rating and a cable each. */
+  const feeders = (): DiagramFile => ({
+    version: '1',
+    elements: [0, 1, 2, 3].flatMap((i) => [
+      { id: `QF${i}`, kind: 'breaker' },
+      { id: `M${i}`, kind: 'async-motor' },
+    ]),
+    buses: [{ id: 'B', name: 'LV', showName: true, layout: { at: [150, 0], span: 600 } }],
+    layout: Object.fromEntries([0, 1, 2, 3].flatMap((i) => [[`QF${i}`, { at: [i * 100, 100] }], [`M${i}`, { at: [i * 100, 240] }]])),
+    wires: [0, 1, 2, 3].flatMap((i) => [
+      { id: `a${i}`, ends: ['B', `QF${i}.t1`] as [WireEnd, WireEnd] },
+      { id: `b${i}`, ends: [`QF${i}.t2`, `M${i}.t1`] as [WireEnd, WireEnd] },
+    ]),
+  });
+  const fill = (): void =>
+    st().dispatch((d) => ({
+      ...d,
+      elements: d.elements.map((e, i) => (e.kind === 'breaker' ? { ...e, params: { In: 100 + i, tripCurve: 'C', poles: 3, Icu: 32, frame: 160 } } : { ...e, params: { P: 11 } })),
+      wires: d.wires!.map((w, i) => ({ ...w, ...(i % 2 ? { params: { cable: 'YJV22', size: '4×25 mm²' } } : {}) })),
+    }));
+  type Spot = [number, number];
+  /** Where every device label is beside its device, and every cable's text. */
+  const seen = (m: InternalModel) => ({
+    labels: Object.fromEntries([...elementLabelBoxes(m)].map(([id, b]) => {
+      const at = m.layout.get(id)!.at;
+      return [id, [b.x1 - at[0], b.y1 - at[1]].map(Math.round)];
+    })),
+    cables: Object.fromEntries(placeWireTexts(m.wireRenders).map((t) => [t.wireId, [...t.world, t.textAnchor, !!t.upward, t.lines.length].join()])),
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('stay beside their devices, and drop where they are shown (%i)', (seed) => {
+    act(() => st().setDiagram(feeders()));
+    act(fill);
+    expect(st().diagram.wires!.filter((w) => w.cablePlace)).toHaveLength(4);
+    let r = seed;
+    const rnd = () => (r = (r * 48271) % 2147483647) / 2147483647;
+    for (let n = 0; n < 12; n++) {
+      const id = `${rnd() < 0.7 ? 'QF' : 'M'}${Math.floor(rnd() * 4)}`;
+      const by: Spot = [Math.round(rnd() * 14 - 7) * 10, Math.round(rnd() * 8 - 4) * 10];
+      const before = seen(st().internal);
+      const mine = new Set(st().diagram.wires!.filter((w) => w.ends.some((e) => e.startsWith(`${id}.`))).map((w) => w.id));
+      const side = new Map<string, string>();
+      const turns = new Map([...mine].map((w) => [w, 0]));
+      for (let k = 1; k <= 10; k++) {
+        drag([id], [Math.round((by[0] * k) / 100) * 10, Math.round((by[1] * k) / 100) * 10]);
+        const now = seen(shown);
+        expect(now.labels).toEqual(before.labels);
+        for (const w of mine) {
+          const next = now.cables[w]?.split(',').slice(2).join() ?? '';
+          if (side.has(w) && next !== side.get(w)) turns.set(w, turns.get(w)! + 1);
+          side.set(w, next);
+        }
+      }
+      // It gives way to another conductor, and may come back once past it.
+      expect(Math.max(...turns.values())).toBeLessThanOrEqual(2);
+      drag([id], by);
+      const last = seen(shown);
+      drop([id], by);
+      expect(seen(st().internal)).toEqual(last);
+      // And the file opens as it was left.
+      expect(seen(compile(st().diagram))).toEqual(last);
+    }
+  });
+});
 
 describe('the wires seen are the wires got', () => {
   it.each([1, 2, 3, 4, 5, 6])('drawing %i', (seed) => {

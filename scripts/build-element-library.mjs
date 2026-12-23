@@ -171,7 +171,7 @@ const R = {
   Icn: { name: 'Icn', label: '分断能力', type: 'number', unit: 'kA', showOnCanvas: 'listed' },
   Icu: { name: 'Icu', label: '分断能力', type: 'number', unit: 'kA', showOnCanvas: 'listed' },
   // What the breaker is built for, beside what it is set to: Inm, or 400AF.
-  frame: { name: 'frame', label: '壳架电流', type: 'number', unit: 'A', showOnCanvas: 'listed', format: 'Inm={}', ansi: { format: '{}F' } },
+  frame: { name: 'frame', label: '壳架电流', type: 'number', unit: 'A', showOnCanvas: 'listed', format: 'Frame {}', ansi: { format: '{}F' } },
   // gG, aM (IEC 60269) and class J, L, RK1 (UL 248) are different fuses.
   fuseClass: { name: 'fuseClass', label: '熔断体类别', type: 'string', showOnCanvas: 'listed', standard: 'iec' },
   ulFuseClass: { name: 'ulFuseClass', label: '熔断器等级 (UL)', type: 'string', showOnCanvas: 'listed', format: 'Class {}', standard: 'ansi' },

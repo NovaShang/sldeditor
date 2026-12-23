@@ -364,7 +364,7 @@ export const SelectTool: Tool = {
         pointerId: e.pointerId,
         id: labelId,
         startSvg: ctx.viewport.screenToSvg(e.clientX, e.clientY),
-        origin: el ? (labelOffsetOf(store.internal, el) ?? [0, 0]) : busLabelOrigin(ctx, bus!),
+        origin: el ? (labelOffsetOf(el) ?? [0, 0]) : busLabelOrigin(ctx, bus!),
         isBus: !!bus,
         moved: false,
       };

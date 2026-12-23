@@ -4,7 +4,6 @@
  */
 
 import type { LibraryParamField, ParamValue, SymbolStandard } from '../model';
-import { withSizeUnit } from '../model/wire-params';
 import { formatParamValue, formatParamValueAuto } from './power-units';
 
 type Params = Readonly<Record<string, ParamValue>> | undefined;
@@ -41,6 +40,17 @@ const POLES_AND_N = /^[1-3]P\+N$/;
 const saysUnit = (v: ParamValue, unit: string | undefined): boolean =>
   typeof v === 'string' && !!unit && (POLES_AND_N.test(v) || /\d\s*\D*$/.exec(v)?.[0].slice(1).trim().toLowerCase() === unit.toLowerCase());
 
+/** Fractional horsepower the way nameplates have it: 1/3, not 0.3333. */
+function horsepower(v: number): string {
+  if (v > 0 && v < 1) {
+    for (const d of [2, 3, 4, 6, 8, 12, 20]) {
+      const n = Math.round(v * d);
+      if ((n === 1 || (n > 1 && d <= 8)) && Math.abs(v - n / d) < 6e-5) return `${n}/${d}`;
+    }
+  }
+  return String(v);
+}
+
 /**
  * What a value prints. `asBefore`: the way it was printed before a value could
  * bring its own unit, and before volts were written in the unit they read best
@@ -48,8 +58,8 @@ const saysUnit = (v: ParamValue, unit: string | undefined): boolean =>
  */
 function paramText(field: LibraryParamField, v: ParamValue, asBefore = false): string {
   let text: string;
-  if (field.conductor) text = withSizeUnit(String(v), field.conductor);
-  else if (!asBefore && saysUnit(v, field.unit)) text = String(v);
+  if (!asBefore && saysUnit(v, field.unit)) text = String(v);
+  else if (field.unit === 'HP' && typeof v === 'number') text = `${horsepower(v)}HP`;
   else if (field.oneUnit) text = `${v}${field.unit ?? ''}`;
   else if (field.autoUnit && !asBefore) text = formatParamValueAuto(v, field.unit);
   else text = formatParamValue(v, field.unit);

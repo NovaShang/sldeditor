@@ -86,7 +86,7 @@
       "type": "number",
       "unit": "A",
       "showOnCanvas": "listed",
-      "format": "Inm={}",
+      "format": "Frame {}",
       "ansi": {
         "format": "{}F"
       }

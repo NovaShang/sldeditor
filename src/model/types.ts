@@ -228,6 +228,12 @@ export interface Element {
    */
   labelOffset?: [number, number];
   /**
+   * The same, chosen by the editor when a longer label was entered and its
+   * usual place was taken. The label then keeps its place beside the symbol,
+   * whatever is moved. `labelOffset` goes before it.
+   */
+  labelPlace?: [number, number];
+  /**
    * Hide this element's label block (name/ID and params) everywhere — canvas,
    * SVG/PNG/PDF and DXF. Absent = shown, governed by `meta.labelMode` like
    * every other element.
@@ -336,8 +342,29 @@ export interface Wire {
    * before such params existed: nothing is printed that was not there then.
    */
   labelParams?: string[];
+  /** Where the editor put the cable's text when it was entered. */
+  cablePlace?: CablePlace;
   /** Ink colour. Presentational only — routing and connectivity ignore it. */
   color?: DiagramColor;
+}
+
+/** The place of a cable's text on its wire. It goes along with the wire. */
+export interface CablePlace {
+  /** Which stretch of the wire, from its start. */
+  run: number;
+  /** How far along it the middle of the text is, 0 to 1 from its top or left
+   *  end, and units to add to that. */
+  t: number;
+  d?: number;
+  /** From the line to the baseline next to it; negative is left or above. */
+  off: number;
+  /** 'middle' above or below a level stretch, 'start' or 'end' beside an
+   *  upright one. */
+  anchor: 'start' | 'middle' | 'end';
+  /** Runs up along an upright stretch. */
+  upward?: boolean;
+  /** Wrapped to lines of so many characters. */
+  chars?: number;
 }
 
 export interface Placement {

@@ -62,8 +62,8 @@ export function keepLabelParams(d: DiagramFile, copying = false): DiagramFile {
  *  the unit written to every cross-section it entered. An object whose list
  *  the edit wrote itself is left as it is. */
 export function settleLabelParams(before: DiagramFile, after: DiagramFile): DiagramFile {
-  const [std, stdWas] = [after.meta?.symbolStandard, before.meta?.symbolStandard];
-  if (after.elements === before.elements && after.buses === before.buses && after.wires === before.wires && std === stdWas) return after;
+  const std = after.meta?.symbolStandard;
+  if (after.elements === before.elements && after.buses === before.buses && after.wires === before.wires) return after;
   const was = new Map<string, Host>();
   for (const list of [before.elements, before.buses ?? [], before.wires ?? []]) {
     for (const o of list as Host[]) was.set(o.id, o);
@@ -72,11 +72,13 @@ export function settleLabelParams(before: DiagramFile, after: DiagramFile): Diag
   return mapHosts(after, (o, fields) => {
     const prev = was.get(o.id);
     const changed = (name: string) => !prev || givenParam(prev.params, name) !== givenParam(o.params, name);
-    /** A size printed without a unit had that of the drawing it was on. */
+    /** A size entered here has the unit of this drawing. One that came with
+     *  its list was entered elsewhere, and says what it is or is not certain. */
     const withUnit = <W extends Host>(w: W): W => {
-      const size = fields.some((f) => f.conductor) && w.labelParams?.includes('size') ? givenParam(w.params, 'size') : undefined;
-      const text = size === undefined ? undefined : withSizeUnit(String(size), changed('size') ? std : stdWas);
-      return text === undefined || text === size || !(changed('size') || std !== stdWas) ? w : { ...w, params: { ...w.params, size: text } };
+      if (!fields.some((f) => f.conductor) || !changed('size') || (!prev && o.labelParams)) return w;
+      const size = givenParam(w.params, 'size');
+      const text = size === undefined ? undefined : withSizeUnit(String(size), std);
+      return text === undefined || text === size ? w : { ...w, params: { ...w.params, size: text } };
     };
     if (prev === o || o.labelParams !== prev?.labelParams) return withUnit(o);
     const listed = o.labelParams ?? [];

@@ -10,6 +10,7 @@ export type {
   Bus,
   BusId,
   BusLayout,
+  CablePlace,
   DiagramColor,
   DiagramFile,
   DiagramMeta,

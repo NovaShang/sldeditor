@@ -97,11 +97,28 @@ describe('the unit of a cross-section', () => {
     ['50 mm2', '50 mm²', '50 mm²'],
     ['500 kcmil', '500 kcmil', '500 kcmil'],
     ['see list', 'see list', 'see list'],
+    ['2 sets of 3#500', '2 sets of 3#500 kcmil', '2 sets of 3#500 kcmil'],
+    ['2 sets 500', '2 sets 500 mm²', '2 sets 500 kcmil'],
+    ['2 sets of 3#4/0', '2 sets of 3#4/0', '2 sets of 3#4/0'],
+    ['(2) 3/C 4/0', '(2) 3/C 4/0 AWG', '(2) 3/C 4/0 AWG'],
+    ['3/C 250', '3/C 250', '3/C 250 kcmil'],
+    ['3/C #2', '3/C #2', '3/C #2'],
+    ['3-1/C 500', '3-1/C 500', '3-1/C 500 kcmil'],
+    ['3C-10', '3C-10', '3C-10 AWG'],
+    ['3#250+1#4', '3#250+1#4', '3#250+1#4'],
+    ['3#500+1#250', '3#500+1#250 kcmil', '3#500+1#250 kcmil'],
+    ['3×25+1×16', '3×25+1×16 mm²', '3×25+1×16 mm²'],
+    ['3×95/50', '3×95/50 mm²', '3×95/50 mm²'],
+    ['100', '100 mm²', '100'],
+    ['630', '630 mm²', '630'],
+    ['4 parallel 500', '4 parallel 500', '4 parallel 500'],
+    ['2 or 4', '2 or 4', '2 or 4'],
   ])('%s', (text, iec, ansi) => {
     expect(withSizeUnit(text, 'iec')).toBe(iec);
     expect(withSizeUnit(text, 'ansi')).toBe(ansi);
-    expect(withSizeUnit(iec, 'ansi')).toBe(iec);
-    expect(withSizeUnit(ansi, 'iec')).toBe(ansi);
+    // Once it has a unit it keeps that one.
+    if (iec !== text) expect(withSizeUnit(iec, 'ansi')).toBe(iec);
+    if (ansi !== text) expect(withSizeUnit(ansi, 'iec')).toBe(ansi);
   });
 
   const doc = (std: SymbolStandard, params: Record<string, string>, labelParams?: string[]): DiagramFile => ({
@@ -122,11 +139,16 @@ describe('the unit of a cross-section', () => {
     expect(cable()).toBe('THHN 2 AWG');
   });
 
-  it('a file that prints one without a unit gets it before the standard changes', () => {
-    S().setDiagram(doc('ansi', { size: '2' }, ['size']));
-    expect(cable()).toBe('2 AWG');
-    standard('iec');
-    expect(cable()).toBe('2 AWG');
+  it('one without a certain unit stays without, on both standards', () => {
+    S().setDiagram(doc('ansi', {}));
+    S().updateWire('w', { params: { size: '100' } });
+    for (const std of ['iec', 'ansi', 'iec'] as const) {
+      standard(std);
+      expect(cable()).toBe('100');
+    }
+    S().connectWire({ onWire: 'w', at: [100, 0] }, { junctionAt: [100, 80] });
+    const sizes = S().diagram.wires!.map((w) => w.params?.size).filter(Boolean);
+    expect(sizes).toEqual(['100', '100']);
   });
 
   it('a value nobody has seen is left as it is', () => {
