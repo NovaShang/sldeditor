@@ -2,7 +2,8 @@
  * Corner grips that resize the selected symbol — the same gesture every
  * drawing tool uses. Drag any corner and the symbol grows or shrinks
  * continuously (no steps), with wires, terminals and its label following live.
- * Near 100% the size catches on 100% so the original size is easy to get back
+ * A slip of a few pixels does nothing, and
+ * near 100% the size catches on 100%, so the original size is easy to get back
  * to.
  *
  * The size follows the pointer's distance from the OPPOSITE corner, like
@@ -37,7 +38,13 @@ const HANDLE_PX = 8;
  *  and crowd the pins, so there are none until the user zooms in. */
 const MIN_SYMBOL_PX = 28;
 /** Within this of 1.0 the size catches on 100%. */
-const SNAP_TO_ONE = 0.05;
+const SNAP_TO_ONE = 0.08;
+/** Symbols of one kind are meant to be one size, so a slip must not change it:
+ *  nothing happens until the pointer has gone this far, screen px. */
+const DELIBERATE_PX = 10;
+/** A grip this near to one of the device's pins, screen px, is left out: a
+ *  press there means the pin. */
+const PIN_CLEAR_PX = 10;
 
 export function ElementScaleHandles() {
   const selection = useEditorStore((s) => s.selection);
@@ -46,8 +53,9 @@ export function ElementScaleHandles() {
   const [live, setLive] = useState<{ scale: number; at: [number, number] } | null>(null);
 
   const zoom = useSyncExternalStore(subscribeScale, getScale);
+  const pointing = useEditorStore((s) => s.activeTool === 'select' || s.activeTool === 'pan');
 
-  if (readOnly || selection.length !== 1) return null;
+  if (readOnly || !pointing || selection.length !== 1) return null;
   const id = selection[0];
   const re = internal.elements.get(id);
   const place = internal.layout.get(id);
@@ -71,11 +79,18 @@ export function ElementScaleHandles() {
     [maxX, maxY],
     [minX, maxY],
   ];
+  const pins = (internal.elementToTerminals.get(id) ?? []).flatMap((ref) => internal.terminals.get(ref)?.world ?? []);
+  const onPin = ([x, y]: [number, number]) => {
+    for (let i = 0; i < pins.length; i += 2) {
+      if (Math.hypot(pins[i] - x, pins[i + 1] - y) * zoom < PIN_CLEAR_PX) return true;
+    }
+    return false;
+  };
   const cursors = ['nwse-resize', 'nesw-resize', 'nwse-resize', 'nesw-resize'];
 
   return (
     <g className="ole-element-scale-handles" pointerEvents="auto" data-follows={id}>
-      {box.map((pos, i) => (
+      {box.map((pos, i) => (live || !onPin(pos)) && (
         <ScaleGrip
           key={i}
           id={id}
@@ -129,9 +144,13 @@ function ScaleGrip({
     const startDist = Math.hypot(p0[0] - opposite[0], p0[1] - opposite[1]);
     if (startDist < 1) return; // degenerate (zero-size) symbol
     const { previewPlacement, endGesture } = useEditorStore.getState();
+    const from = [e.clientX, e.clientY];
+    let meant = false;
 
     trackGrip(e, cursor, {
       move(ev) {
+        meant ||= Math.hypot(ev.clientX - from[0], ev.clientY - from[1]) >= DELIBERATE_PX;
+        if (!meant) return;
         const p = viewport.screenToSvg(ev.clientX, ev.clientY);
         const d = Math.hypot(p[0] - opposite[0], p[1] - opposite[1]);
         let s = (scale * d) / startDist;

@@ -149,6 +149,8 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
   const showLoads = internal.diagramType !== 'circuit';
   const markers = usePanels((s) => s.healthMarkers);
   const setMarkers = usePanels((s) => s.setHealthMarkers);
+  const figures = usePanels((s) => s.healthFigures);
+  const setFigures = usePanels((s) => s.setHealthFigures);
   const focus = usePanels((s) => s.healthFocus);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -343,8 +345,12 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
         )}
         {showLoads && report.loads.length > 0 && (
           <>
-            <div className="px-2 pt-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-              {t('health.sectionLoads')}
+            <div className="flex items-center justify-between gap-2 px-2 pt-2 text-[10px] font-medium text-muted-foreground">
+              <span className="uppercase tracking-wide">{t('health.sectionLoads')}</span>
+              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-normal" title={t('health.figureHint')}>
+                <input type="checkbox" checked={figures} onChange={(e) => setFigures(e.target.checked)} />
+                {t('health.markers')}
+              </label>
             </div>
             {report.loads.map((l) => (
               <button

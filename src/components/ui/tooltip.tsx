@@ -19,6 +19,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  version,
   type ReactElement,
   type ReactNode,
 } from 'react';
@@ -49,6 +50,9 @@ export interface TooltipProps {
   /** Override the default 350ms hover delay. */
   delayMs?: number;
 }
+
+/** React 19 warns when `element.ref` is read. */
+const REF_IS_PROP = parseInt(version, 10) >= 19;
 
 export function Tooltip({
   content,
@@ -134,7 +138,7 @@ export function Tooltip({
   const wrappedTrigger = cloneElement(child, {
     ref: (node: HTMLElement | null) => {
       triggerRef.current = node;
-      const orig = (child as { ref?: React.Ref<HTMLElement> }).ref;
+      const orig = REF_IS_PROP ? childProps.ref : (child as { ref?: React.Ref<HTMLElement> }).ref;
       if (typeof orig === 'function') orig(node);
       else if (orig && typeof orig === 'object') {
         (orig as React.MutableRefObject<HTMLElement | null>).current = node;

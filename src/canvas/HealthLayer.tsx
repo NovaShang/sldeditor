@@ -7,7 +7,9 @@
  * dots for things that are probably fine; the issue picked in the panel gets
  * a ring.
  * Transformers, UPSs and buses with load behind them get a short figure
- * ("320 kW · 64%"). Canvas only: none of this reaches an export.
+ * ("Load 320 kW · 64%") for those who switch it on in the checks panel. It
+ * stands on a tag, so that it reads as a remark on the drawing and not as part
+ * of it. Canvas only: none of this reaches an export.
  */
 
 import { useEditorStore } from '../store';
@@ -28,9 +30,14 @@ const MAX_MARKERS = 300;
  *  whether a figure would land on a neighbour. */
 const FIGURE_CHAR_W = 5.2;
 const LABEL_W = 45;
+const FIGURE_PAD = 5;
+/** Rough width of a figure; CJK characters are about twice as wide. */
+const textWidth = (text: string): number =>
+  [...text].reduce((w, c) => w + (c >= '\u2e80' ? 9 : FIGURE_CHAR_W), 0);
 
 export function HealthLayer() {
-  const on = usePanels((s) => s.healthMarkers);
+  const marking = usePanels((s) => s.healthMarkers);
+  const withFigures = usePanels((s) => s.healthFigures);
   const readOnly = useEditorStore((s) => s.readOnly);
   const internal = useEditorStore((s) => s.internal);
   useHealthPace();
@@ -40,10 +47,10 @@ export function HealthLayer() {
   const labelMode = useEditorStore((s) => s.diagram.meta?.labelMode ?? 'all');
   const labelFs = useEditorStore((s) => resolveLabelFontSize(s.diagram.meta?.labelFontSize));
   const t = useT();
-  if (!on || readOnly || !report.hasModel) return null;
+  if (!(marking || withFigures) || readOnly || !report.hasModel) return null;
 
   const markers: { key: string; at: [number, number]; severity: string; issue: HealthIssue; title: string }[] = [];
-  for (const issue of report.issues) {
+  for (const issue of marking ? report.issues : []) {
     if (issue.dismissed || (issue.severity === 'info' && !panelOpen)) continue;
     const title = issueText(t, internal, issue);
     for (const target of issue.targets.slice(0, 24)) {
@@ -54,7 +61,7 @@ export function HealthLayer() {
   }
 
   // Load totals are single-line only (see HealthControls).
-  const loads = internal.diagramType === 'circuit' ? [] : report.loads;
+  const loads = !withFigures || internal.diagramType === 'circuit' ? [] : report.loads;
   // Bars whose own name stands above their start: the figure goes on top.
   const named = new Set(
     loads.length === 0 || labelMode === 'off'
@@ -71,25 +78,25 @@ export function HealthLayer() {
     if (!box) return [];
     const kw = formatLoad(l.knownKW);
     const pct = l.loadingPct === undefined ? '' : ` · ${Math.round(l.loadingPct)}%`;
-    const partial = l.known < l.total ? ` · ${t('health.figurePartial', { k: l.known, t: l.total })}` : '';
+    const partial = l.known < l.total ? ` · ${t('health.figureMissing', { n: l.total - l.known })}` : '';
     const isBus = internal.buses.has(l.targetId) || internal.elements.get(l.targetId)?.element.kind === 'busbar';
-    const text = `Σ ${kw} kW${pct}${partial}`;
+    const text = `${t(partial ? 'health.figureKnown' : 'health.figure', { kw })}${pct}${partial}`;
     const over = (l.loadingPct ?? 0) > 100;
     // Buses: above the left end.
-    if (isBus) return [{ key: l.targetId, at: [box.minX, box.minY - 5 - (named.has(l.targetId) ? labelFs + 3 : 0)] as [number, number], anchor: 'start' as const, text, over }];
+    if (isBus) return [{ key: l.targetId, at: [box.minX + FIGURE_PAD, box.minY - 8 - (named.has(l.targetId) ? labelFs + 3 : 0)] as [number, number], anchor: 'start' as const, text, over }];
     // Devices: left of the symbol, clear of the name/params block, which sits
     // on the right — unless a neighbour is there (two transformers side by
     // side: the figure landed on the first one's labels). Then below it.
     const midY = (box.minY + box.maxY) / 2;
-    const w = text.length * FIGURE_CHAR_W;
-    const left = { minX: box.minX - 4 - w, maxX: box.minX - 4, minY: midY - 8, maxY: midY + 3 };
+    const w = textWidth(text);
+    const left = { minX: box.minX - 4 - w - 2 * FIGURE_PAD, maxX: box.minX - 4, minY: midY - 8, maxY: midY + 3 };
     const blocked = [...internal.elements.keys()].some((id) => {
       if (id === l.targetId) return false;
       const b = targetBox(internal, id);
       // Count the neighbour's own label block, to its right.
       return !!b && b.minX < left.maxX && b.maxX + LABEL_W > left.minX && b.minY < left.maxY && b.maxY > left.minY;
     });
-    const at: [number, number] = blocked ? [box.maxX + 2, box.maxY + 9] : [box.minX - 4, midY];
+    const at: [number, number] = blocked ? [box.maxX + 2 + FIGURE_PAD, box.maxY + 9] : [box.minX - 4 - FIGURE_PAD, midY];
     return [{ key: l.targetId, at, anchor: (blocked ? 'start' : 'end') as 'start' | 'end', text, over }];
   });
 
@@ -117,17 +124,29 @@ export function HealthLayer() {
         <rect key={`${focus}|${r.key}`} data-follows={r.key} className="ole-health-focus" x={r.x} y={r.y} width={r.w} height={r.h} rx={4} />
       ))}
       {figures.map((f) => (
-        <text
+        <g
           key={f.key}
           data-follows={f.key}
           className="ole-health-figure"
           data-over={f.over ? 'true' : undefined}
-          x={f.at[0]}
-          y={f.at[1]}
-          textAnchor={f.anchor}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            usePanels.getState().setHealthOpen(true);
+          }}
         >
-          {f.text}
-        </text>
+          <title>{t('health.figureHint')}</title>
+          <rect
+            x={f.at[0] - (f.anchor === 'end' ? textWidth(f.text) : 0) - FIGURE_PAD}
+            y={f.at[1] - 9.5}
+            width={textWidth(f.text) + 2 * FIGURE_PAD}
+            height={13}
+            rx={6.5}
+          />
+          <text x={f.at[0] - (f.anchor === 'end' ? textWidth(f.text) : 0) / 2 + (f.anchor === 'end' ? 0 : textWidth(f.text) / 2)} y={f.at[1]} textAnchor="middle">
+            {f.text}
+          </text>
+        </g>
       ))}
       {markers.map((m) => (
         <g
@@ -143,8 +162,10 @@ export function HealthLayer() {
           }}
         >
           <title>{m.title}</title>
-          <circle r={m.severity === 'info' ? 3.5 : 5} />
-          {m.severity !== 'info' && <text y={2.6} textAnchor="middle">!</text>}
+          <g className="ole-health-marker-body">
+            <circle r={m.severity === 'info' ? 3.5 : 5} />
+            {m.severity !== 'info' && <text y={2.6} textAnchor="middle">!</text>}
+          </g>
         </g>
       ))}
     </g>

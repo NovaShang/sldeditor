@@ -306,6 +306,23 @@
    selection) reveal them via dedicated rules below. We color them with
    --selection (teal) instead of --foreground so the dots stand out from
    the diagram's own black strokes; hollow = unconnected, filled = connected. */
+/* Grips, pin rings and marks in drawing units, but on screen never larger than
+   at 200 %: at 800 % a pin's ring was as big as the breaker. */
+.ole-canvas-root {
+  --ole-grip-scale: min(1, calc(2 / var(--canvas-scale, 1)));
+}
+.ole-annotation-handle:not(.ole-annotation-handle-strip, .ole-element-scale-handle),
+.ole-bus-handle,
+.ole-wire-vertex,
+.ole-wire-end,
+.ole-wire-midpoint-group,
+.ole-wire-preview-target-ring,
+.ole-wire-preview-target-dot,
+.ole-terminal {
+  scale: var(--ole-grip-scale);
+  transform-box: fill-box;
+  transform-origin: center;
+}
 .ole-terminal {
   display: none;
   fill: var(--canvas-bg);
@@ -681,6 +698,11 @@
   pointer-events: auto;
   cursor: pointer;
 }
+/* Marks are the editor's, not the drawing's: zoomed in they stay one size on
+   screen, zoomed out they get smaller only as far as they can be read. */
+.ole-health-marker-body {
+  scale: max(calc(0.8 / var(--canvas-scale, 1)), var(--ole-grip-scale));
+}
 .ole-health-marker circle {
   fill: #d97706;
   stroke: var(--canvas-bg);
@@ -727,21 +749,28 @@
 /* Load roll-up figure beside a bus / transformer. Sized like element labels
    (10-25 walkthrough: the 7px version was hard to read at fit zoom). */
 .ole-health-figure {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.ole-health-figure rect {
+  fill: var(--card);
+  stroke: var(--border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.ole-health-figure:hover rect {
+  stroke: var(--selection);
+}
+.ole-health-figure text {
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 9px;
-  font-weight: 600;
-  fill: #0e7490;
-  paint-order: stroke;
-  stroke: var(--canvas-bg);
-  stroke-width: 3px;
+  fill: var(--muted-foreground);
+  pointer-events: none;
 }
-.dark .ole-health-figure {
-  fill: #67e8f9;
-}
-.ole-health-figure[data-over='true'] {
+.ole-health-figure[data-over='true'] text {
   fill: #b45309;
 }
-.dark .ole-health-figure[data-over='true'] {
+.dark .ole-health-figure[data-over='true'] text {
   fill: #fbbf24;
 }
 /* The checks panel is read while working on the drawing behind it, and
