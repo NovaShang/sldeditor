@@ -13,7 +13,7 @@ Faster editing.
 - "Change type" swaps a device in place and keeps its name, wires and matching ratings. A wire the new type has no pin for ends free, and a notice says so.
 - Hints about unfinished work wait until you pause, open the checks or export. Real mistakes still show at once.
 - PV modules and batteries are placed with a pin towards what they hang from (single-line diagrams, placing by hand only).
-- A click in the outline brings the device into view.
+- A click in the outline brings the device into view; on a phone the list closes to show it.
 - Auto-layout leaves room for names and keeps the order of the feeders.
 - New: `showHealthNow()`, `nudgeSelection`, `arrangeSelection`, `duplicateSelection`; `changeKind` returns what it could not keep.
 - Shortcuts work on Cyrillic, Arabic, Hebrew and other non-Latin keyboards, and do nothing while a dialog or menu of the page around the editor has the focus.

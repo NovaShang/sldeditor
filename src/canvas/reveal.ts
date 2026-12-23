@@ -22,6 +22,10 @@ const SLIDE_MS = 260;
 const AIR_PX = 24;
 
 let sliding = 0;
+let inSlide = false;
+
+/** A slide is under way: it already goes to where the selection shows. */
+export const isSliding = (): boolean => inSlide;
 
 /** Slide the view, unless the user prefers less motion; anything else that
  *  moves the view ends it. */
@@ -29,6 +33,7 @@ export function slideTo(tx: number, ty: number): void {
   const api = getViewportApi();
   if (!api) return;
   cancelAnimationFrame(sliding);
+  inSlide = false;
   const from = api.getViewport();
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
     api.setViewport({ tx, ty });
@@ -38,13 +43,18 @@ export function slideTo(tx: number, ty: number): void {
   let set = from;
   const step = (now: number) => {
     const v = api.getViewport();
-    if (v.tx !== set.tx || v.ty !== set.ty || v.scale !== set.scale) return;
+    if (v.tx !== set.tx || v.ty !== set.ty || v.scale !== set.scale) {
+      inSlide = false;
+      return;
+    }
     const t = Math.min(1, Math.max(0, now - start) / SLIDE_MS);
     const k = 1 - (1 - t) ** 3;
     set = { ...from, tx: from.tx + (tx - from.tx) * k, ty: from.ty + (ty - from.ty) * k };
     api.setViewport(set);
     if (t < 1) sliding = requestAnimationFrame(step);
+    else inSlide = false;
   };
+  inSlide = true;
   sliding = requestAnimationFrame(step);
 }
 
