@@ -85,7 +85,7 @@ export function MultiInspector() {
                 className="flex h-6 max-w-full items-center gap-1 rounded-md border border-border/60 px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground pointer-coarse:h-9"
               >
                 <span className="truncate">{name}</span>
-                <span className="tabular-nums text-muted-foreground/70">{members.length}</span>
+                <span className="tabular-nums text-muted-foreground">{members.length}</span>
               </button>
             );
           })}

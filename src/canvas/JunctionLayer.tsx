@@ -4,14 +4,18 @@
  * the wire tool can attach to it, and `data-node-id` so a click resolves to
  * the junction's electrical node, mirroring the bus/wire tagging convention.
  *
- * Following the schematic solder-dot convention, only *electrical* junctions —
- * where 3+ conductors meet (`degree >= 3`, tagged `data-solder`) — show a dot
- * at rest. Low-degree junctions (a corner or pass-through) stay hidden until
+ * Following the schematic solder-dot convention, *electrical* junctions, where
+ * 3+ conductors meet, show a dot at rest (tagged `data-solder`). So does one no
+ * wire is on yet, here and not in the exports: somebody put it there, and there
+ * is no line to say so.
+ * Other low-degree junctions (a corner or pass-through) stay hidden until
  * the user needs them: CSS reveals the dot on hover of the junction or a
  * connected wire, while a drawing/placing tool is active, or on selection.
  * The wider transparent hit circle keeps every junction clickable regardless.
  */
 
+import { loneDots, showsDot } from '../lib/connection-dots';
+import { useMemo } from 'react';
 import { useCanvasStore } from '../store';
 
 const DOT_R = 2.5;
@@ -27,6 +31,8 @@ const WIRE_HANDLE_HIT_R = 8;
 
 export function JunctionLayer() {
   const junctions = useCanvasStore((s) => s.internal.junctions);
+  const internal = useCanvasStore((s) => s.internal);
+  const lone = useMemo(() => loneDots(internal), [internal]);
   const selection = useCanvasStore((s) => s.selection);
   const selectedNode = useCanvasStore((s) => s.selectedNode);
   const nodes = useCanvasStore((s) => s.internal.nodes);
@@ -52,7 +58,7 @@ export function JunctionLayer() {
             data-junction-id={junction.id}
             data-element-id={junction.id}
             data-node-id={nodeId}
-            data-solder={degree >= 3 ? 'true' : undefined}
+            data-solder={showsDot(degree) || lone.has(junction.id) ? 'true' : undefined}
             data-selected={selSet.has(junction.id) ? 'true' : undefined}
             data-node-related={nodeRelated.has(junction.id) ? 'true' : undefined}
             className="ole-junction"

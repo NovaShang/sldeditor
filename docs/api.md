@@ -27,6 +27,7 @@ import { OneLineEditor, type OneLineEditorProps } from 'sldeditor';
 | `diagram` | `DiagramFile?` | Initial state. **Only seeded if the store is empty** — preserves in-progress work across remounts. Use the store directly to force-replace. |
 | `locale` | `'en' \| 'zh'?` | Force UI language. Falls back to localStorage / `navigator.language`. |
 | `theme` | `'light' \| 'dark'?` | Force color mode. Falls back to localStorage / `prefers-color-scheme`. Applied via the `dark` class on `<html>`. |
+| `projectName` | `string?` | What the host calls the project. A new first sheet starts with it in the title block; never written over a project name that is there. |
 | `printDrawing` | `boolean?` | Default `true`: the browser's Print (Ctrl/Cmd+P) prints the drawing, one page per sheet at its paper size, or fitted to one page when it has no sheets. Applies only while the editor fills at least 60 % of the window, so an editor inside an article does not take over printing that article. `false` leaves printing to you. |
 
 ---
@@ -144,6 +145,12 @@ What the keyboard, the menu and the selection toolbar do is on the store, each a
 ### Hints on the drawing
 
 "Not finished yet" hints appear after a pause in the work, when the checks are opened and when the built-in export menu is. If your app has its own export button, call `showHealthNow()` when it is pressed.
+
+### New drawings and drawing settings
+
+`newDrawing(type?, standard?)` returns the empty document File → New starts from: wire hops on, and ANSI symbols where `defaultSymbolStandard()` says so (US, Canada, Puerto Rico, by the time zone of the clock, and by language only when the zone is UTC or unknown; IEC anywhere else). `openDrawingSettings()` opens the panel with drawing type, symbol standard, labels and wire crossings, for an entry in the host's own menu.
+
+`shortcutLabel('mod+shift+S')` returns a shortcut as the interface language and the system write it ("Strg+Umschalt+S", "⌘⇧S"), so that a host's own menu matches the editor's.
 
 ### Drafts and previous drawings
 
@@ -327,9 +334,9 @@ const mmPerUnit = Math.min(pageWidthMm / drawingWidth, pageHeightMm / drawingHei
 const { small, labelMm, overlaps } = checkPrint(diagram, internal, mmPerUnit);
 
 if (small || overlaps.length > 0) {
-  const plan = advisePrint(diagram, internal);           // smallest paper that reads, A4 upwards
+  const plan = advisePrint(diagram, internal);           // smallest paper that reads, A4 upwards ('letter' as third argument: US sizes)
   if (plan) applyPrintPlan(plan);                        // when the user accepts; one undo step
-  // null: no paper up to A1 is large enough, the drawing needs several sheets
+  // null: not even the largest paper of the series is enough, the drawing needs several sheets
 }
 ```
 
@@ -340,6 +347,10 @@ if (small || overlaps.length > 0) {
 | `useEditorStore.getState().applyPrintPlan(plan, sheetId?)` | Changes that sheet, or adds one, and sets the label size. Returns the sheet's id. |
 
 For a drawing that has sheets, pass the sheet as the last argument and `MM_PER_UNIT / (sheet.scale ?? 1)` as `mmPerUnit`.
+
+### DXF with blocks
+
+`buildExportDxf(model, { blocks: true })` writes one block per symbol kind and one insert per device. The label lines are attributes (`NAME`, then a tag per rating such as `IN`); values the label leaves out are invisible attributes. Block content is on layer 0, colour BYBLOCK, so it follows the insert. Without `blocks` symbols are loose lines and texts.
 
 ---
 
@@ -367,7 +378,7 @@ A fit (the Fit button, the automatic fits and these helpers) keeps the drawing c
 {chatOpen && <aside className="chat" data-ole-occludes="">…</aside>}
 ```
 
-Set it on the box that is actually painted, only while the panel is visible. The element can be anywhere in the document. A side panel that would leave less than half of the canvas free is ignored, so a small window does not squeeze the drawing into a strip. Nothing refits by itself when a panel opens; call `fitToContentSoon()` if you want that.
+Set it on the box that is actually painted, only while the panel is visible. The element can be anywhere in the document. Side panels that together would leave less than 360 px of the canvas free (less than half of it, on a canvas under 720 px) are ignored, so a small window does not squeeze the drawing into a strip. Nothing refits by itself when a panel opens; call `fitToContentSoon()` if you want that. What the user selects slides clear of the editor's own properties panel, and stays clear of marked panels while it does.
 
 ---
 

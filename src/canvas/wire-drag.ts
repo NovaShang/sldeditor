@@ -13,10 +13,14 @@ import { isEarthName } from '../health/check';
 import { targetBox } from '../health/present';
 import { useEditorStore } from '../store';
 import type { WireEndSpec } from '../store';
+import { isLooseEnd } from '../store/connect-wire';
+import { hostsOf, settle, wireAt, type Leaving } from '../store/crossing';
 import { endOwner } from '../store/group-move';
+import { Nets } from '../store/known-nets';
+import { mayGoOn } from '../store/touching-pins';
 import type { InternalModel } from '../compiler';
-import { roleOfPin, type TerminalRef, type Wire, type WireEnd } from '../model';
-import { hitAnnotation, hitElement, hitElementLabel, hitTerminal, hitWire } from './hit-test';
+import { roleOfPin, type TerminalRef, type Wire, type WireEnd, type WireId } from '../model';
+import { hitElement, hitTerminal, hitWire } from './hit-test';
 import { resolveWireTarget } from './resolve-wire-target';
 import type { ToolContext } from './tools/types';
 import type { WireTarget } from './wire-target-bus';
@@ -62,63 +66,9 @@ export function screenTolerances(): { tap: number; pin: number } {
     : { tap: SCREEN_TAP_TOL, pin: SCREEN_PIN_TOL };
 }
 
-/** Below this zoom pin dots are hidden on touch (`data-overview`): they would
- *  be larger than the symbols they belong to. */
+/** Below this zoom the canvas is an overview (`data-overview`): on touch pin
+ *  dots shrink or go, they would be larger than the symbols they belong to. */
 export const PIN_DOT_MIN_SCALE = 0.5;
-/** Reach of a finger press onto a pin of the device it hit, screen px. */
-const TOUCH_PIN_REACH = 22;
-/** …and onto a pin it just missed on empty canvas (never over 8 world units,
- *  or a zoomed-out drawing would leave nowhere to pan from). */
-const TOUCH_PIN_MISS = 14;
-const TOUCH_PIN_MISS_WORLD = 8;
-
-/**
- * The pin a finger pressed, for tools where a press on a device otherwise
- * moves it: a drag from here draws a wire. A direct hit on the dot counts, and
- * so does a press on the device's outer part near a pin: within reach, and
- * closer to the pin than halfway to the device's centre, so the middle always
- * moves the device. Only pins that show their dot count.
- */
-export function touchPinAt(
-  target: EventTarget | null,
-  client: readonly [number, number],
-  ctx: ToolContext,
-): TerminalRef | null {
-  if (!(target instanceof Element)) return null;
-  const direct = target.closest('[data-terminal-id]')?.getAttribute('data-terminal-id');
-  if (direct) return direct as TerminalRef;
-  if (hitAnnotation(target) || hitElementLabel(target) || hitWire(target)) return null;
-  // Grips and markers draw on top of a selected device.
-  if (target.closest('[class*="-handle"], .ole-health-marker')) return null;
-  const { internal, selection } = useEditorStore.getState();
-  const { scale } = ctx.viewport.getViewport();
-  const cursor = ctx.viewport.screenToSvg(client[0], client[1]);
-  const body = hitElement(target);
-  let centre: [number, number] | null = null;
-  if (body) {
-    const r = target.closest('[data-element-id]')!.getBoundingClientRect();
-    centre = ctx.viewport.screenToSvg(r.left + r.width / 2, r.top + r.height / 2);
-  }
-  let best: TerminalRef | null = null;
-  let bestD = Infinity;
-  for (const t of internal.terminals.values()) {
-    if (body && t.elementId !== body) continue;
-    if (scale < PIN_DOT_MIN_SCALE && !selection.includes(t.elementId)) continue;
-    const d = Math.hypot(t.world[0] - cursor[0], t.world[1] - cursor[1]);
-    const reach = centre
-      ? Math.min(
-          TOUCH_PIN_REACH / scale,
-          Math.hypot(t.world[0] - centre[0], t.world[1] - centre[1]) / 2,
-        )
-      : Math.min(TOUCH_PIN_MISS / scale, TOUCH_PIN_MISS_WORLD);
-    if (d <= reach && d < bestD) {
-      bestD = d;
-      best = t.ref;
-    }
-  }
-  return best;
-}
-
 /** Reach of the mouse beside a pin's dot, screen px. */
 const MOUSE_PIN_REACH = 8;
 
@@ -165,6 +115,8 @@ export interface DragTarget {
   ref: WireEnd | null;
   isBus: boolean;
   create: boolean;
+  /** The wires it goes on. */
+  hosts?: WireId[];
 }
 
 /** Nearest point on a polyline to `pt` (for a clean tap onto a wire). */
@@ -200,13 +152,13 @@ export function elementUnder(clientX: number, clientY: number): Element | null {
 function nearestWireWithin(
   cursor: [number, number],
   worldTol: number,
-  skip?: string,
+  skip?: (id: WireId) => boolean,
 ): { wireId: string; at: [number, number] } | null {
   const renders = useEditorStore.getState().internal.wireRenders;
   let best: { wireId: string; at: [number, number] } | null = null;
   let bestD = worldTol;
   for (const r of renders.values()) {
-    if (r.path.length < 2 || r.wireId === skip) continue;
+    if (r.path.length < 2 || skip?.(r.wireId)) continue;
     const p = nearestOnPath(r.path, cursor);
     const d = Math.hypot(p[0] - cursor[0], p[1] - cursor[1]);
     if (d <= bestD) {
@@ -402,14 +354,36 @@ export function wireLanding(e: PointerEvent, viewport: ToolContext['viewport'], 
  *  release just off a pin, junction or bus snaps onto it; on/near an existing
  *  wire it taps a junction into it; empty space drops one. With `pulled`, a
  *  release inside a symbol, where nothing else is hit, goes to one of its
- *  pins (`pinOfDevice`). */
+ *  pins (`pinOfDevice`). On a crossing it takes every wire there. */
 export function resolveDragTarget(
   under: Element | null,
   cursor: [number, number],
   worldTol: number,
   pulled?: PulledWire,
 ): DragTarget {
+  const { diagram, internal } = useEditorStore.getState();
+  const old = diagram.wires?.find((w) => w.id === pulled?.moves)?.ends.find((e) => e !== pulled?.from);
+  const leaving: Leaving = { wire: pulled?.moves, ...(old && isLooseEnd(diagram, old) ? { joint: old } : {}) };
+  const { raw, ...t } = landingUnder(under, cursor, worldTol, pulled);
+  const spec = 'junctionAt' in t.spec ? wireAt(diagram, internal, t.spec.junctionAt, leaving) : t.spec;
+  if (!spec) return t;
+  // How near a crossing is counts from the pointer, not from the grid.
+  const aimed = raw && 'onWire' in spec ? settle(diagram, internal, { ...spec, at: raw }, leaving) : null;
+  const to = aimed && ('end' in aimed.spec || aimed.through.length) ? aimed : settle(diagram, internal, spec, leaving);
+  const hosts = hostsOf(diagram, to);
+  const at = to.at ?? t.world;
+  if (!('end' in to.spec)) return { ...t, spec: to.spec, world: at, hosts };
+  return { ...t, spec: to.spec, world: at, ref: to.spec.end, create: false, ...(hosts.length ? { hosts } : {}) };
+}
+
+function landingUnder(
+  under: Element | null,
+  cursor: [number, number],
+  worldTol: number,
+  pulled?: PulledWire,
+): DragTarget & { /** On a wire, before the grid. */ raw?: [number, number] } {
   const skip = pulled?.moves;
+  const skipped = (id: WireId) => id === skip;
   const devices = pulled ? devicesAt(cursor) : [];
   let ref = under ? hitTerminal(under) : null;
   if (!ref) {
@@ -420,7 +394,7 @@ export function resolveDragTarget(
     const { diagram } = useEditorStore.getState();
     let onWire = under && hitWire(under) !== skip ? hitWire(under) : null;
     // A symbol can lie over the wire that is meant.
-    if (!onWire && devices.length) onWire = nearestWireWithin(cursor, WIRE_HALF, skip)?.wireId ?? null;
+    if (!onWire && devices.length) onWire = nearestWireWithin(cursor, WIRE_HALF, skipped)?.wireId ?? null;
     const wire = onWire ? diagram.wires?.find((w) => w.id === onWire) : undefined;
     if (near && (!wire || wire.ends.includes(near))) ref = near;
     // Inside a symbol, on nothing that is drawn.
@@ -433,13 +407,13 @@ export function resolveDragTarget(
   // Tap an existing wire: prefer the exact DOM hit, else snap to the nearest
   // wire within tolerance (forgiving "drop on the line" gesture).
   let wireId = under && hitWire(under) !== skip ? hitWire(under) : null;
-  if (!wireId && devices.length) wireId = nearestWireWithin(cursor, WIRE_HALF, skip)?.wireId ?? null;
+  if (!wireId && devices.length) wireId = nearestWireWithin(cursor, WIRE_HALF, skipped)?.wireId ?? null;
   let tapRaw: [number, number] | null = null;
   if (wireId) {
     const render = useEditorStore.getState().internal.wireRenders.get(wireId);
     tapRaw = render ? nearestOnPath(render.path, cursor) : cursor;
   } else {
-    const near = nearestWireWithin(cursor, worldTol, skip);
+    const near = nearestWireWithin(cursor, worldTol, skipped);
     if (near) {
       wireId = near.wireId;
       tapRaw = near.at;
@@ -447,7 +421,7 @@ export function resolveDragTarget(
   }
   if (wireId && tapRaw) {
     const at: [number, number] = [snap(tapRaw[0]), snap(tapRaw[1])];
-    return { spec: { onWire: wireId, at }, world: at, ref: null, isBus: false, create: true };
+    return { spec: { onWire: wireId, at }, world: at, ref: null, isBus: false, create: true, raw: tapRaw };
   }
   const at: [number, number] = [snap(cursor[0]), snap(cursor[1])];
   return { spec: { junctionAt: at }, world: at, ref: null, isBus: false, create: true };
@@ -471,6 +445,7 @@ export function toWireTarget(t: DragTarget): WireTarget {
     world: t.world,
     isBus: t.isBus,
     spec: t.spec,
+    ...(t.hosts ? { hosts: t.hosts } : {}),
     ...(t.create ? { create: 'junction' as const } : {}),
   };
 }
@@ -482,9 +457,27 @@ export function sameLanding(a: DragTarget, b: DragTarget): boolean {
   return false;
 }
 
-/** The wire a loose joint ends. */
-const ownWire = (jid: string) =>
-  useEditorStore.getState().diagram.wires?.find((w) => w.ends.includes(jid))?.id;
+/** The wire a dragged junction is put down on, and where. Its own wires come
+ *  along and are none. `refused`: the two are known to be different, so it is
+ *  put there and not joined. */
+export function junctionOnWire(
+  jid: string,
+  at: [number, number],
+): { onWire: WireId; at: [number, number]; hosts: WireId[]; refused: boolean } | null {
+  const { diagram, internal } = useEditorStore.getState();
+  const near = nearestWireWithin(at, WIRE_HALF, (id) => endsWire(jid, id));
+  if (!near) return null;
+  const spec = { onWire: near.wireId, at: [snap(near.at[0]), snap(near.at[1])] as [number, number] };
+  const aimed = settle(diagram, internal, { ...spec, at: near.at }, { joint: jid });
+  const to = 'end' in aimed.spec || aimed.through.length ? aimed : settle(diagram, internal, spec, { joint: jid });
+  const spot = to.at ?? spec.at;
+  // Two phases are not joined by pushing something about.
+  const refused = !isLooseEnd(diagram, jid) && !mayGoOn(internal, diagram, jid, { onWire: near.wireId, at: spot });
+  return { ...spec, at: spot, hosts: hostsOf(diagram, to), refused };
+}
+
+const endsWire = (jid: string, id: WireId) =>
+  !!useEditorStore.getState().diagram.wires?.find((w) => w.id === id)?.ends.includes(jid);
 
 /**
  * The connection point a dragged junction was dropped on, by geometry (the
@@ -494,20 +487,28 @@ const ownWire = (jid: string) =>
  * node are skipped — dropping a wire's end back onto the pin it comes from
  * is a move, not a join. Failing those, a loose wire end put down on a device
  * goes to one of its pins. Null when nothing is close enough.
+ *
+ * A loose end is drawn onto whatever it is put on. Any other junction passes
+ * over what is known to be another potential; `refused` asks for just that.
  */
 export function junctionLanding(
   jid: string,
   at: [number, number],
   worldTol: number,
+  refused = false,
 ): WireEnd | null {
-  const m = useEditorStore.getState().internal;
+  const { internal: m, diagram } = useEditorStore.getState();
   const own = m.terminalToNode.get(jid);
-  const sameNode = (end: WireEnd) => own !== undefined && m.terminalToNode.get(end) === own;
+  const loose = isLooseEnd(diagram, jid);
+  let nets: Nets | undefined;
+  const notThis = (end: WireEnd) =>
+    (own !== undefined && m.terminalToNode.get(end) === own) ||
+    (loose ? refused : (nets ??= new Nets(m, diagram)).agree(jid, end) === refused);
   let best: WireEnd | null = null;
   let bestD = worldTol;
   const consider = (end: WireEnd, p: readonly [number, number]) => {
     const d = Math.hypot(p[0] - at[0], p[1] - at[1]);
-    if (d <= bestD && !sameNode(end)) {
+    if (d <= bestD && !notThis(end)) {
       bestD = d;
       best = end;
     }
@@ -525,11 +526,11 @@ export function junctionLanding(
         : [c[0], Math.max(c[1] - half, Math.min(c[1] + half, at[1]))];
     consider(id, p);
   }
-  // On a wire it parks, as anywhere else.
-  if (best || nearestWireWithin(at, WIRE_HALF, ownWire(jid))) return best;
+  // On a wire it joins the wire (`junctionOnWire`).
+  if (best || nearestWireWithin(at, WIRE_HALF, (id) => endsWire(jid, id))) return best;
   const ending = (useEditorStore.getState().diagram.wires ?? []).filter((w) => w.ends.includes(jid));
   if (ending.length !== 1) return null;
   const [{ id, ends }] = ending;
   const pin = pinOfDevice(at, devicesAt(at), { from: ends[0] === jid ? ends[1] : ends[0], moves: id });
-  return pin && !sameNode(pin) ? pin : null;
+  return pin && !notThis(pin) ? pin : null;
 }

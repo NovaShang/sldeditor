@@ -53,6 +53,10 @@ interface ActiveGesture extends GestureHandlers {
 
 /** Screen px the pointer travels before a press counts as a drag. */
 const DRAG_PX = 3;
+/** …and a finger, which is never quite still. */
+export const TOUCH_SLOP_PX = 8;
+
+const slopOf = (e: PointerEvent): number => (e.pointerType === 'touch' ? TOUCH_SLOP_PX : DRAG_PX);
 
 /** Screen px between the pointer and the point of the drawing it pressed. */
 export function travel(
@@ -241,7 +245,7 @@ function settle(g: ActiveGesture): void {
 
 function follow(g: ActiveGesture, e: PointerEvent, capture = true): void {
   if (g.dragging) return;
-  if (travel(view(), g.start, e) < DRAG_PX - 1e-6) return;
+  if (travel(view(), g.start, e) < (g.touch ? TOUCH_SLOP_PX : DRAG_PX) - 1e-6) return;
   g.dragging = true;
   if (capture) {
     try {
@@ -280,14 +284,14 @@ export function trackGrip(
       if (!isDragging()) return;
       if (before === null) {
         before = host.style.cursor;
-        host.style.cursor = cursor;
+        if (e.pointerType !== 'touch') host.style.cursor = cursor;
       }
       handlers.move(e);
     },
     up(e) {
       restore();
       // Released in one flick: the grip still goes where the pointer went.
-      if (before === null && travel(viewport, start, e) >= DRAG_PX - 1e-6) {
+      if (before === null && travel(viewport, start, e) >= slopOf(e) - 1e-6) {
         handlers.move(e);
       }
       handlers.up(e);

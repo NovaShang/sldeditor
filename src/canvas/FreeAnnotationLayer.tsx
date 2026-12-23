@@ -48,6 +48,7 @@ import {
 import { inkClass } from '../lib/colors';
 import { placeEditCaret } from './text-caret';
 import { editableText, isImeKey, markTypingEnded, useTextEdit } from './text-edit';
+import { DRAW_TOOLS_STAY } from './tools/after-drawing';
 
 const DEFAULT_FONT_SIZE = ANNOTATION_FONT_SIZE;
 const LINE_HEIGHT = 1.25;
@@ -585,6 +586,12 @@ function annotationById(id: string): Annotation | undefined {
   return useEditorStore.getState().diagram.annotations?.find((a) => a.id === id);
 }
 
+/** Text is typed one note after another; a deliberate ending ends the tool too. */
+function leaveTextTool(): void {
+  const s = useEditorStore.getState();
+  if (s.activeTool === 'text') s.setActiveTool('select');
+}
+
 /**
  * Inline editor of a text note. Enter is a new line, Ctrl/Cmd+Enter finishes;
  * Esc and a press elsewhere finish too (see `text-edit.ts`). A note left empty
@@ -613,8 +620,7 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
       if (cur && (cur.text === '' || emptied)) s.deleteAnnotation(ann.id);
       s.setEditingAnnotation(null);
       if (annotationById(ann.id)) s.setSelectedAnnotation(ann.id);
-      // Hand control back to the select tool — text mode is for one-off drops.
-      if (s.activeTool === 'text') s.setActiveTool('select');
+      if (!DRAW_TOOLS_STAY) leaveTextTool();
     },
   });
   const { node } = edit;
@@ -635,6 +641,7 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
     e.preventDefault();
     if (done) edit.finish();
     else edit.onEscape();
+    leaveTextTool();
   }
 
   // foreignObject must be sized in canvas units; pick a generous box so the
@@ -649,6 +656,8 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
       height={H}
       data-annotation-id={ann.id}
       className="ole-free-annotation-edit-fo"
+      // The box is only room to grow into; what is beside the text is canvas.
+      style={{ pointerEvents: 'none', overflow: 'visible' }}
     >
       <div
         ref={node as React.RefObject<HTMLDivElement | null>}
@@ -662,6 +671,8 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
         style={{
+          pointerEvents: 'auto',
+          width: 'fit-content',
           fontSize: `${fs}px`,
           lineHeight: LINE_HEIGHT,
           fontFamily: 'ui-sans-serif, system-ui, sans-serif',
@@ -671,8 +682,8 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
           padding: '0 2px',
           minWidth: `${fs}px`,
           minHeight: `${fs * LINE_HEIGHT}px`,
-          whiteSpace: 'pre-wrap',
-          wordBreak: 'break-word',
+          // One line stays one line, as it is drawn.
+          whiteSpace: 'pre',
           cursor: 'text',
         }}
       >

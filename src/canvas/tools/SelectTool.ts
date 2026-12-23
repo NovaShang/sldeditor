@@ -12,7 +12,8 @@
  * What a drag does is settled by what is under the pointer, never by what is
  * selected: from a pin it pulls a wire, from anywhere else on a device it
  * moves the device. `useHoverHighlight` asks the same `pinUnder`, so the pin
- * and the cursor say so before the press.
+ * and the cursor say so before the press. A finger only gets here with hold of
+ * something that is selected already, or on empty canvas (`touch-grab`).
  *
  * During a move nothing is committed: `previewDrop` shows the drawing as the
  * release would leave it, everything that belongs to the moved things
@@ -44,7 +45,8 @@ import {
   hitWire,
 } from '../hit-test';
 import { hitsInRect } from '../marquee-hit';
-import { enclosureContentIds, hitSheet, sheetContentIds } from '../sheet-hit';
+import { ENCLOSURE_CARRIES, hitSheet, hitTitleCell, sheetContentIds, withCarried } from '../sheet-hit';
+import { editTitleCell } from '../title-edit';
 import { publishMarquee, type MarqueeRect } from '../marquee-bus';
 import {
   wireLanding,
@@ -52,11 +54,12 @@ import {
   sameLanding,
   worldTolAt,
   junctionLanding,
+  junctionOnWire,
   pinUnder,
-  touchPinAt,
   type DragTarget,
 } from '../wire-drag';
 import { publishWireTarget } from '../wire-target-bus';
+import { touchGrab } from '../touch-grab';
 import { resolveWireTarget } from '../resolve-wire-target';
 import { railBranchPath } from '../rail-branch';
 import { emitGesture } from '../../store/gesture-events';
@@ -72,9 +75,10 @@ import { isShiftHeld, travel } from '../gesture';
 import { guidedOffset, guideScene, guidesAt, publishGuides, type Guide, type GuideScene } from '../align-guides';
 import { previewDrop, previewNewWire, type Drop } from '../live-routes';
 import type { InternalModel } from '../../compiler';
-import { withMergedJunction } from '../../store/connect-wire';
+import { withJunctionOnWire, withMergedJunction } from '../../store/connect-wire';
 import { endOwner } from '../../store/group-move';
 import { isCircuitDiagram } from '../../model/diagram-type';
+import type { TitleBlockCell } from '../../model/sheet';
 import type { Tool, ToolContext } from './types';
 import { getScale } from '../zoom-bus';
 import { armEditCaret } from '../text-caret';
@@ -127,6 +131,8 @@ interface DropPlan {
   inLine: InsertPlan | null;
   /** A loose wire end put down on something it can join. */
   joins: { id: JunctionId; to: WireEnd } | null;
+  /** A junction put down on a wire, which it then joins. */
+  onWire: ({ id: JunctionId } & NonNullable<ReturnType<typeof junctionOnWire>>) | null;
   /** Points where pins meet and connect. */
   touches: Pt[];
   /** What is in line, or evenly spaced, where it lands. */
@@ -158,7 +164,7 @@ function planDrop(d: DragState, pointer: Pt, worldTol: number): DropPlan {
   let by: Pt = [snap(raw[0]), snap(raw[1])];
   const deltas = new Map<ElementId, Pt>(d.objects.map((id) => [id, by]));
   const drop: Drop = { deltas, annotations: new Map(d.annotations.map((id) => [id, by])) };
-  const plan: DropPlan = { drop, inLine: null, joins: null, touches: [], guides: [] };
+  const plan: DropPlan = { drop, inLine: null, joins: null, onWire: null, touches: [], guides: [] };
   // The store takes a page and what is on it along as they are.
   if (d.sheetId) return { ...plan, drop: { ...drop, sheet: { id: d.sheetId, by } } };
 
@@ -184,6 +190,20 @@ function planDrop(d: DragState, pointer: Pt, worldTol: number): DropPlan {
       deltas.set(id, [world[0] - joint.world[0], world[1] - joint.world[1]]);
       drop.edit = { key: `joins ${to}`, apply: (doc) => withMergedJunction(doc, id, to) };
       return { ...plan, joins: { id, to } };
+    }
+    const host = junctionOnWire(id, at);
+    if (host && !host.refused) {
+      const { onWire, at: spot } = host;
+      deltas.set(id, [spot[0] - joint.world[0], spot[1] - joint.world[1]]);
+      drop.edit = { key: `on ${onWire} ${spot}`, apply: (doc) => withJunctionOnWire(doc, internal, id, { onWire, at: spot }) };
+      return { ...plan, onWire: { id, ...host }, touches: [spot] };
+    }
+    // On another potential it is put exactly there and not joined.
+    const other = junctionLanding(id, at, worldTol, true);
+    const spot = (other && resolveWireTarget(other, at)?.world) ?? host?.at;
+    if (spot) {
+      deltas.set(id, [spot[0] - joint.world[0], spot[1] - joint.world[1]]);
+      return plan;
     }
   }
 
@@ -258,10 +278,15 @@ interface DragState {
   /** Set when the drag is a whole sheet: the lists above then hold what is
    *  drawn on it (preview only) and the release commits `moveSheet`. */
   sheetId?: string;
+  /** Pressed on a value of the title block: a click edits it, and only a drag
+   *  picks the sheet up. */
+  cell?: TitleBlockCell;
   moved: boolean;
   /** The one device this drag carries when it is alone and unconnected —
    *  dropped on a wire, it goes in line. Undefined until first asked. */
   loose?: ElementId | null;
+  /** A finger: the member of the selection a tap is about. */
+  tap?: ElementId;
   /** What it can line up with. */
   scene?: GuideScene & { of: InternalModel };
 }
@@ -347,12 +372,16 @@ export const SelectTool: Tool = {
     }
 
     const store = useEditorStore.getState();
+    const touch = e.pointerType === 'touch';
+    const grab = touch ? touchGrab(e.target, [e.clientX, e.clientY], ctx.viewport) : null;
+    /** It has hold of a device or a pin near it, whatever lies on top there. */
+    const held = grab === 'target' ? null : grab;
 
     // Element label block: checked first because it draws on top of the
     // canvas and is the only thing that can be under the cursor there. Grab
     // it and you move the text, not the device — which is the whole point of
     // the gesture (users park a long description clear of the wiring).
-    const labelId = hitElementLabel(e.target);
+    const labelId = held ? null : hitElementLabel(e.target);
     if (labelId) {
       e.preventDefault();
       e.stopPropagation();
@@ -375,7 +404,7 @@ export const SelectTool: Tool = {
     // annotation can overlap them visually. Click selects + arms a drag; a
     // clean click on an *already-selected* annotation enters edit mode
     // (handled on pointer-up so a drag still moves instead of editing).
-    const annId = hitAnnotation(e.target);
+    const annId = held ? null : hitAnnotation(e.target);
     if (annId) {
       e.preventDefault();
       e.stopPropagation();
@@ -395,13 +424,11 @@ export const SelectTool: Tool = {
         beginGroupDrag(e, ctx, store.selection, store.selectedAnnotations);
         return;
       }
-      // Alt-drag on an enclosure carries what is inside it. A plain drag
-      // moves only the frame — fitting a box around a finished drawing must
-      // never disturb the drawing — so carrying the contents is the opt-in.
-      if (e.altKey && ann.type === 'enclosure') {
+      // An enclosure is moved with the devices in it, as the panel it stands
+      // for would be; Alt moves the frame alone, to fit it to the drawing.
+      if (ann.type === 'enclosure' && ENCLOSURE_CARRIES !== e.altKey) {
         store.setSelectedAnnotation(annId);
-        const contents = enclosureContentIds(store.diagram, store.internal, ann);
-        beginGroupDrag(e, ctx, contents.elements, [annId, ...contents.annotations]);
+        beginGroupDrag(e, ctx, [], [annId]);
         return;
       }
       const wasSelected = soleSelectedAnnotation(store) === annId;
@@ -446,11 +473,11 @@ export const SelectTool: Tool = {
     }
 
     // On a pin: a drag pulls a wire out of it, whether or not the device is
-    // selected; a press that goes nowhere selects the device. A finger need
-    // not hit the dot itself (see `touchPinAt`).
-    const touch = e.pointerType === 'touch';
+    // selected; a press that goes nowhere selects the device.
     const pin = touch
-      ? touchPinAt(e.target, [e.clientX, e.clientY], ctx)
+      ? held && 'pin' in held
+        ? held.pin
+        : null
       : pinUnder(e.target, [e.clientX, e.clientY], ctx.viewport);
     if (pin) {
       e.preventDefault();
@@ -470,19 +497,23 @@ export const SelectTool: Tool = {
     // is only the target when nothing drawn is on top of that spot. Sheet
     // selection is single: shift does not extend it (a sheet is a page, not
     // an object to group with devices).
-    const sheetId = hitSheet(e.target);
+    const sheetId = held ? null : hitSheet(e.target);
     if (sheetId) {
       e.preventDefault();
       e.stopPropagation();
       const sheet = store.diagram.sheets?.find((sh) => sh.id === sheetId);
       if (!sheet) return;
-      store.setSelectedSheet(sheetId);
+      // A first tap picks the sheet: on a phone its title block is small, and
+      // the keyboard would cover half the drawing.
+      const cell = e.pointerType !== 'touch' || store.selectedSheet === sheetId ? hitTitleCell(e.target) : null;
+      if (!cell) store.setSelectedSheet(sheetId);
       const contents = sheetContentIds(store.diagram, store.internal, sheet);
       beginGroupDrag(e, ctx, contents.elements, contents.annotations, sheetId);
+      if (drag && cell) drag.cell = cell;
       return;
     }
 
-    let id = hitElement(e.target);
+    let id = held && 'id' in held ? held.id : hitElement(e.target);
 
     // Wire hit polylines are ~12px wide for comfortable clicking and live
     // above the bus layer in z-order. At a wire's endpoint they sit
@@ -541,8 +572,10 @@ export const SelectTool: Tool = {
 
     // Circuit diagrams: a drag from a supply rail pulls a branch out at the
     // pressed point (a click without moving selects the rail). The grip in the
-    // middle of a selected rail moves it.
+    // middle of a selected rail moves it. A finger holds only what is selected,
+    // and that moves: its branches come from the wire tool.
     if (
+      !touch &&
       !e.shiftKey &&
       store.internal.buses.has(id) &&
       isCircuitDiagram(store.diagram) &&
@@ -586,6 +619,7 @@ export const SelectTool: Tool = {
     const post = useEditorStore.getState();
     const targets = e.shiftKey ? post.selection : sel.includes(id) ? sel : [id];
     if (!beginGroupDrag(e, ctx, targets, post.selectedAnnotations)) return;
+    if (touch) drag!.tap = id;
     // Defer pointer capture until the user actually starts moving (in
     // onPointerMove) — capturing on pointerdown can interfere with the
     // browser synthesizing `dblclick` from a click pair on the same target.
@@ -660,6 +694,7 @@ export const SelectTool: Tool = {
       const dy = snap(cur[1] - drag.startSvg[1]);
       if (!drag.moved && (dx !== 0 || dy !== 0)) {
         drag.moved = true;
+        if (drag.sheetId && drag.cell) useEditorStore.getState().setSelectedSheet(drag.sheetId);
         if (!ctx.hostEl.hasPointerCapture(e.pointerId)) {
           ctx.hostEl.setPointerCapture(e.pointerId);
         }
@@ -672,6 +707,7 @@ export const SelectTool: Tool = {
         publishGuides(plan.guides);
         publishInsertPreview(plan.inLine);
         previewJoins(plan.touches);
+        publishWireTarget(plan.onWire && { ref: null, world: plan.onWire.at, isBus: false, hosts: plan.onWire.hosts });
         previewDrop(ctx.hostEl, plan.drop);
       }
       return;
@@ -792,24 +828,33 @@ export const SelectTool: Tool = {
       }
       if (drag.moved) {
         const cur = ctx.viewport.screenToSvg(e.clientX, e.clientY);
-        const { drop, inLine, joins } = planDrop(drag, cur, worldTolAt(ctx, e.clientX, e.clientY));
+        const { drop, inLine, joins, onWire } = planDrop(drag, cur, worldTolAt(ctx, e.clientX, e.clientY));
         const store = useEditorStore.getState();
         const moves = [...drop.deltas.values(), ...(drop.annotations?.values() ?? [])].some(([dx, dy]) => dx || dy);
         publishGuides([]);
         publishInsertPreview(null);
         previewJoins([]);
+        publishWireTarget(null);
         previewDrop(ctx.hostEl, null);
         if (inLine && drop.edit) {
           store.dispatch(drop.edit.apply);
           emitGesture('insert_on_wire');
         } else if (joins) {
           store.mergeJunctionInto(joins.id, joins.to);
+        } else if (onWire) {
+          if (drag.moved && moves) store.putJunctionOnWire(onWire.id, onWire.onWire, onWire.at);
         } else if (drop.sheet) {
           const [dx, dy] = drop.sheet.by;
           if (dx !== 0 || dy !== 0) store.moveSheet(drop.sheet.id, dx, dy);
         } else if (moves) {
           dropMoved(drop.deltas, drop.annotations);
         }
+      } else if (drag.sheetId && drag.cell) {
+        useEditorStore.getState().clearSelection();
+        editTitleCell(drag.sheetId, drag.cell);
+      } else if (drag.tap && drag.objects.length + drag.annotations.length > 1) {
+        // There is no Shift on a phone: a tap on one of several means that one.
+        useEditorStore.getState().setSelection([drag.tap]);
       }
       drag = null;
       return;
@@ -872,6 +917,7 @@ export const SelectTool: Tool = {
       publishGuides([]);
       publishInsertPreview(null);
       previewJoins([]);
+      publishWireTarget(null);
       previewDrop(ctx.hostEl, null);
       if (ctx.hostEl.hasPointerCapture?.(e.pointerId)) {
         try {
@@ -929,8 +975,7 @@ export const SelectTool: Tool = {
     if (id && !store.internal.junctions.has(id)) {
       e.preventDefault();
       e.stopPropagation();
-      // On the label the caret goes under the pointer; from the device body
-      // there is no text under it, so the caret goes to the end.
+      // For `RENAME_SELECTS` off: the caret goes under the pointer.
       if (labelId) armEditCaret(labelId, e.clientX, e.clientY);
       store.setEditingElement(id);
     }
@@ -941,6 +986,7 @@ export const SelectTool: Tool = {
       publishGuides([]);
       publishInsertPreview(null);
       previewJoins([]);
+      publishWireTarget(null);
       previewDrop(ctx.hostEl, null);
     }
     drag = null;
@@ -976,6 +1022,10 @@ function beginGroupDrag(
 ): boolean {
   const store = useEditorStore.getState();
   const internal = store.internal;
+  if (!sheetId && ENCLOSURE_CARRIES !== e.altKey) {
+    const all = withCarried(store.diagram, internal, targets, annotationTargets);
+    [targets, annotationTargets] = [all.elements, all.annotations];
+  }
   const objects = [...new Set(targets)].filter(
     (id) => internal.buses.has(id) || internal.junctions.has(id) || internal.layout.has(id),
   );

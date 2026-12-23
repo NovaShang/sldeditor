@@ -57,7 +57,7 @@ export function ExportMenu() {
         alert(t('topbar.export.pngFailed', { err: (err as Error).message }));
       });
     else
-      downloadDxf(internal, `${baseName}.dxf`, opts).catch((err) => {
+      downloadDxf(internal, `${baseName}.dxf`, { ...opts, blocks: true }).catch((err) => {
         console.error(err);
         alert(t('topbar.export.dxfFailed', { err: (err as Error).message }));
       });

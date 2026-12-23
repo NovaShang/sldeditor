@@ -68,7 +68,8 @@ function startWireDrag(
 }
 
 export function WireHandles() {
-  const selectedWire = useEditorStore((s) => s.selectedWire);
+  // With a tool in hand the next wire may start on this one's end.
+  const selectedWire = useEditorStore((s) => (s.activeTool === 'select' || s.activeTool === 'pan' ? s.selectedWire : null));
   const wireRenders = useEditorStore((s) => s.internal.wireRenders);
 
   const pulling = useEditorStore((s) => s.wireDragFrom !== null);
@@ -265,7 +266,8 @@ function MidpointHandle({
 
 /** Grips on the two ends of the selected wire. */
 export function WireEndHandles() {
-  const selectedWire = useEditorStore((s) => s.selectedWire);
+  // With a tool in hand the next wire may start on this one's end.
+  const selectedWire = useEditorStore((s) => (s.activeTool === 'select' || s.activeTool === 'pan' ? s.selectedWire : null));
   const internal = useEditorStore((s) => s.internal);
   const ends = useEditorStore((s) => s.diagram.wires?.find((w) => w.id === s.selectedWire)?.ends);
   const readOnly = useEditorStore((s) => s.readOnly);

@@ -17,11 +17,14 @@ import { usePanels } from '../hooks/use-panels';
 import { useLocale, useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
 import { useLibT } from '../i18n/library';
+import { thumbViewBox } from '../lib/symbol-thumb';
 import { searchEntries, type SearchResult } from '../lib/library-search';
 import { useEditorStore } from '../store';
 import { isCustomKind } from '../compiler';
 import { useHostActions } from '../hooks/use-host-actions';
 import { OtherTypeMatches } from './OtherTypeMatches';
+import { SymbolThumb } from './SymbolThumb';
+import { isImeKey } from '../canvas/text-edit';
 import type { LibraryEntry } from '../model/library';
 import { entryFitsDiagramType } from '../model/diagram-type';
 import type { DiagramType } from '../model';
@@ -76,14 +79,21 @@ function groupByCategory(
   return out;
 }
 
-function categoryIds(byCat: Record<string, LibraryEntry[]>): string[] {
+function categoryIds(byCat: Record<string, LibraryEntry[]>, type: DiagramType): string[] {
   const known = new Set<string>([...CATEGORY_ORDER, CUSTOM_CATEGORY]);
+  const order = CATEGORY_ORDER.filter((c) => byCat[c]?.length);
+  // On a circuit diagram "wiring" is the terminals and the earth, in constant
+  // use; on a single-line diagram it is ducts and links.
+  if (type === 'circuit' && order.includes('busbar')) {
+    order.splice(order.indexOf('busbar'), 1);
+    order.splice(order.indexOf('control') + 1, 0, 'busbar');
+  }
   const extras = Object.keys(byCat).filter((c) => !known.has(c));
   return [
     // First, and only when the document has any: the thing you just made is
     // what you are looking for, and it is at the top of the list.
     ...(byCat[CUSTOM_CATEGORY]?.length ? [CUSTOM_CATEGORY] : []),
-    ...CATEGORY_ORDER.filter((c) => byCat[c]?.length),
+    ...order,
     ...extras,
   ];
 }
@@ -112,10 +122,19 @@ function writePaletteCollapsed(s: Set<string>) {
   }
 }
 
+/** The kinds picked last, latest first. A phone's list closes after every pick,
+ *  and most drawings go back and forth between a few symbols. */
+const RECENT_MAX = 4;
+let recent: string[] = [];
+function noteRecent(id: string): void {
+  recent = [id, ...recent.filter((k) => k !== id)].slice(0, RECENT_MAX);
+}
+
 export function LibraryPopover() {
   const t = useT();
   const open = useEditorStore((s) => s.activeTool === 'place');
   const placeKind = useEditorStore((s) => s.placeKind);
+  const contactArmed = useEditorStore((s) => s.placeTemplate !== null);
   const setTool = useEditorStore((s) => s.setActiveTool);
   const outlineOpen = usePanels((s) => s.outlineOpen);
   const tier = useEditorTier();
@@ -137,9 +156,11 @@ export function LibraryPopover() {
   // at bottom-3, so reserved bottom space = 40vh + 12px (anchor) + 8px (gap).
   const BOTTOM_INSET = outlineOpen
     ? 'calc(40vh + 20px)'
-    : coarse && barAtLeast(mode, 'dense')
-      ? '120px' // …and the touch strip above that bar
-      : '68px';
+    : !barAtLeast(mode, 'dense')
+      ? '68px'
+      : coarse
+        ? '130px' // …the taller bar of a narrow editor and the strip above it
+        : '78px';
   const maxHeight = sheet
     ? undefined
     : `calc(100vh - ${TOP_INSET}px - ${BOTTOM_INSET})`;
@@ -148,7 +169,9 @@ export function LibraryPopover() {
   // arms `placeKind` and hides the picker so the canvas stays clear for one
   // drop after another; the touch strip names the armed kind and brings the
   // picker back, and so does the Place button.
-  if (!open) return null;
+  // "Add contact" has chosen already: the library would only lie over the
+  // device. The Place tool or its key brings it.
+  if (!open || contactArmed) return null;
   if (sheet && placeKind != null) return null;
   // Phone-class layout: fill the canvas area between the top bar and the
   // unified bottom bar. Wider viewports keep the classic 288px dock at the start
@@ -167,6 +190,7 @@ export function LibraryPopover() {
     <div
       className={sheet ? 'absolute z-20' : 'absolute start-3 z-20'}
       style={wrapperStyle}
+      data-ole-occludes={sheet ? undefined : ''}
       role="dialog"
       aria-label={t('library.title')}
     >
@@ -192,13 +216,13 @@ export function LibraryPopover() {
             <X className="size-3.5 pointer-coarse:size-5" />
           </button>
         </div>
-        <LibraryBody sheet={sheet} />
+        <LibraryBody sheet={sheet} close={() => setTool(closeTo)} />
       </aside>
     </div>
   );
 }
 
-function LibraryBody({ sheet }: { sheet: boolean }) {
+function LibraryBody({ sheet, close }: { sheet: boolean; close: () => void }) {
   const t = useT();
   const locale = useLocale((s) => s.locale);
   const [query, setQuery] = useState('');
@@ -214,7 +238,7 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
     () => groupByCategory(library, diagramType),
     [library, diagramType],
   );
-  const browseCategories = useMemo(() => categoryIds(paletteByCat), [paletteByCat]);
+  const browseCategories = useMemo(() => categoryIds(paletteByCat, diagramType), [paletteByCat, diagramType]);
 
   // Search keeps the category groups, but best matches first: within a group
   // by score (name hit > keyword > description), and the groups by their best
@@ -240,6 +264,13 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
   const filteredByCat = search ? search.byCat : paletteByCat;
   const categories = search ? search.order : browseCategories;
 
+  // Read when the list opens: it is gone again before it could change.
+  const [lately] = useState(() => (sheet ? recent : []));
+  const recentEntries = lately.flatMap((id) => {
+    const entry = library.get(id);
+    return entry && entryFitsDiagramType(entry, diagramType) ? [entry] : [];
+  });
+
   const noMatch =
     isSearching && Object.values(filteredByCat).every((e) => !e?.length);
 
@@ -253,10 +284,53 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
     });
   }, []);
 
+  // The row Enter takes: the first result, until the arrows move on. The rows
+  // are read off the list, folded groups and other types' matches as they are.
+  const list = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  const [moved, setMoved] = useState(false);
+  const marking = isSearching || moved;
+  const rows = () => [...(list.current?.querySelectorAll<HTMLElement>('details[open] li[data-kind], section li[data-kind]') ?? [])];
+  useEffect(() => {
+    const all = marking ? rows() : [];
+    all.forEach((row, i) => row.toggleAttribute('data-marked', i === at));
+    if (moved) all[at]?.scrollIntoView({ block: 'nearest' });
+    return () => all.forEach((row) => row.removeAttribute('data-marked'));
+  });
+  const setSearch = (q: string) => {
+    setQuery(q);
+    setAt(0);
+    setMoved(false);
+  };
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isImeKey(e.nativeEvent)) return;
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      if (query) setSearch('');
+      else {
+        e.currentTarget.blur();
+        close();
+      }
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const last = rows().length - 1;
+      const next = marking ? at + (e.key === 'ArrowDown' ? 1 : -1) : 0;
+      setAt(Math.max(0, Math.min(last, next)));
+      setMoved(true);
+    } else if (e.key === 'Enter' && marking) {
+      e.preventDefault();
+      const row = rows()[at];
+      if (!row) return;
+      // The keys are the drawing's again: R turns what is in hand.
+      e.currentTarget.blur();
+      row.click();
+    }
+  };
+
   return (
     <>
       <div className="space-y-1.5 px-2 pb-1.5 pt-2">
-        <SearchBox value={query} onChange={setQuery} />
+        <SearchBox value={query} onChange={setSearch} onKeyDown={onKeyDown} />
         {onCreateComponent && (
           /* Offered here rather than in a menu because the moment you need it
              is the moment you have searched the palette and come up empty. */
@@ -270,8 +344,20 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
           </button>
         )}
       </div>
-      <div className="flex-1 overflow-y-auto px-2 pb-2">
+      <div ref={list} className="flex-1 overflow-y-auto px-2 pb-2">
         {search && !noMatch && <OtherTypeMatches query={query} here={search.all} />}
+        {!isSearching && recentEntries.length > 0 && (
+          <section className="mb-2">
+            <h3 className="flex min-h-9 items-center px-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              {t('library.recent')}
+            </h3>
+            <ul className="space-y-px">
+              {recentEntries.map((entry) => (
+                <ElementRow key={entry.id} entry={entry} />
+              ))}
+            </ul>
+          </section>
+        )}
         {noMatch ? (
           <>
             <p className="px-3 py-6 text-center text-xs text-muted-foreground">
@@ -313,7 +399,7 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
                 </summary>
                 <ul className="mt-0.5 space-y-px">
                   {entries.map((entry) => (
-                    <ElementRow key={entry.id} entry={entry} sheet={sheet} />
+                    <ElementRow key={entry.id} entry={entry} />
                   ))}
                 </ul>
               </details>
@@ -328,9 +414,11 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
 function SearchBox({
   value,
   onChange,
+  onKeyDown,
 }: {
   value: string;
   onChange: (v: string) => void;
+  onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
 }) {
   const t = useT();
   return (
@@ -340,6 +428,7 @@ function SearchBox({
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={onKeyDown}
         placeholder={t('library.searchPlaceholder')}
         className="h-7 w-full rounded-md border border-border/60 bg-background/50 ps-7 pe-7 pointer-coarse:h-11 pointer-coarse:pe-11 text-xs placeholder:text-muted-foreground focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
         aria-label={t('library.searchAria')}
@@ -358,13 +447,7 @@ function SearchBox({
   );
 }
 
-function ElementRow({
-  entry,
-  sheet,
-}: {
-  entry: LibraryEntry;
-  sheet: boolean;
-}) {
+function ElementRow({ entry }: { entry: LibraryEntry }) {
   const t = useT();
   const libT = useLibT();
   const name = libT(`${entry.id}.name`, entry.name);
@@ -374,21 +457,6 @@ function ElementRow({
   const armed = useEditorStore(
     (s) => s.activeTool === 'place' && s.placeKind === entry.id,
   );
-  // When a phone re-opens the library to change the symbol, highlight the most
-  // recently placed kind and scroll it into view — keeps "drop another of
-  // the same" cheap without forcing the user to re-find it in the list.
-  const recent = useEditorStore(
-    (s) =>
-      sheet &&
-      s.activeTool === 'place' &&
-      s.placeKind == null &&
-      s.lastPlaceKind === entry.id,
-  );
-  const ref = useRef<HTMLLIElement | null>(null);
-  useEffect(() => {
-    if (recent) ref.current?.scrollIntoView({ block: 'nearest' });
-  }, [recent]);
-
   const onDragStart = (e: React.DragEvent<HTMLLIElement>) => {
     e.dataTransfer.effectAllowed = 'copy';
     e.dataTransfer.setData('application/x-oneline-kind', entry.id);
@@ -410,7 +478,7 @@ function ElementRow({
       'color:var(--foreground)',
       'padding:8px',
     ].join(';');
-    ghost.innerHTML = `<svg class="ole-symbol" viewBox="${entry.viewBox}" width="48" height="48" preserveAspectRatio="xMidYMid meet">${entry.svg}</svg>`;
+    ghost.innerHTML = `<svg class="ole-symbol ole-symbol-thumb" viewBox="${thumbViewBox(entry, 48, 48)}" width="48" height="48" preserveAspectRatio="xMidYMid meet">${entry.svg}</svg>`;
     document.body.appendChild(ghost);
     e.dataTransfer.setDragImage(ghost, 32, 32);
     setTimeout(() => ghost.remove(), 0);
@@ -418,28 +486,28 @@ function ElementRow({
 
   return (
     <li
-      ref={ref}
-      className={`group flex cursor-grab items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-accent active:cursor-grabbing ${
-        armed
-          ? 'bg-accent ring-1 ring-[var(--selection)]/60'
-          : recent
-            ? 'ring-1 ring-[var(--selection)]/30'
-            : ''
+      className={`group flex cursor-grab items-center gap-2.5 rounded-md px-2 py-1 transition-colors pointer-coarse:min-h-11 hover:bg-accent data-marked:bg-accent active:cursor-grabbing ${
+        armed ? 'bg-accent ring-1 ring-[var(--selection)]/60' : ''
       }`}
       draggable
       onDragStart={onDragStart}
-      onClick={() => setTool('place', { placeKind: entry.id })}
+      onClick={() => {
+        noteRecent(entry.id);
+        setTool('place', { placeKind: entry.id });
+      }}
+      role="button"
+      tabIndex={0}
+      aria-pressed={armed}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        noteRecent(entry.id);
+        setTool('place', { placeKind: entry.id });
+      }}
       data-kind={entry.id}
       title={description ? `${name} — ${description}` : `${name} — ${t('library.itemHint')}`}
     >
-      <div className="flex h-7 w-12 shrink-0 items-center justify-center">
-        <svg
-          viewBox={entry.viewBox}
-          className="ole-symbol size-full"
-          preserveAspectRatio="xMidYMid meet"
-          dangerouslySetInnerHTML={{ __html: entry.svg }}
-        />
-      </div>
+      <SymbolThumb entry={entry} width={48} height={32} />
       <span className="line-clamp-2 min-w-0 text-xs leading-tight text-foreground/80 group-hover:text-accent-foreground">
         {name}
       </span>
@@ -448,7 +516,7 @@ function ElementRow({
            search cuts across groups and this is exactly when it matters: a
            custom symbol is local vocabulary that nobody else's palette has. */
         <span
-          className="ms-auto shrink-0 rounded-sm border border-border/70 px-1 py-px font-mono text-[9px] leading-none text-muted-foreground/70"
+          className="ms-auto shrink-0 rounded-sm border border-border/70 px-1 py-px font-mono text-[9px] leading-none text-muted-foreground"
           title={t('library.customHint')}
         >
           {t('library.customTag')}
@@ -460,7 +528,7 @@ function ElementRow({
 
 function CountChip({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground/80">
+    <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
       {children}
     </span>
   );

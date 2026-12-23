@@ -39,7 +39,8 @@ export function sidewaysRoom(lib: LibraryEntry, pin: string, at: Pt, o: Orientat
 
 const inks = new WeakMap<LibraryEntry, Pt[]>();
 
-function inkOf(lib: LibraryEntry): Pt[] {
+/** The strokes of a symbol as points, about `STEP` apart. */
+export function inkOf(lib: LibraryEntry): Pt[] {
   const known = inks.get(lib);
   if (known) return known;
   const out: Pt[] = [];

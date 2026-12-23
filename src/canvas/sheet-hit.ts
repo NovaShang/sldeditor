@@ -18,7 +18,7 @@ import type {
   ElementId,
   EnclosureAnnotation,
 } from '../model';
-import { sheetRect, type Sheet } from '../model/sheet';
+import { sheetRect, type Sheet, type TitleBlockCell } from '../model/sheet';
 
 /** The sheet whose border / title-block hit area is under the pointer. */
 export function hitSheet(target: EventTarget | null): string | null {
@@ -29,6 +29,12 @@ export function hitSheet(target: EventTarget | null): string | null {
   // into pointer events must not turn the paper into a click target.
   if (!target.closest('.ole-sheet-hit, .ole-sheet-title-hit')) return null;
   return target.closest('[data-sheet-id]')?.getAttribute('data-sheet-id') ?? null;
+}
+
+/** The value of the title block under the pointer. */
+export function hitTitleCell(target: EventTarget | null): TitleBlockCell | null {
+  if (!(target instanceof Element)) return null;
+  return (target.closest('.ole-sheet-cell')?.getAttribute('data-cell') as TitleBlockCell | null | undefined) ?? null;
 }
 
 /**
@@ -49,8 +55,31 @@ export function sheetContentIds(
   return rectContentIds(d, internal, sheetRect(sheet));
 }
 
+/** Moving an enclosure takes what is inside along, by drag and by arrow key;
+ *  Alt + drag moves the frame alone. `false` swaps the two for the drag, and
+ *  leaves the arrow keys the frame alone. */
+export const ENCLOSURE_CARRIES = true;
+
+/** A selection with what its enclosures carry (`ENCLOSURE_CARRIES`). */
+export function withCarried(
+  d: DiagramFile,
+  internal: InternalModel,
+  elements: readonly ElementId[],
+  annotations: readonly AnnotationId[],
+): { elements: ElementId[]; annotations: AnnotationId[] } {
+  const els = new Set(elements);
+  const anns = new Set(annotations);
+  for (const a of d.annotations ?? []) {
+    if (a.type !== 'enclosure' || !annotations.includes(a.id)) continue;
+    const inside = enclosureContentIds(d, internal, a);
+    for (const id of inside.elements) els.add(id);
+    for (const id of inside.annotations) anns.add(id);
+  }
+  return { elements: [...els], annotations: [...anns] };
+}
+
 /**
- * Ids an enclosure carries when it is Alt-dragged — the same containment rule
+ * Ids an enclosure carries when it is moved — the same containment rule
  * as a sheet (device/bus/junction box centre, annotation anchor), so "inside"
  * means one thing everywhere. The enclosure itself is never its own content.
  */

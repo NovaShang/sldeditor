@@ -7,6 +7,7 @@ import { useT } from '../i18n';
 import { cn } from '../lib/utils';
 import { revealSoon } from '../canvas/reveal';
 import { useEditorStore } from '../store';
+import { SymbolThumb } from './SymbolThumb';
 import type { Element } from '../model';
 
 export function LeftPanel() {
@@ -54,6 +55,8 @@ function BottomLeft({ open, setOpen }: { open: boolean; setOpen: (open: boolean)
         insetInlineStart: 'calc(0.75rem + var(--ole-edge-start))',
         maxHeight: 'calc(100% - 1.5rem)',
       }}
+      // Open, it is a panel at the side: Fit view keeps clear of it.
+      data-ole-occludes={open ? '' : undefined}
     >
       {open ? (
         <OutlinePanel onClose={() => setOpen(false)} />
@@ -154,7 +157,7 @@ function OutlineRow({ element, onPick }: { element: Element; onPick?: () => void
   const toggleInSelection = useEditorStore((s) => s.toggleInSelection);
   const tier = useEditorTier();
   const showId = !atLeast(tier, 'compact');
-  const onClick = (e: React.MouseEvent) => {
+  const onClick = (e: React.MouseEvent | React.KeyboardEvent) => {
     if (e.shiftKey || e.metaKey || e.ctrlKey) toggleInSelection(element.id);
     else {
       setSelection([element.id]);
@@ -169,22 +172,25 @@ function OutlineRow({ element, onPick }: { element: Element; onPick?: () => void
       data-element-id={element.id}
       data-selected={selected ? 'true' : undefined}
       onClick={onClick}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        onClick(e);
+      }}
     >
-      <div className="flex h-4 w-6 shrink-0 items-center justify-center">
+      <div className="flex h-5 w-7 shrink-0 items-center justify-center">
         {lib && (
-          <svg
-            viewBox={lib.viewBox}
-            className="ole-symbol size-full"
-            preserveAspectRatio="xMidYMid meet"
-            dangerouslySetInnerHTML={{ __html: lib.svg }}
-          />
+          <SymbolThumb entry={lib} width={28} height={20} />
         )}
       </div>
       <span className="flex-1 truncate text-xs text-foreground/90 group-hover:text-accent-foreground">
         {element.name ?? element.id}
       </span>
       {showId && (
-        <span className="font-mono text-[10px] text-muted-foreground/80">
+        <span className="font-mono text-[10px] text-muted-foreground">
           {element.id}
         </span>
       )}
@@ -194,7 +200,7 @@ function OutlineRow({ element, onPick }: { element: Element; onPick?: () => void
 
 function CountChip({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground/80">
+    <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
       {children}
     </span>
   );

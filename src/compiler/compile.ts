@@ -36,7 +36,8 @@ import { diagramTypeOf, isCircuitDiagram } from '../model/diagram-type';
 import { elementLabelBoxes } from '../lib/element-labels';
 import { paramLines } from '../lib/param-labels';
 import { wireParams } from '../model/wire-params';
-import { computeWireHops, hoppedPath } from '../lib/wire-hops';
+import { DOT_CLEARANCE, passedDots } from '../lib/connection-dots';
+import { computeWireHops, hoppedPath, type HopPoint } from '../lib/wire-hops';
 import { plainRoutes, routeWires, wireEndWorld } from './auto-route';
 import { placeCables } from './label-room';
 import { applySymbolStandard, mergeCustomKinds } from './library-index';
@@ -532,6 +533,9 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile, s
     const cable = paramLines(fields, w).join(' ');
     return cable ? { cable } : {};
   };
+  m.wireNodes = new Map(validWires.map((w) => [w.id, m.terminalToNode.get(w.ends[0])!]));
+  if (diagram.meta?.wireHops === true) m.hops = true;
+  else delete m.hops;
   // One pass in document order: it is the drawing order.
   for (const w of validWires) {
     const kept = still?.get(w.id);
@@ -659,7 +663,16 @@ const isThere = (m: InternalModel, end: WireEnd) =>
 function applyWireHops(m: InternalModel): void {
   const runs = [...m.wireRenders.values()].map((r) => ({ id: r.wireId, path: r.path }));
   const dots = [...m.junctions.values()].map((j) => j.world);
-  for (const [id, bySeg] of computeWireHops(runs, dots)) {
+  const hops: Map<string, Map<number, HopPoint[]>> = computeWireHops(runs, dots);
+  // Under a dot that a wire is not joined to it would look joined. Where it
+  // cannot hop (`breaks`) `wireLines` breaks it.
+  for (const { wireId, seg, at, breaks } of passedDots(m)) {
+    if (breaks) continue;
+    const bySeg = hops.get(wireId) ?? new Map<number, HopPoint[]>();
+    bySeg.set(seg, [...(bySeg.get(seg) ?? []), [at[0], at[1], DOT_CLEARANCE]]);
+    hops.set(wireId, bySeg);
+  }
+  for (const [id, bySeg] of hops) {
     const r = m.wireRenders.get(id);
     if (r) r.drawn = hoppedPath(r.path, bySeg);
   }

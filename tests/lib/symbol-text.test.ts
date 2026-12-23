@@ -186,7 +186,8 @@ describe('custom-symbol text paint (print readability)', () => {
 
   it('DXF picks up the pinned size instead of its own default', () => {
     const t = elementText(buildExportDxf(compile(file(false))));
-    expect(Number(t.get(40))).toBe(SYMBOL_TEXT_DEFAULT_FONT_SIZE);
+    // The height of its capitals (Arial).
+    expect(Number(t.get(40))).toBeCloseTo(SYMBOL_TEXT_DEFAULT_FONT_SIZE * 0.716, 6);
     expect(t.has(72)).toBe(false); // unmirrored, start-aligned
   });
 

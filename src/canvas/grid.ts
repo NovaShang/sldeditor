@@ -1,19 +1,45 @@
 /**
- * Grid snap helpers. Snapping is bound to the visual grid: when the user
- * hides the grid (ViewToolbar / `G`), `.hide-grid` lands on the canvas
- * root and snap() returns the value untouched. So "show grid" and "snap to
- * grid" are one switch.
- *
- * Used by: SelectTool drag move, BusHandles span resize, drop-on-bus
- * placement, drag-drop from palette.
+ * The grid: seeing it and snapping to it are two switches, kept in the browser.
+ * `G` and `Shift+G` work them from the keyboard (see `ViewToolbar`).
  */
+
+import { create } from 'zustand';
 
 export const GRID_SIZE = 10;
 
+const KEYS = { shown: 'ole-grid', snap: 'ole-snap' } as const;
+
+function read(key: string): boolean {
+  try {
+    return window.localStorage.getItem(key) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+interface GridState {
+  shown: boolean;
+  snap: boolean;
+  toggle: (what: keyof typeof KEYS) => void;
+}
+
+export const useGrid = create<GridState>((set, get) => ({
+  shown: read(KEYS.shown),
+  snap: read(KEYS.snap),
+  toggle: (what) => {
+    const on = !get()[what];
+    set({ [what]: on });
+    try {
+      window.localStorage.setItem(KEYS[what], on ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  },
+}));
+
 export function isSnapEnabled(): boolean {
   if (typeof document === 'undefined') return true;
-  const root = document.querySelector('.ole-canvas-root');
-  return !!root && !root.classList.contains('hide-grid');
+  return document.querySelector('.ole-canvas-root') !== null && useGrid.getState().snap;
 }
 
 export function snap(v: number): number {

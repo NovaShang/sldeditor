@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { fitToContentSoon } from '../canvas';
 import { useLocale, useT } from '../i18n';
 import { NotADrawingError, openDiagram, saveDiagram } from '../lib/file-io';
+import { newDrawing } from '../model';
 import { latinKey } from '../lib/text-entry';
 import {
   hasDiagramContent,
@@ -67,9 +68,7 @@ export function useFileActions(): FileActions {
 
   const onNew = () => {
     if (!confirmReplace()) return;
-    // A new drawing hops its wire crossings; a drawing that predates the
-    // setting keeps the look it was made with (absent = off).
-    setDiagram({ version: '1', meta: { wireHops: true }, elements: [] });
+    setDiagram(newDrawing());
     fitToContentSoon();
   };
 

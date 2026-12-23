@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* `dark:` follows the theme the editor is in, not the system's. */
+@custom-variant dark (&:where(.dark .ole-root *, .ole-root.dark *));
+
 @layer base {
   /*
    * Design tokens live on `.ole-root` (not `:root`) so the editor can be
@@ -36,25 +39,27 @@
     --ole-edge-start: calc(var(--ole-start-inset, var(--ole-left-inset, 0px)) + var(--ole-safe-left));
     --ole-edge-end: calc(var(--ole-end-inset, var(--ole-right-inset, 0px)) + var(--ole-safe-right));
 
+    /* Text on these surfaces keeps 4.5:1, icons and focus rings 3:1, on the
+       hover colours too (tests/lib/contrast.test.ts). */
     --background: #f5f5f5;
     --foreground: #171717;
     --card: #ffffff;
     --card-foreground: #171717;
     --popover: #ffffff;
     --popover-foreground: #171717;
-    --primary: #0891b2;
+    --primary: #07809e;
     --primary-foreground: #ffffff;
     --secondary: #e5e5e5;
     --secondary-foreground: #171717;
     --muted: #e5e5e5;
-    --muted-foreground: #737373;
+    --muted-foreground: #666666;
     --accent: #e5e7eb;
     --accent-foreground: #171717;
-    --destructive: #ef4444;
+    --destructive: #dc2626;
     --destructive-foreground: #ffffff;
     --border: #d4d4d4;
     --input: #e5e5e5;
-    --ring: #0891b2;
+    --ring: #07809e;
     --radius: 0.5rem;
 
     /* Editor-specific tokens */
@@ -93,16 +98,16 @@
     --card-foreground: #f0f0f0;
     --popover: #2c2c2c;
     --popover-foreground: #f0f0f0;
-    --primary: #0891b2;
+    --primary: #07809e;
     --primary-foreground: #ffffff;
     --secondary: #383838;
     --secondary-foreground: #f0f0f0;
     --muted: #333333;
-    --muted-foreground: #8a8a8a;
+    --muted-foreground: #a3a3a3;
     --accent: #3a3a3a;
     --accent-foreground: #f0f0f0;
-    --destructive: #ef4444;
-    --destructive-foreground: #ffffff;
+    --destructive: #f87171;
+    --destructive-foreground: #171717;
     --border: #3d3d3d;
     --input: #383838;
     --ring: #0891b2;
@@ -185,6 +190,10 @@
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
 }
+/* One finger scrolls the lists; two never zoom the page (`useNoPageZoom`). */
+.ole-root[data-ole-no-page-zoom] {
+  touch-action: pan-x pan-y;
+}
 
 /* Editor-specific exposes the live canvas scale to children for stroke-width
    compensation. Also disables text selection on the diagram surface.
@@ -225,6 +234,25 @@
   -webkit-user-select: text;
 }
 
+.ole-root ::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+/* Where the keyboard is. A press with the mouse shows nothing. */
+.ole-root :is(button, a, select, summary, [role='button'], [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+/* Inside, where the box around it would cut the ring off. */
+.ole-root :is([role^='menuitem'], .overflow-hidden > button, [role='menu'] button, details > summary):focus-visible {
+  outline-offset: -2px;
+}
+.ole-root .bg-primary:focus-visible {
+  outline-color: var(--primary-foreground);
+  outline-offset: -3px;
+}
+
 /* Library SVG symbols hardcode `stroke="black"` / `fill="black"` from their
    QElectroTech origin. Rewrite those to `currentColor` via attribute selectors
    so symbols honor the active theme without mutating the JSON. Applies to
@@ -247,8 +275,17 @@
 .ole-symbol [fill='#000000'],
 .ole-element [fill='black'],
 .ole-element [fill='#000'],
-.ole-element [fill='#000000'] {
+.ole-element [fill='#000000'],
+/* Lettering without a colour of its own is black too, by SVG's default. */
+.ole-symbol text:not([fill]),
+.ole-element text:not([fill]) {
   fill: currentColor;
+}
+/* Small pictures of symbols: one line weight, whatever the symbol's size.
+   Leads run on past the picture's edge, which crops them. */
+.ole-symbol-thumb :is(line, polyline, polygon, rect, circle, ellipse, path) {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.2px;
 }
 
 /* Canvas SVG. The grid lives in <pattern>; this just paints the canvas surface.
@@ -273,6 +310,23 @@
    selection) reveal them via dedicated rules below. We color them with
    --selection (teal) instead of --foreground so the dots stand out from
    the diagram's own black strokes; hollow = unconnected, filled = connected. */
+/* Grips, pin rings and marks in drawing units, but on screen never larger than
+   at 200 %: at 800 % a pin's ring was as big as the breaker. */
+.ole-canvas-root {
+  --ole-grip-scale: min(1, calc(2 / var(--canvas-scale, 1)));
+}
+.ole-annotation-handle:not(.ole-annotation-handle-strip, .ole-element-scale-handle),
+.ole-bus-handle,
+.ole-wire-vertex,
+.ole-wire-end,
+.ole-wire-midpoint-group,
+.ole-wire-preview-target-ring,
+.ole-wire-preview-target-dot,
+.ole-terminal {
+  scale: var(--ole-grip-scale);
+  transform-box: fill-box;
+  transform-origin: center;
+}
 .ole-terminal {
   display: none;
   fill: var(--canvas-bg);
@@ -648,8 +702,13 @@
   pointer-events: auto;
   cursor: pointer;
 }
+/* Marks are the editor's, not the drawing's: zoomed in they stay one size on
+   screen, zoomed out they get smaller only as far as they can be read. */
+.ole-health-marker-body {
+  scale: max(calc(0.8 / var(--canvas-scale, 1)), var(--ole-grip-scale));
+}
 .ole-health-marker circle {
-  fill: #f59e0b;
+  fill: #d97706;
   stroke: var(--canvas-bg);
   stroke-width: 1.5;
 }
@@ -670,7 +729,7 @@
    the checks panel is open, so a drawing is not peppered with them. */
 .ole-health-note circle {
   fill: var(--canvas-bg);
-  stroke: #94a3b8;
+  stroke: var(--muted-foreground);
   stroke-width: 1.5;
 }
 /* The issue picked in the panel: a ring that pulses twice, then stays. */
@@ -694,21 +753,28 @@
 /* Load roll-up figure beside a bus / transformer. Sized like element labels
    (10-25 walkthrough: the 7px version was hard to read at fit zoom). */
 .ole-health-figure {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.ole-health-figure rect {
+  fill: var(--card);
+  stroke: var(--border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.ole-health-figure:hover rect {
+  stroke: var(--selection);
+}
+.ole-health-figure text {
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 9px;
-  font-weight: 600;
-  fill: #0e7490;
-  paint-order: stroke;
-  stroke: var(--canvas-bg);
-  stroke-width: 3px;
+  fill: var(--muted-foreground);
+  pointer-events: none;
 }
-.dark .ole-health-figure {
-  fill: #67e8f9;
-}
-.ole-health-figure[data-over='true'] {
+.ole-health-figure[data-over='true'] text {
   fill: #b45309;
 }
-.dark .ole-health-figure[data-over='true'] {
+.dark .ole-health-figure[data-over='true'] text {
   fill: #fbbf24;
 }
 /* The checks panel is read while working on the drawing behind it, and
@@ -762,15 +828,20 @@
 /* Recolor the hovered element's strokes to selection blue — same affordance
    as wire hover, so users see "this is what you'd be selecting" before
    committing the click. */
-.ole-element.ole-hover-element-host [stroke='black'],
-.ole-element.ole-hover-element-host [stroke='#000'],
-.ole-element.ole-hover-element-host [stroke='#000000'] {
-  stroke: var(--selection);
-}
-.ole-element.ole-hover-element-host [fill='black'],
-.ole-element.ole-hover-element-host [fill='#000'],
-.ole-element.ole-hover-element-host [fill='#000000'] {
-  fill: var(--selection);
+/* Only where a pointer hovers. Undoing it for touch instead (`fill: inherit`)
+   filled every outlined symbol black on screens that report no hover but have
+   a mouse, as remote desktops do. */
+@media (hover: hover) and (pointer: fine) {
+  .ole-element.ole-hover-element-host [stroke='black'],
+  .ole-element.ole-hover-element-host [stroke='#000'],
+  .ole-element.ole-hover-element-host [stroke='#000000'] {
+    stroke: var(--selection);
+  }
+  .ole-element.ole-hover-element-host [fill='black'],
+  .ole-element.ole-hover-element-host [fill='#000'],
+  .ole-element.ole-hover-element-host [fill='#000000'] {
+    fill: var(--selection);
+  }
 }
 
 /* Connectivity hover: only the members of the hovered node light up.
@@ -1033,7 +1104,7 @@
 
 /* Junctions — free-standing point connection nodes. A wider transparent circle
    always catches clicks, but the visible dot follows the schematic solder-dot
-   convention: shown at rest only where 3+ conductors meet (`data-solder`).
+   convention: shown at rest where 3+ conductors meet, or none (`data-solder`).
    Corners / pass-throughs stay hidden until the user needs them (see reveal
    rules below), so the canvas isn't peppered with unnecessary dots. */
 .ole-junction-layer {
@@ -1152,8 +1223,10 @@
   pointer-events: stroke;
   cursor: pointer;
 }
-.ole-wire-hit:hover + .ole-wire {
-  stroke: var(--selection);
+@media (hover: hover) and (pointer: fine) {
+  .ole-wire-hit:hover + .ole-wire {
+    stroke: var(--selection);
+  }
 }
 
 /* Diagram strokes scale with the canvas zoom — zooming in makes them
@@ -1163,8 +1236,8 @@
    and grows on zoom. */
 
 /* Touch / coarse-pointer adaptations.
-   - Terminals always visible: there's no hover, and the wire/place tools
-     would otherwise expose them only on hover.
+   - Pins are where they are of use: on what is selected, and everywhere while
+     the wire or place tool is in hand. A finger pulls wires from those only.
    - Hover-tint affordances (element/wire hit-area :hover) become sticky
      after a tap on touch devices, so silence them.
    - The hover tooltip (ElementHoverLabel) has no useful touch equivalent;
@@ -1179,31 +1252,12 @@
     height: 2.5rem;
     width: 2.5rem;
   }
-  .ole-terminal {
-    display: inline;
+  /* A tap on a device's text means the device, with Pan in hand too. */
+  .ole-canvas-root[data-tool='pan'] .ole-element-label {
     pointer-events: auto;
-  }
-  /* …except on an overview: there the dots, which never get smaller than a
-     few px, drown the symbols. The wire and place tools and the selected
-     device still show theirs. */
-  .ole-canvas-root[data-overview]:not(.tool-wire, .tool-place)
-    .ole-terminal:not([data-on-selected='true']) {
-    display: none;
   }
   .ole-element:hover .ole-element-hit {
     fill: transparent;
-  }
-  .ole-wire-hit:hover + .ole-wire {
-    stroke: inherit;
-  }
-  .ole-element.ole-hover-element-host [stroke='black'],
-  .ole-element.ole-hover-element-host [stroke='#000'],
-  .ole-element.ole-hover-element-host [stroke='#000000'],
-  .ole-element.ole-hover-element-host [fill='black'],
-  .ole-element.ole-hover-element-host [fill='#000'],
-  .ole-element.ole-hover-element-host [fill='#000000'] {
-    stroke: inherit;
-    fill: inherit;
   }
   /* Bigger touch target on terminals so tap-to-wire is comfortable: never
      under 5 world units, nor under 6 screen px across at a zoomed-out fit
@@ -1215,12 +1269,34 @@
     r: 5;
     r: max(5px, calc(3px / var(--canvas-scale, 1)));
   }
+  /* On an overview dots of that size drown the symbols: small ones to aim a
+     wire at, none for placing, where the symbol finds its pin by itself. */
+  .ole-canvas-root[data-overview].tool-wire .ole-terminal:not([data-on-selected='true'], [data-active='true']) {
+    r: calc(1.75px / var(--canvas-scale, 1));
+    stroke-width: 1;
+  }
+  .ole-canvas-root[data-overview].tool-place .ole-terminal:not([data-on-selected='true'], [data-active='true']) {
+    display: none;
+  }
 }
 
-/* The inspector as a phone bottom sheet (`InspectorSheet`): opaque, not
-   glass — it overlays the bottom toolbar, which must not show through. */
-.ole-glass.ole-inspector-sheet {
+/* A sheet along the bottom edge (`BottomSheet`), and the menus of the bars:
+   opaque, not glass. A sheet lies over the toolbar, and a menu inside a glass
+   bar gets no blur of its own, so the drawing showed between its lines. */
+.ole-glass.ole-bottom-sheet,
+.ole-glass.ole-upward-popover {
   background-color: var(--card);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ole-bottom-sheet {
+    animation: ole-sheet-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes ole-sheet-in {
+  from {
+    transform: translateY(40%);
+    opacity: 0;
+  }
 }
 
 /* Finger-sized form controls and menus (coarse primary pointer).
@@ -1242,11 +1318,11 @@
     min-height: 44px;
   }
   /* The inspector's 28px rows (fields, segmented choices, ± steppers) are a
-     mouse size; in the phone sheet they get room for a fingertip. */
-  .ole-inspector-sheet :is(input, select, button).h-7 {
+     mouse size; in a phone sheet they get room for a fingertip. */
+  .ole-bottom-sheet :is(input, select, button).h-7 {
     height: 2.5rem;
   }
-  .ole-inspector-sheet button.w-7 {
+  .ole-bottom-sheet button.w-7 {
     width: 2.5rem;
   }
 }
@@ -1500,7 +1576,7 @@
 }
 /* Hit targets. Inert by default: the paper must be click-through for every
    tool, and a shared-link viewer (pan only) must not get a move cursor over a
-   frame it cannot move. Only the select tool can pick a sheet up — by its
+   frame it cannot move. The select tool (and a finger with Pan) can pick a sheet up — by its
    border band (a screen-px stroke, `pointer-events: stroke` so the interior
    stays transparent) or anywhere on its title block. */
 .ole-sheet-hit {
@@ -1520,14 +1596,41 @@
   pointer-events: fill;
   cursor: move;
 }
+/* A phone rests on Pan, where a tap selects as it does with Select: a sheet
+   too. Not in a viewer, which selects nothing. */
+@media (pointer: coarse) {
+  .ole-canvas-root[data-tool='pan']:not([data-view-only]) .ole-sheet-hit {
+    pointer-events: stroke;
+  }
+  .ole-canvas-root[data-tool='pan']:not([data-view-only]) .ole-sheet-title-hit {
+    pointer-events: fill;
+  }
+}
 /* Hovering a grab area previews the selection colour — the same "this is what
    you'd pick" cue devices give — since a hairline border gives no other hint
    that it is grabbable. */
-.ole-canvas-root[data-tool='select'] .ole-sheet:hover .ole-sheet-border,
-.ole-canvas-root[data-tool='select'] .ole-sheet:hover .ole-sheet-line,
+.ole-canvas-root[data-tool='select'] .ole-sheet:not(:has(.ole-sheet-cell:hover)):hover .ole-sheet-border,
+.ole-canvas-root[data-tool='select'] .ole-sheet:not(:has(.ole-sheet-cell:hover)):hover .ole-sheet-line,
 .ole-sheet[data-selected='true'] .ole-sheet-border,
 .ole-sheet[data-selected='true'] .ole-sheet-line {
   stroke: var(--ole-selection, var(--selection));
+}
+/* A value of the title block: a click types into it. */
+.ole-canvas-root[data-tool='select'] .ole-sheet-cell {
+  cursor: text;
+}
+.ole-canvas-root[data-tool='select'] .ole-sheet-cell:hover {
+  fill: color-mix(in srgb, var(--ole-selection, var(--selection)) 12%, transparent);
+}
+.ole-sheet-logo {
+  pointer-events: none;
+}
+.ole-sheet-logo rect {
+  fill: none;
+}
+.dark .ole-sheet-logo rect,
+.ole-root.dark .ole-sheet-logo rect {
+  fill: #fff;
 }
 .ole-sheet-halo {
   fill: none;

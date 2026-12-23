@@ -113,6 +113,17 @@ export function ElementHoverLabel() {
         if (onBar || top + tip.offsetHeight > window.innerHeight - 4) {
           top = r.top - tip.offsetHeight - GAP_PX;
         }
+        // The toolbar stands upright beside it: make room sideways.
+        if (
+          bar &&
+          left < bar.right &&
+          left + tip.offsetWidth > bar.left &&
+          top < bar.bottom &&
+          top + tip.offsetHeight > bar.top
+        ) {
+          const before = bar.left - tip.offsetWidth - 6;
+          left = r.left < bar.left && before >= 4 ? before : bar.right + 6;
+        }
         if (top !== lastTop || left !== lastLeft) {
           setAnchor({ top, left });
           lastTop = top;
@@ -160,7 +171,7 @@ export function ElementHoverLabel() {
             <span className="font-semibold text-foreground" data-pin-name="">
               {pin}
             </span>
-            <span className="text-muted-foreground/80">·</span>
+            <span className="text-muted-foreground">·</span>
           </>
         )}
         <span className={pin ? 'text-foreground' : 'font-medium text-foreground'} dir="auto">
@@ -171,7 +182,7 @@ export function ElementHoverLabel() {
             {elementName.id}
           </span>
         )}
-        <span className="text-muted-foreground/80">·</span>
+        <span className="text-muted-foreground">·</span>
         <span className="text-muted-foreground">{subtitle}</span>
       </div>
     </div>,

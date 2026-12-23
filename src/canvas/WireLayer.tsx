@@ -12,7 +12,8 @@
  * with a small gap at the crossing so it's unambiguous they aren't joined —
  * or, when the document has `meta.wireHops`, one of them hops the other with
  * a small arc (geometry from the compiler, identical in every export).
- * A junction dot (rendered separately) remains the only "connected" signal.
+ * A wire that comes to lie under a dot without being joined there breaks or
+ * hops likewise. A junction dot (rendered separately) remains the only "connected" signal.
  * The hit polyline is never gapped, so selection still spans the whole wire.
  *
  * A green-yellow (PE) wire gets a second, dashed polyline in the stripe
@@ -22,6 +23,7 @@
 import { memo, useMemo } from 'react';
 import { useCanvasStore } from '../store';
 import { useLiveModel } from './live-routes';
+import { clearOf, passedDots, wireLines } from '../lib/connection-dots';
 import { findWireCrossings } from '../lib/wire-hops';
 import type { WireRender } from '../compiler';
 import { inkClass } from '../lib/colors';
@@ -103,7 +105,8 @@ function gapCuts(
 }
 
 export function WireLayer() {
-  const { wireRenders, terminalToNode } = useLiveModel();
+  const model = useLiveModel();
+  const { wireRenders, terminalToNode } = model;
   const wires = useCanvasStore((s) => s.diagram.wires);
   const selectedWire = useCanvasStore((s) => s.selectedWire);
   const selectedNode = useCanvasStore((s) => s.selectedNode);
@@ -145,6 +148,14 @@ export function WireLayer() {
     [renders, hops, terminalToNode, wires],
   );
 
+  // Hops, and a break beside each dot a wire is not joined to.
+  const lines = useMemo(() => wireLines(model, true), [model]);
+  const apart = useMemo(() => {
+    const out = new Map<string, Pt[]>();
+    if (cuts.size) for (const { wireId, at, breaks } of passedDots(model)) if (breaks) out.set(wireId, [...(out.get(wireId) ?? []), at]);
+    return out;
+  }, [model, cuts]);
+
   return (
     <g className="ole-wire-layer" fill="none" stroke="currentColor" strokeWidth={1}>
       {renders.map((r) => {
@@ -154,7 +165,7 @@ export function WireLayer() {
         const bySeg = cuts.get(r.wireId);
         // Visible geometry: a single polyline, or gapped sub-polylines where
         // this wire crosses under another net.
-        const visible = r.drawn ? [r.drawn] : bySeg ? gapPath(path, bySeg) : [path];
+        const visible = bySeg ? clearOf(gapPath(path, bySeg), apart.get(r.wireId) ?? []) : lines.get(r.wireId)!;
         return (
           <WireShape
             key={r.wireId}

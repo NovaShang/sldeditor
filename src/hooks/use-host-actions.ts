@@ -46,6 +46,9 @@ export interface HostActions {
    * `data-ole-unified-bar` — the host hides its floating buttons on that.
    */
   menuItems: readonly HostMenuItem[];
+  /** What the host calls the project the drawing belongs to; the title block of
+   *  a first sheet starts with it. */
+  projectName: string | null;
 }
 
 export interface HostMenuItem {
@@ -71,5 +74,6 @@ export const useHostActions = create<HostActionsState>((set) => ({
   onHealthEvent: null,
   onExportSheet: null,
   menuItems: [],
+  projectName: null,
   setHostActions: (actions) => set(actions),
 }));

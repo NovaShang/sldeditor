@@ -69,6 +69,13 @@ export function SheetLayer() {
                 strokeWidth={l.stroke}
               />
             ))}
+            {p.images.map((i) => (
+              <g key={i.src} className="ole-sheet-logo">
+                {/* Logos are made for paper: on a dark canvas they keep it. */}
+                <rect x={i.x} y={i.y} width={i.w} height={i.h} />
+                <image x={i.x} y={i.y} width={i.w} height={i.h} href={i.src} />
+              </g>
+            ))}
             {p.texts.map((t, k) => (
               <text
                 key={`t${k}`}
@@ -76,6 +83,7 @@ export function SheetLayer() {
                 x={t.x}
                 y={t.y}
                 fontSize={t.size}
+                textAnchor={t.anchor}
               >
                 {t.text}
               </text>
@@ -103,6 +111,17 @@ export function SheetLayer() {
               width={p.titleBlock.w}
               height={p.titleBlock.h}
             />
+            {p.cells.map((c) => (
+              <rect
+                key={c.field}
+                className="ole-sheet-title-hit ole-sheet-cell"
+                data-cell={c.field}
+                x={c.x}
+                y={c.y}
+                width={c.w}
+                height={c.h}
+              />
+            ))}
             {p.rects.map((r, k) => (
               <rect
                 key={`h${k}`}

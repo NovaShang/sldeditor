@@ -3,7 +3,7 @@
  * commits on Enter or blur and never loses what was typed.
  */
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { ESC_KEEPS_TEXT, isImeKey, markTypingEnded, onLeavingPage } from '../canvas/text-edit';
 import { useLocale, useT, type Locale } from '../i18n';
@@ -37,7 +37,7 @@ export function ColorRow({
   return (
     <Field label={label} mixed={value === null}>
       {/* Wraps: ten swatches do not fit one row of the panel. */}
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1 pointer-coarse:grid pointer-coarse:grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))]">
         {COLOR_ORDER.map((c) => (
           <button
             key={c}
@@ -46,10 +46,10 @@ export function ColorRow({
             aria-label={t(`props.color.${c}` as Parameters<typeof t>[0])}
             title={t(`props.color.${c}` as Parameters<typeof t>[0])}
             onClick={() => onChange(c)}
-            // Finger: the swatches share the row at full touch height instead of
-            // 24px squares (squeezed to 12px wide in the narrow panel).
+            // Finger: a grid of targets at full touch height, on a second row
+            // where the panel is narrow.
             className={cn(
-              'size-6 rounded-md border transition-shadow pointer-coarse:h-11 pointer-coarse:w-0 pointer-coarse:flex-1',
+              'size-6 rounded-md border transition-shadow pointer-coarse:h-11 pointer-coarse:w-full',
               current === c
                 ? 'border-primary ring-1 ring-primary'
                 : 'border-border/60 hover:border-border',
@@ -77,7 +77,7 @@ export function ColorRow({
 
 function MixedMark() {
   const t = useT();
-  return <span className="block text-[10px] text-muted-foreground/70">{t('props.mixed')}</span>;
+  return <span className="block text-[10px] text-muted-foreground">{t('props.mixed')}</span>;
 }
 
 /** Segmented single-choice control. */
@@ -245,11 +245,14 @@ export function TextRow({
   unit,
   multiline,
   replaceable,
+  suggestions,
   onCommit,
 }: {
   label: string;
   value: string;
   placeholder?: string;
+  /** Offered while typing (single line only). */
+  suggestions?: readonly string[];
   unit?: string;
   /**
    * The value may hold line breaks and the box grows with the content.
@@ -268,8 +271,20 @@ export function TextRow({
 }) {
   const draft = useDraft(value, onCommit);
   const local = draft.text;
+  const listId = useId();
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const entered = useRef(false);
+  // As high as the text, wrapped lines included: `rows` counts line breaks
+  // only, and a name just over the width showed the upper half of its rest.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!multiline || !el) return;
+    el.style.height = 'auto';
+    const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(el);
+    const most = TEXT_ROW_MAX_ROWS * parseFloat(lineHeight) + parseFloat(paddingTop) + parseFloat(paddingBottom);
+    const border = el.offsetHeight - el.clientHeight;
+    if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, Math.ceil(most) || Infinity) + border}px`;
+  }, [local, multiline]);
   const commonProps = {
     'aria-label': label,
     value: local,
@@ -322,12 +337,20 @@ export function TextRow({
           <input
             ref={ref}
             type="text"
+            list={suggestions?.length ? listId : undefined}
             onKeyDown={(e) => {
               if (isImeKey(e.nativeEvent)) return;
               if (e.key === 'Enter' || e.key === 'Escape') endFieldEdit(e.key, draft, ref.current);
             }}
             {...commonProps}
           />
+        )}
+        {!multiline && !!suggestions?.length && (
+          <datalist id={listId}>
+            {suggestions.map((v) => (
+              <option key={v} value={v} />
+            ))}
+          </datalist>
         )}
         {unit && (
           <span className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
@@ -531,7 +554,7 @@ export function NumberInput({
             }
           }}
           className={cn(
-            'h-7 w-full min-w-0 rounded-md border border-border/60 bg-background/50 px-2 font-mono text-[11px] tabular-nums placeholder:font-sans placeholder:text-muted-foreground/70 focus:border-border focus:outline-none focus:ring-1 focus:ring-ring',
+            'h-7 w-full min-w-0 rounded-md border border-border/60 bg-background/50 px-2 font-mono text-[11px] tabular-nums placeholder:font-sans placeholder:text-muted-foreground focus:border-border focus:outline-none focus:ring-1 focus:ring-ring',
             unit && 'pe-8',
             error && 'border-destructive focus:border-destructive focus:ring-destructive',
           )}

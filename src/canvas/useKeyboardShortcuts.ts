@@ -8,7 +8,7 @@
 import { useEffect } from 'react';
 import { arrangeable, useEditorStore, type ArrangeOp, type ToolId } from '../store';
 import { DELETE_CLOSES_WIRE } from '../store/series';
-import { isTypingKeyEvent, latinKey } from '../lib/text-entry';
+import { inHostPopup, isTypingKeyEvent, latinKey } from '../lib/text-entry';
 import { requestSheetDelete } from '../components/sheet-delete';
 import { openQuickInsertAtPointer } from '../components/quick-insert-state';
 import { isDragging } from './gesture';
@@ -21,14 +21,14 @@ import { GRID_SIZE } from './grid';
 import { flashJoins } from './join-feedback';
 import { arrangeSelection } from './arrange-selection';
 import { shareClipboard } from './shared-clipboard';
+import { fillsWindow } from './fills-window';
+import { zoomCommand } from './zoom';
 
 /**
- * Step out of drawing state. Wire/busbar tools always return to select, and
- * so does the hand tool — Esc is the universal "back to the pointer".
- * Place tool clears its placeKind first; if no kind is selected, returns to
- * select. For non-drawing tools, falls back to clearing selection. Shared
- * between Esc and the canvas right-click handler (which only calls it for
- * drawing tools, so a right-click while panning is unaffected).
+ * Step out of drawing state: one Esc leaves any tool for the pointer, the hand
+ * and the library included, and with the pointer it clears the selection.
+ * Shared between Esc and the canvas right-click handler (which only calls it
+ * for drawing tools, so a right-click while panning is unaffected).
  */
 export function exitDrawingState(): void {
   const store = useEditorStore.getState();
@@ -40,25 +40,8 @@ export function exitDrawingState(): void {
     store.setEditingElement(null);
     return;
   }
-  if (
-    tool === 'wire' ||
-    tool === 'busbar' ||
-    tool === 'junction' ||
-    tool === 'text' ||
-    tool === 'rect' ||
-    tool === 'ellipse' ||
-    tool === 'enclosure' ||
-    tool === 'line' ||
-    tool === 'table' ||
-    tool === 'pan'
-  ) {
+  if (tool !== 'select') {
     store.setActiveTool('select');
-    return;
-  }
-  if (tool === 'place') {
-    if (store.placeFromTerminal) store.setPlaceFromTerminal(null);
-    else if (store.placeKind) store.setPlaceKind(null);
-    else store.setActiveTool('select');
     return;
   }
   if (
@@ -155,6 +138,15 @@ export function useKeyboardShortcuts(): void {
   useEffect(() => shareClipboard(), []);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // The browser would zoom the page, toolbars and all. Ctrl + plus is no
+      // text either, so it works while a field has the focus.
+      const zoom = e.defaultPrevented ? null : zoomCommand(e);
+      const elsewhere = e.shiftKey && !e.metaKey && !e.ctrlKey ? isTypingKeyEvent(e) : inHostPopup(document.activeElement);
+      if (zoom && !elsewhere && fillsWindow()) {
+        e.preventDefault();
+        zoom();
+        return;
+      }
       if (isTypingKeyEvent(e)) return;
       // View-only: no editing shortcuts (delete/undo/redo/copy/paste/tools/
       // rotate/mirror). Space-to-pan lives in useViewport and is unaffected.

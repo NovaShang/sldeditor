@@ -64,21 +64,23 @@ import type {
 import {
   newAnnotationId,
   newBusId,
-  newJunctionId,
   newPlacedElement,
   wireIdFromEnds,
 } from './id-allocator';
 import { normalizePath } from '../model/wire-path';
 import { arrange, type ArrangeOp } from './arrange';
 import { autoArranged } from './auto-arrange';
-import { busReaching, duplicateOffset, pasteOffset, withCopies, type ClipboardData, type Copied } from './copies';
+import { beside, busReaching, duplicateOffset, pasteOffset, withCopies, type ClipboardData, type Copied } from './copies';
 import { keepPlaces } from './keep-places';
 import { withKind, type KindChange } from './replace-kind';
 import { showEditedBus } from './bus-label';
+import { withoutJunctions } from './close-junctions';
 import { DELETE_CLOSES_WIRE, healSeries } from './series';
 import { annotationKind, clampSymbolScale } from '../model';
 import { numberWiresByPotential } from '../model/wire-numbers';
-import { isCircuitDiagram } from '../model/diagram-type';
+import { diagramTypeOf, isCircuitDiagram } from '../model/diagram-type';
+import { useHostActions } from '../hooks/use-host-actions';
+import { t } from '../i18n';
 import {
   SHEET_GAP_MM,
   UNITS_PER_MM,
@@ -98,12 +100,13 @@ import {
   type TitleBlockShared,
 } from '../model/sheet';
 import { computeContentBbox } from '../lib/export-image';
-import { sheetContentIds } from '../canvas/sheet-hit';
+import { ENCLOSURE_CARRIES, sheetContentIds, withCarried } from '../canvas/sheet-hit';
 import { familyOf } from '../lib/kind-families';
 import { endOwner, translateManualWirePaths } from './group-move';
 import { planSheetFit, sheetContentBox, type PrintPlan } from '../lib/print-check';
-import { withMergedJunction, withNewWire, withWireEnd, type WireEndSpec } from './connect-wire';
-import { connectTouchingPins } from './touching-pins';
+import { withJunction, withJunctionOnWire, withMergedJunction, withNewWire, withWireEnd, type WireEndSpec } from './connect-wire';
+import { wireAt } from './crossing';
+import { connectionAt, connectTouchingPins, mayGoOn } from './touching-pins';
 import { pruneOrphanedJunctions } from './prune-junctions';
 import { pruneStaleLayout } from '../model/stale-layout';
 import { removeBindingsForTargets } from '../runtime/bindings';
@@ -379,7 +382,8 @@ export interface EditorState {
    *  annotations — in one undo entry. The wire a device sat in is closed again
    *  unless `closeWires` says otherwise (default: `DELETE_CLOSES_WIRE`), and
    *  only where that is safe (`close-safe`). True when a wire was left open
-   *  for that reason. */
+   *  for that reason. A junction leaves the wires that run through it; one
+   *  where nothing but different cables meet stays (`close-junctions`). */
   deleteSelection: (opts?: { closeWires?: boolean }) => boolean;
   /** Drop a single wire by id. */
   deleteSelectedWire: () => void;
@@ -426,8 +430,14 @@ export interface EditorState {
     rot?: 0 | 90 | 180 | 270,
   ) => BusId;
   /** Drop a free-standing junction (point connection node) at `at`. */
-  addJunction: (at: [number, number]) => JunctionId;
+  /** A junction at `at`; with `onWire`, tapped into that wire there. It joins
+   *  every wire through that spot. Where there is a connection point already
+   *  the wires join that one, and its ref comes back. */
+  addJunction: (at: [number, number], onWire?: WireId) => JunctionId;
   updateJunction: (id: JunctionId, patch: Partial<Junction>) => void;
+  /** Move junction `id` onto wire `onWire` at `at`, where it joins every wire
+   *  that runs there. */
+  putJunctionOnWire: (id: JunctionId, onWire: WireId, at: [number, number]) => void;
   /**
    * Fold a junction into another connection point: every wire that ended at
    * the junction now ends at `target` (re-routed), and the junction goes. A
@@ -602,6 +612,14 @@ function withoutObjects(
   closeWires = DELETE_CLOSES_WIRE,
   said: { leftOpen?: boolean } = {},
 ): DiagramFile {
+  // A joint taken out leaves the wires that run through it.
+  if (closeWires && [...ids].some((id) => internal.junctions.has(id))) {
+    const { diagram, kept } = withoutJunctions(d, internal, ids);
+    ids = new Set([...ids].filter((id) => !kept.includes(id)));
+    if (diagram !== d && [...ids].some((id) => !internal.junctions.has(id))) internal = compile(diagram);
+    d = diagram;
+    if (ids.size + annIds.size === 0) return d;
+  }
   // A device taken out of a conductor closes it back up, pole by pole — the
   // inverse of dropping one onto a wire.
   const healed = closeWires ? healSeries(d, internal, ids) : { wires: [], junctions: [], leftOpen: false };
@@ -745,17 +763,38 @@ function drawingBox(
   return Number.isFinite(b.minX) && b.maxX > b.minX ? b : null;
 }
 
-/** What a new sheet's title block starts with: the drawing's own title and
- *  today's date. Both are ordinary text, there to be changed. */
-function newSheetFields(d: DiagramFile): Pick<Sheet, 'title' | 'date'> {
-  const title = d.meta?.title?.trim();
+/** The text fields of a sheet: empty text clears them. */
+const SHEET_TEXT = ['title', 'number', 'date', 'scaleText', 'sheetNo'] as const;
+
+/** Today as the title block writes it. */
+export function today(): string {
   const now = new Date();
   const two = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+/** The document with a new sheet, its title block filled with what is certain:
+ *  the project (the host knows its name), what the drawing is called or is,
+ *  today's date and that a schematic has no scale. All of it is ordinary text,
+ *  there to be changed. */
+function withNewSheet(d: DiagramFile, sheet: Sheet): DiagramFile {
+  const tb = d.meta?.titleBlock;
+  const project = tb?.project ?? useHostActions.getState().projectName?.trim();
+  const named = d.meta?.title?.trim();
+  const title =
+    named && named !== project ? named : t(diagramTypeOf(d) === 'circuit' ? 'sheet.titleCircuit' : 'sheet.titleSld');
+  const filled: Sheet = { ...sheet, title, date: today(), scaleText: t('sheet.scaleNone') };
   return {
-    ...(title ? { title } : {}),
-    date: `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`,
+    ...d,
+    sheets: [...(d.sheets ?? []), filled],
+    // The look of sheets that are there already is not this one's business.
+    ...(d.sheets?.length ? {} : { meta: { ...d.meta, titleBlock: { ...tb, ...(project ? { project } : {}), fit: true } } }),
   };
 }
+
+/** From its first edit on, a title block sets long text to fit its cell. */
+const withFittedTitleBlock = (d: DiagramFile): DiagramFile =>
+  d.meta?.titleBlock?.fit ? d : { ...d, meta: { ...d.meta, titleBlock: { ...d.meta?.titleBlock, fit: true } } };
 
 /** The wires on one electrical node: what `deleteSelectedNode` takes away,
  *  and the count the right-click menu announces before it does. */
@@ -804,6 +843,13 @@ function withSheetMoved(d: DiagramFile, internal: InternalModel, id: string, [dx
     ),
   };
 }
+
+/** What a copy of the selection takes: with an enclosure, what is in it, as
+ *  when it is moved. */
+const toCopy = (s: Pick<EditorState, 'diagram' | 'internal' | 'selection' | 'selectedAnnotations'>) =>
+  ENCLOSURE_CARRIES
+    ? withCarried(s.diagram, s.internal, s.selection, s.selectedAnnotations)
+    : { elements: s.selection, annotations: s.selectedAnnotations };
 
 /** The selection as a clipboard; null when nothing that can be copied is
  *  selected. */
@@ -925,11 +971,19 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         base = busReaching(base, internal, bus, now, onBus(d.wires ?? [], bus));
       }
       made = withCopies(base, clip, by, taps);
-      return made.diagram;
+      // A dot set down on a wire joins it, as by the junction tool.
+      return [...made.ids.values()].reduce((now, id) => {
+        const at = now.junctions?.find((j) => j.id === id)?.layout?.at;
+        if (!at || now.wires?.some((w) => w.ends.includes(id))) return now;
+        const spec = wireAt(d, internal, at);
+        return spec && mayGoOn(internal, now, id, spec) ? withJunctionOnWire(now, internal, id, spec) : now;
+      }, made.diagram);
     });
     const { ids, annotations } = made as unknown as Copied;
+    // A dot that landed on another one is that one now.
+    const { internal: after } = get();
     set({
-      selection: [...ids.values()],
+      selection: [...ids.values()].filter((id) => after.elements.has(id) || after.buses.has(id) || after.junctions.has(id)),
       selectedAnnotations: annotations,
       selectedWire: null,
       selectedNode: null,
@@ -1117,8 +1171,9 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
       wireFromTerminal: tool === 'wire' ? cur.wireFromTerminal : null,
       wireDragFrom: tool === 'wire' ? cur.wireDragFrom : null,
       placeFromTerminal: tool === 'place' ? cur.placeFromTerminal : null,
-      placeTemplate:
-        tool === 'place' && cur.placeTemplate?.kind === placeKind ? cur.placeTemplate : null,
+      // "Add contact" is over as soon as a tool is chosen; `armContact` sets it
+      // after this.
+      placeTemplate: null,
       annotationDraft: null,
     });
   },
@@ -1230,8 +1285,16 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   setEditingAnnotation: (id) =>
     set({
       editingAnnotation: id,
-      selectedAnnotations: id ? [id] : get().selectedAnnotations,
-      editingElement: id ? null : get().editingElement,
+      ...(id
+        ? {
+            selectedAnnotations: [id],
+            selection: [],
+            selectedWire: null,
+            selectedNode: null,
+            selectedSheet: null,
+            editingElement: null,
+          }
+        : {}),
       // Cell targeting is per-edit-session; the caller re-sets it when
       // entering a table cell right after this.
       editingCell: null,
@@ -1250,8 +1313,9 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     }),
 
   copySelection: () => {
-    const { selection, selectedAnnotations, diagram, internal } = get();
-    const clipboard = snapshot(diagram, internal, selection, selectedAnnotations);
+    const { diagram, internal } = get();
+    const { elements, annotations } = toCopy(get());
+    const clipboard = snapshot(diagram, internal, elements, annotations);
     if (clipboard) set({ clipboard, clipboardPasteIndex: 0 });
   },
 
@@ -1259,6 +1323,10 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     const { selection, selectedAnnotations } = get();
     if (selection.length === 0 && selectedAnnotations.length === 0) return false;
     get().copySelection();
+    // All that went on the clipboard goes: left behind, the devices of an
+    // enclosure would be there twice after a paste.
+    const { elements, annotations } = toCopy(get());
+    get().setSelection(elements, annotations);
     return get().deleteSelection();
   },
 
@@ -1269,13 +1337,14 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     const step = clipboardPasteIndex + 1;
     const by: [number, number] = opts?.at
       ? pasteOffset(clipboard, diagram, internal, opts.at, opts.grid ?? 10, opts.pointed)
-      : [PASTE_OFFSET * step, PASTE_OFFSET * step];
+      : beside(clipboard, diagram, internal, [PASTE_OFFSET * step, PASTE_OFFSET * step]);
     put(clipboard, by);
     set({ clipboardPasteIndex: step });
   },
 
   duplicateSelection: () => {
-    const { selection, selectedAnnotations, diagram, internal } = get();
+    const { diagram, internal } = get();
+    const { elements: selection, annotations: selectedAnnotations } = toCopy(get());
     const clip = snapshot(diagram, internal, selection, selectedAnnotations);
     if (!clip) return;
     // The copy the last duplicate made, still selected. If it was moved since,
@@ -1417,11 +1486,14 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
       by[0] || by[1]
         ? edited(base, baseModel, (d) => {
             if (selectedSheet) return withSheetMoved(d, baseModel, selectedSheet, by);
-            const deltas = new Map(selection.map((id) => [id, by]));
-            const moved = applyMoves(d, baseModel, deltas, new Map(selectedAnnotations.map((id) => [id, by])));
+            const all = ENCLOSURE_CARRIES
+              ? withCarried(d, baseModel, selection, selectedAnnotations)
+              : { elements: selection, annotations: selectedAnnotations };
+            const deltas = new Map(all.elements.map((id) => [id, by]));
+            const moved = applyMoves(d, baseModel, deltas, new Map(all.annotations.map((id) => [id, by])));
             // Pins that meet connect, as when they are dragged there. No pull
             // onto a pin: a press goes one step and no further.
-            const met = connectTouchingPins(baseModel, moved, selection);
+            const met = connectTouchingPins(baseModel, moved, all.elements);
             joined = met.points;
             return met.diagram;
           })
@@ -1448,9 +1520,10 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   deleteSelection: (opts) => {
     const { selection, selectedAnnotations } = get();
     if (selection.length === 0 && selectedAnnotations.length === 0) return false;
-    const { internal } = get();
+    const { internal, diagram } = get();
     const said: { leftOpen?: boolean } = {};
     get().dispatch((d) => withoutObjects(d, internal, new Set(selection), new Set(selectedAnnotations), opts?.closeWires, said));
+    if (get().diagram === diagram) return false;
     set({
       selection: [],
       selectedAnnotations: [],
@@ -1690,11 +1763,12 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         layout: { ...(d.layout ?? {}), [id]: { at } },
       };
     });
-    set({ selection: [id] });
+    get().setSelection([id]);
     return id;
   },
 
   addBus: (at, span, rot) => {
+    const { internal } = get();
     const id = newBusId(get().diagram);
     get().dispatch((d) => {
       const bus: Bus = {
@@ -1703,23 +1777,26 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         ...(isCircuitDiagram(d) ? {} : { showName: true }),
         layout: rot !== undefined ? { at, span, rot } : { at, span },
       };
-      return {
-        ...d,
-        buses: [...(d.buses ?? []), bus],
-      };
+      // Drawn over pins it joins them, as a device moved onto it does.
+      return connectTouchingPins(internal, { ...d, buses: [...(d.buses ?? []), bus] }, [id]).diagram;
     });
-    set({ selection: [id] });
+    get().setSelection([id]);
     return id;
   },
 
-  addJunction: (at) => {
-    const id = newJunctionId(get().diagram);
-    get().dispatch((d) => {
-      const junction: Junction = { id, layout: { at } };
-      return { ...d, junctions: [...(d.junctions ?? []), junction] };
-    });
-    set({ selection: [id] });
+  addJunction: (at, onWire) => {
+    const { diagram: d, internal } = get();
+    const there = onWire ? undefined : connectionAt(internal, at);
+    const spec = onWire ? { onWire, at } : (wireAt(d, internal, at) ?? (there ? { end: there } : { junctionAt: at }));
+    const { diagram, id } = withJunction(d, internal, spec);
+    if (diagram !== d) get().dispatch(() => diagram);
+    get().setSelection([endOwner(id)]);
     return id;
+  },
+
+  putJunctionOnWire: (id, onWire, at) => {
+    const { internal } = get();
+    get().dispatch((d) => withJunctionOnWire(d, internal, id, { onWire, at }));
   },
 
   updateJunction: (id, patch) => {
@@ -1770,7 +1847,6 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         orientation,
         at: [Math.round(r.x + r.w + SHEET_GAP_MM * UNITS_PER_MM * scale), Math.round(r.y)],
         ...(scale !== 1 ? { scale } : {}),
-        ...newSheetFields(diagram),
       };
     } else {
       // First page: frame what is already drawn, enlarging the frame (never
@@ -1778,21 +1854,24 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
       const box = drawingBox(diagram, internal);
       const scale = box ? fitScale(box.maxX - box.minX, box.maxY - box.minY, paper, orientation) : 1;
       const at = sheetAroundBox(box ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 }, paper, orientation, scale);
-      sheet = { id, paper, orientation, at, ...(scale !== 1 ? { scale } : {}), ...newSheetFields(diagram) };
+      sheet = { id, paper, orientation, at, ...(scale !== 1 ? { scale } : {}) };
     }
-    get().dispatch((d) => ({ ...d, sheets: [...(d.sheets ?? []), sheet] }));
+    get().dispatch((d) => withNewSheet(d, sheet));
     get().setSelectedSheet(id);
     return id;
   },
 
   updateSheet: (id, patch) => {
-    get().dispatch((d) => ({
+    const text = SHEET_TEXT.some((k) => k in patch);
+    get().dispatch((old) => {
+      const d = text ? withFittedTitleBlock(old) : old;
+      return {
       ...d,
       sheets: (d.sheets ?? []).map((sh) => {
         if (sh.id !== id) return sh;
         const next: Sheet = { ...sh, ...patch, id };
         // Empty text clears the field rather than storing "".
-        for (const k of ['title', 'number', 'date', 'scaleText'] as const) {
+        for (const k of SHEET_TEXT) {
           if (next[k] === '' || next[k] === undefined) delete next[k];
         }
         if (next.scale !== undefined) {
@@ -1802,7 +1881,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         }
         return next;
       }),
-    }));
+      };
+    });
   },
 
   removeSheet: (id, contents = 'keep') => {
@@ -1860,15 +1940,30 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     const scope = sheets.length === 1 ? null : sheet;
     const paper = opts?.paper ?? sheet.paper;
     const current = diagram.meta?.labelFontSize ?? DEFAULT_LABEL_FONT;
-    const fit = planSheetFit(diagram, internal, scope, {
+    const planned = planSheetFit(diagram, internal, scope, {
       paper,
       orientation: opts?.orientation ?? sheet.orientation,
       prefer: sheet.orientation,
       labelFontSize: current,
       labels: opts?.labels,
     });
-    if (!fit) return null;
-    const labelFontSize = fit.labelFontSize;
+    if (!planned) return null;
+    const { labelFontSize } = planned;
+    // Larger labels may step aside for each other: the frame goes round them
+    // where they will be.
+    const grown =
+      labelFontSize === undefined
+        ? null
+        : edited(diagram, internal, (d) => ({ ...d, meta: { ...d.meta, labelFontSize } }));
+    const fit = {
+      ...planned,
+      ...(grown &&
+        planSheetFit(grown.diagram, grown.internal, scope, {
+          paper,
+          orientation: planned.orientation,
+          labelFontSize: labelFontSize!,
+        })),
+    };
     get().dispatch((d) => {
       const next: DiagramFile = {
         ...d,
@@ -1898,7 +1993,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     const id = old?.id ?? nextSheetId(sheets);
     get().dispatch((d) => {
       const next: Sheet = {
-        ...(old ?? { id, ...newSheetFields(d) }),
+        ...(old ?? { id }),
         paper: plan.paper,
         orientation: plan.orientation,
         at: plan.at,
@@ -1907,11 +2002,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
       if (next.scale === 1) delete next.scale;
       const meta: DiagramMeta = { ...d.meta, labelFontSize: plan.labelFontSize };
       if (plan.labelFontSize === DEFAULT_LABEL_FONT) delete meta.labelFontSize;
-      return {
-        ...d,
-        sheets: old ? (d.sheets ?? []).map((sh) => (sh.id === id ? next : sh)) : [...(d.sheets ?? []), next],
-        meta,
-      };
+      if (!old) return withNewSheet({ ...d, meta }, next);
+      return { ...d, sheets: (d.sheets ?? []).map((sh) => (sh.id === id ? next : sh)), meta };
     });
     get().setSelectedSheet(id);
     return id;
@@ -1920,7 +2012,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   updateTitleBlock: (patch) => {
     get().dispatch((d) => {
       // `labels` / `hidden` in a patch replace the whole setting, not merge.
-      const tb: TitleBlockShared = normalizeTitleBlockFields({ ...d.meta?.titleBlock, ...patch });
+      const text = Object.keys(patch).some((k) => k !== 'labels' && k !== 'hidden');
+      const tb: TitleBlockShared = normalizeTitleBlockFields({ ...d.meta?.titleBlock, ...patch, ...(text ? { fit: true } : {}) });
       for (const k of Object.keys(tb) as (keyof TitleBlockShared)[]) {
         if (!tb[k]) delete tb[k];
       }
@@ -1964,7 +2057,16 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   },
 
   connectWire: (from, to, opts) => {
-    get().dispatch((d) => withNewWire(d, from, to, opts).diagram);
+    let made: WireId | null = null;
+    const { internal } = get();
+    get().dispatch((d) => {
+      const next = withNewWire(d, from, to, { ...opts, model: internal });
+      made = next.wireId;
+      return next.diagram;
+    });
+    // Like anything else a tool has drawn. A wire pulled from what is selected
+    // leaves that selected, for the next one.
+    if (made && get().activeTool === 'wire') get().setSelectedWire(made);
   },
 
   reconnectWire: (id, k, to) => {
@@ -2101,10 +2203,20 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     }
     const trimmed = past.length >= HISTORY_LIMIT ? past.slice(1) : past;
     set({ past: [...trimmed, gestureBase], future: [], gestureBase: null });
+    // A busbar stretched over pins joins them, in the same step.
+    const was = new Map((gestureBase.buses ?? []).map((b) => [b.id, b.layout]));
+    const stretched = (diagram.buses ?? []).filter((b) => was.has(b.id) && was.get(b.id) !== b.layout).map((b) => b.id);
+    if (!stretched.length) return;
+    const joined = edited(diagram, get().internal, (d) => {
+      const r = connectTouchingPins(compile(gestureBase), d, stretched);
+      return r.points.length ? r.diagram : d;
+    });
+    if (joined) set(joined);
   },
 
   updateBus: (id, patch) => {
-    get().dispatch(busMutator(id, patch, () => get().internal));
+    const { internal } = get();
+    get().dispatch((d) => connectTouchingPins(internal, busMutator(id, patch, () => internal)(d), [id]).diagram);
   },
 
   previewBus: (id, patch) => {

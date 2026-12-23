@@ -16,7 +16,7 @@
 import type { Wire, WireEnd, WireId } from '../model';
 import { avoidRoute, type RouteEnd } from './avoid-route';
 import type { InternalModel } from './internal-model';
-import { addRuns, buildScene, conflictCount, pathConflicts, standsClear, type Pt, type Rect, type Scene } from './wire-clearance';
+import { addRuns, addTaps, buildScene, conflictCount, pathConflicts, standsClear, type Pt, type Rect, type Scene } from './wire-clearance';
 
 export interface WireRoute {
   wireId: WireId;
@@ -56,6 +56,8 @@ export function routeWires(
   if (routes.size === 0) return { routes, unclear };
   const scene = buildScene(model, labelBoxes);
   const node = (w: Wire) => model.terminalToNode.get(w.ends[0]);
+  for (const { wire, path } of settled) addTaps(scene, path, node(wire));
+  for (const wire of wires) addTaps(scene, routes.get(wire.id) ?? [], node(wire));
   for (const { wire, path, late } of settled) if (!late) addRuns(scene, path, node(wire));
   const blocked: Wire[] = [];
   for (const wire of wires) {
@@ -93,6 +95,8 @@ function isBetter(scene: Scene, plain: readonly Pt[], way: readonly Pt[], wire: 
   const was = pathConflicts(scene, plain, wire.ends);
   const is = pathConflicts(scene, way, wire.ends);
   const [before, after] = [conflictCount(was), conflictCount(is)];
+  // A dot says "joined": any way that keeps clear of it is better.
+  if (is.dots < was.dots && after < before) return true;
   if (after < before) {
     return was.symbols.size > 0 || (isStepAside(plain, way, 1) && standsClear(scene, way, wire.ends));
   }

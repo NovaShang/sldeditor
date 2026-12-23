@@ -9,6 +9,7 @@ import { applyTheme, type Theme } from './hooks/use-theme';
 import { useHostActions, type HealthEvent, type HostMenuItem } from './hooks/use-host-actions';
 import { usePrintDrawing } from './hooks/use-print-drawing';
 import { useToolUseReporter, type ToolUseEvent } from './hooks/use-tool-use';
+import { useNoPageZoom } from './hooks/use-no-page-zoom';
 
 export interface OneLineEditorProps {
   className?: string;
@@ -65,6 +66,9 @@ export interface OneLineEditorProps {
    * originals with `:has([data-ole-unified-bar])`.
    */
   menuItems?: readonly HostMenuItem[];
+  /** The project the drawing belongs to, for the title block of its first
+   *  sheet. Leave it out while it has no name of its own. */
+  projectName?: string;
   /**
    * The browser's Print (Ctrl/Cmd+P) prints the drawing, one page per sheet,
    * instead of the web page around it. On by default; it applies only while
@@ -86,6 +90,7 @@ export function OneLineEditor({
   onExportSheet,
   onToolUse,
   menuItems,
+  projectName,
   printDrawing = true,
 }: OneLineEditorProps) {
   useToolUseReporter(onToolUse, readOnly);
@@ -100,6 +105,10 @@ export function OneLineEditor({
       menuItems: readOnly ? NO_ITEMS : (menuItems ?? NO_ITEMS),
     });
   }, [onCreateComponent, onHealthEvent, onExportSheet, menuItems, readOnly]);
+
+  useEffect(() => {
+    useHostActions.getState().setHostActions({ projectName: projectName ?? null });
+  }, [projectName]);
 
   // Keep the store's view-only flag in sync with the prop. Declared before the
   // seed effect so it runs first (effect order = declaration order) — by the
@@ -165,6 +174,7 @@ export function OneLineEditor({
   }, []);
 
   useKeyboardShortcuts();
+  useNoPageZoom(rootRef);
 
   return (
     <div ref={rootRef} className={`ole-root ${className ?? 'h-full w-full'}`}>

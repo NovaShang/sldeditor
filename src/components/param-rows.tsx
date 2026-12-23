@@ -8,6 +8,8 @@ import { useState } from 'react';
 import { libraryById } from '../element-library';
 import { useT, type LocaleKey } from '../i18n';
 import { paramName, useLibT } from '../i18n/library';
+import { continuationSheetRefs } from '../lib/element-labels';
+import { isContinuation } from '../lib/kind-families';
 import { unlistedParams } from '../lib/param-labels';
 import { splitUnit } from '../lib/number-entry';
 import { inWords, isPossible, likelyMeant, readRating, unitChoices, voltagesOf } from '../lib/param-entry';
@@ -58,6 +60,13 @@ function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: 
   const t = useT();
   const paramLabel = useParamLabel();
   const label = paramLabel(targets[0].kind, field);
+  // "→ 2/3": what an off-page connector prints while this is empty.
+  const [first] = targets;
+  const goesTo = useEditorStore((s) =>
+    field.name === 'target' && targets.length === 1 && isContinuation(first.kind)
+      ? continuationSheetRefs(s.internal.elements.values(), s.internal.layout, s.diagram.sheets).get(first.id)
+      : undefined,
+  );
   const values = targets.map((x) => valueIn(field, x));
   const mixed = values.some((v) => v !== values[0]);
   const own = mixed ? undefined : values[0];
@@ -186,7 +195,7 @@ function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: 
     <TextRow
       label={label}
       value={own === undefined ? '' : String(own)}
-      placeholder={mixed ? t('props.mixed') : field.conductor && (field.conductor === 'ansi' ? 'AWG / kcmil' : 'mm²')}
+      placeholder={mixed ? t('props.mixed') : goesTo ? goesTo : field.conductor && (field.conductor === 'ansi' ? 'AWG / kcmil' : 'mm²')}
       unit={field.unit}
       onCommit={(v) => commit(v.trim() === '' ? undefined : v.trim())}
     />

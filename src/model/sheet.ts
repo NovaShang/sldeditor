@@ -21,9 +21,16 @@
  * convention the old annotation frame used, so its sizes carry over.
  */
 
+import { regionOf } from './region';
 import type { Annotation, DiagramFile } from './types';
 
-export type PaperId = 'a4' | 'a3' | 'a2' | 'a1';
+export type PaperId =
+  | 'a4' | 'a3' | 'a2' | 'a1'
+  | 'letter' | 'legal' | 'tabloid' | 'ansi-c' | 'ansi-d' | 'ansi-e'
+  | 'arch-b' | 'arch-c' | 'arch-d' | 'arch-e1' | 'arch-e';
+/** Papers people choose between: ISO 216 A sizes, the US ANSI sizes (Letter
+ *  and Tabloid are A and B) and the US architectural ones. */
+export type PaperSeries = 'iso' | 'ansi' | 'arch';
 export type SheetOrientation = 'landscape' | 'portrait';
 
 export interface Sheet {
@@ -45,6 +52,18 @@ export interface Sheet {
    *  enlargement above is NOT written here: on a schematic it is a plot
    *  factor, not a drawing scale, and printing "1:1.5" would mislead. */
   scaleText?: string;
+  /** Typed over the automatic "2 of 5" (an "E-101"). Absent = automatic. */
+  sheetNo?: string;
+}
+
+/** A picture in the title block. It is stored in the drawing itself, so it is
+ *  there wherever the drawing is opened; see `titleBlockLogo`. */
+export interface TitleBlockLogo {
+  /** `data:image/png;base64,…` or jpeg. Nothing else is drawn. */
+  src: string;
+  /** Pixel size, for its proportions. */
+  w: number;
+  h: number;
 }
 
 /** Title-block fields shared by every sheet of the document (`meta.titleBlock`). */
@@ -53,6 +72,15 @@ export interface TitleBlockShared {
   client?: string;
   designer?: string;
   checker?: string;
+  /** Whose drawing it is. With this or a logo the title block has one more
+   *  field, on its left; without either it is as it always was. */
+  company?: string;
+  logo?: TitleBlockLogo;
+  /**
+   * Text too long for its cell is set smaller, then on two lines. Set by the
+   * first edit of a title block, so that one nobody touches keeps its look.
+   */
+  fit?: boolean;
   /**
    * Captions that replace the built-in, translated field names on every
    * sheet — "Elaborado por" for "Designed". Absent or empty = built-in.
@@ -87,6 +115,9 @@ export const TITLE_BLOCK_FIELDS = [
 /** A title-block field: the typed ones plus the automatic "sheet n of N". */
 export type TitleBlockField = (typeof TITLE_BLOCK_FIELDS)[number];
 
+/** What can be typed into on the sheet itself, in Tab order. */
+export type TitleBlockCell = TitleBlockField | 'company';
+
 export function isTitleBlockField(v: unknown): v is TitleBlockField {
   return typeof v === 'string' && (TITLE_BLOCK_FIELDS as readonly string[]).includes(v);
 }
@@ -116,18 +147,122 @@ export function normalizeTitleBlockFields(tb: TitleBlockShared): TitleBlockShare
 export const UNITS_PER_MM = 96 / 25.4;
 export const MM_PER_UNIT = 25.4 / 96;
 
-/** Landscape [width, height], mm (ISO 216). Portrait swaps them. */
-export const PAPER_MM: Record<PaperId, readonly [number, number]> = {
-  a4: [297, 210],
-  a3: [420, 297],
-  a2: [594, 420],
-  a1: [841, 594],
-};
-export const PAPER_ORDER: readonly PaperId[] = ['a4', 'a3', 'a2', 'a1'];
-export const PAPER_LABEL: Record<PaperId, string> = { a4: 'A4', a3: 'A3', a2: 'A2', a1: 'A1' };
+const IN = 25.4;
 
-/** Border inset, mm. 10 all round is the common minimum on ISO 5457 sheets. */
+/** Everything a paper decides about a sheet. */
+interface PaperSpec {
+  label: string;
+  series: PaperSeries;
+  /** Landscape [width, height], mm. Portrait swaps them. */
+  mm: readonly [number, number];
+  title: TitleBlockSize;
+}
+
+interface TitleBlockSize {
+  /** Column widths, mm: label, value, label, value. */
+  cols: readonly [number, number, number, number];
+  row: number;
+  /** Text sizes, mm (font size, not cap height). */
+  label: number;
+  value: number;
+  /** Width of the company field, when there is one. */
+  company: number;
+}
+
+/** 180 mm wide, as ISO 7200 has it. */
+const TITLE_ISO: TitleBlockSize = { cols: [20, 70, 20, 70], row: 7, label: 2.2, value: 3, company: 40 };
+/** ASME Y14.1, Fig. 5-1 (sizes A to C): 6.25 x 2.00 in. Values 0.12 in high. */
+const TITLE_US_SMALL: TitleBlockSize = {
+  cols: [0.75 * IN, 2.375 * IN, 0.75 * IN, 2.375 * IN], row: 0.4 * IN, label: 2.2, value: 0.12 * IN, company: 1.5 * IN,
+};
+/** Fig. 5-2 (size D and larger): 7.62 x 2.50 in. */
+const TITLE_US_LARGE: TitleBlockSize = {
+  cols: [0.94 * IN, 2.87 * IN, 0.94 * IN, 2.87 * IN], row: 0.5 * IN, label: 2.75, value: 0.15 * IN, company: 2 * IN,
+};
+
+const iso = (label: string, w: number, h: number): PaperSpec => ({ label, series: 'iso', mm: [w, h], title: TITLE_ISO });
+const us = (label: string, series: PaperSeries, wIn: number, hIn: number): PaperSpec => ({
+  label,
+  series,
+  mm: [wIn * IN, hIn * IN],
+  title: hIn >= 22 ? TITLE_US_LARGE : TITLE_US_SMALL,
+});
+
+const PAPERS: Record<PaperId, PaperSpec> = {
+  a4: iso('A4', 297, 210),
+  a3: iso('A3', 420, 297),
+  a2: iso('A2', 594, 420),
+  a1: iso('A1', 841, 594),
+  letter: us('Letter', 'ansi', 11, 8.5),
+  legal: us('Legal', 'ansi', 14, 8.5),
+  tabloid: us('Tabloid', 'ansi', 17, 11),
+  'ansi-c': us('ANSI C', 'ansi', 22, 17),
+  'ansi-d': us('ANSI D', 'ansi', 34, 22),
+  'ansi-e': us('ANSI E', 'ansi', 44, 34),
+  'arch-b': us('ARCH B', 'arch', 18, 12),
+  'arch-c': us('ARCH C', 'arch', 24, 18),
+  'arch-d': us('ARCH D', 'arch', 36, 24),
+  'arch-e1': us('ARCH E1', 'arch', 42, 30),
+  'arch-e': us('ARCH E', 'arch', 48, 36),
+};
+const spec = (paper: PaperId): PaperSpec => PAPERS[paper] ?? PAPERS.a4;
+const byPaper = <T>(get: (s: PaperSpec) => T) =>
+  Object.fromEntries(Object.entries(PAPERS).map(([id, s]) => [id, get(s)])) as Record<PaperId, T>;
+
+export const PAPER_MM: Record<PaperId, readonly [number, number]> = byPaper((s) => s.mm);
+/** ISO first, each series from small to large. */
+export const PAPER_ORDER: readonly PaperId[] = Object.keys(PAPERS) as PaperId[];
+export const PAPER_LABEL: Record<PaperId, string> = byPaper((s) => s.label);
+
+export function isPaperId(v: unknown): v is PaperId {
+  return typeof v === 'string' && Object.hasOwn(PAPERS, v);
+}
+export const paperSeries = (paper: PaperId): PaperSeries => spec(paper).series;
+/** US papers are measured in inches, and so is what is printed on them. */
+export const isInchPaper = (paper: PaperId): boolean => spec(paper).series !== 'iso';
+
+/** "11 × 17 in", "297 × 420 mm": the short side first, as both are said. */
+export function paperSizeText(paper: PaperId): string {
+  const [long, short] = spec(paper).mm;
+  return isInchPaper(paper) ? `${+(short / IN).toFixed(2)} × ${+(long / IN).toFixed(2)} in` : `${short} × ${long} mm`;
+}
+
+/** The papers of a series, small to large; those larger than `paper` follow
+ *  it. Legal is as high as Letter, so it is not a step up. */
+export function largerPapers(paper: PaperId): PaperId[] {
+  const same = PAPER_ORDER.filter((p) => paperSeries(p) === paperSeries(paper) && (p !== 'legal' || paper === 'legal'));
+  return same.slice(same.indexOf(paper));
+}
+
+/** The paper series to offer first: that of the sheets the drawing has, else
+ *  US papers for ANSI symbols and where Letter is what printers hold. */
+export function defaultPaperSeries(d: DiagramFile): PaperSeries {
+  const last = d.sheets?.[d.sheets.length - 1];
+  if (last) return paperSeries(last.paper);
+  return d.meta?.symbolStandard === 'ansi' || usesLetterPaper() ? 'ansi' : 'iso';
+}
+
+/** Every series, the default one first. */
+export function paperSeriesOrder(d: DiagramFile): PaperSeries[] {
+  const first = defaultPaperSeries(d);
+  const all: PaperSeries[] = first === 'iso' ? ['iso', 'ansi', 'arch'] : ['ansi', 'arch', 'iso'];
+  return [first, ...all.filter((s) => s !== first)];
+}
+
+/** Countries on Letter paper (Unicode CLDR, paperSize US-Letter). */
+const LETTER_REGIONS = new Set(['US', 'CA', 'MX', 'BZ', 'CL', 'CO', 'CR', 'GT', 'NI', 'PA', 'PH', 'PR', 'SV', 'VE']);
+
+/** Whether printers here hold Letter paper (`regionOf`). */
+export function usesLetterPaper(languages?: readonly string[], timeZone?: string): boolean {
+  const region = regionOf(languages, timeZone);
+  return region !== undefined && LETTER_REGIONS.has(region);
+}
+
+/** Border inset on ISO paper, mm. 10 all round is the common minimum on ISO
+ *  5457 sheets. */
 export const SHEET_MARGIN_MM = 10;
+/** Border inset of any paper, mm: on US sizes 0.50 in (ASME Y14.1, Table 4-1). */
+export const sheetMarginMm = (paper: PaperId): number => (isInchPaper(paper) ? 0.5 * IN : SHEET_MARGIN_MM);
 /** Gap between sheets placed side by side, mm (times the sheet's scale). */
 export const SHEET_GAP_MM = 20;
 
@@ -150,7 +285,7 @@ export function clampSheetScale(s: unknown): number {
 
 /** Paper size in mm, oriented. */
 export function paperMm(paper: PaperId, orientation: SheetOrientation): [number, number] {
-  const [long, short] = PAPER_MM[paper] ?? PAPER_MM.a4;
+  const [long, short] = spec(paper).mm;
   return orientation === 'portrait' ? [short, long] : [long, short];
 }
 
@@ -170,15 +305,33 @@ export function formatSheetScale(scale: number | undefined): string {
 
 // ── title block geometry (mm at scale 1, bottom-right of the inner border) ──
 
+/** Sizes of the title block on a paper; the constants are those of ISO paper. */
+export const titleBlockSize = (paper: PaperId): TitleBlockSize => spec(paper).title;
 /** Column widths: label, value, label, value. */
-export const TITLE_COLS_MM = [20, 70, 20, 70] as const;
-export const TITLE_ROW_MM = 7;
+export const TITLE_COLS_MM = TITLE_ISO.cols;
+export const TITLE_ROW_MM = TITLE_ISO.row;
 export const TITLE_ROWS = 5;
 export const TITLE_W_MM = TITLE_COLS_MM.reduce((a, b) => a + b, 0);
 export const TITLE_H_MM = TITLE_ROW_MM * TITLE_ROWS;
 /** Text sizes inside the title block, mm (font size, not cap height). */
-export const TITLE_LABEL_FONT_MM = 2.2;
-export const TITLE_VALUE_FONT_MM = 3;
+export const TITLE_LABEL_FONT_MM = TITLE_ISO.label;
+export const TITLE_VALUE_FONT_MM = TITLE_ISO.value;
+/** The company field stands at least this many rows high. */
+export const COMPANY_MIN_ROWS = 3;
+
+/** Longest `TitleBlockLogo.src` that is drawn and stored, characters. A logo
+ *  prints about 36 mm wide; at 300 dpi that takes 10 to 30 KB. */
+export const LOGO_MAX_CHARS = 64 * 1024;
+
+/** The logo to draw, or nothing: a file may hold anything under this name, and
+ *  a shared drawing must not make its reader load something from elsewhere. */
+export function titleBlockLogo(tb: TitleBlockShared | undefined): TitleBlockLogo | undefined {
+  const l = tb?.logo;
+  return l && typeof l.src === 'string' && l.w > 0 && l.h > 0 && l.src.length <= LOGO_MAX_CHARS &&
+    /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(l.src)
+    ? l
+    : undefined;
+}
 
 /**
  * The drawing area a sheet leaves for content: inside the inner border and
@@ -188,8 +341,9 @@ export const TITLE_VALUE_FONT_MM = 3;
 export function sheetContentArea(sheet: Sheet): { x: number; y: number; w: number; h: number } {
   const r = sheetRect(sheet);
   const k = UNITS_PER_MM * clampSheetScale(sheet.scale);
-  const m = SHEET_MARGIN_MM * k;
-  return { x: r.x + m, y: r.y + m, w: r.w - 2 * m, h: r.h - 2 * m - (TITLE_H_MM + 5) * k };
+  const m = sheetMarginMm(sheet.paper) * k;
+  const title = titleBlockSize(sheet.paper).row * TITLE_ROWS;
+  return { x: r.x + m, y: r.y + m, w: r.w - 2 * m, h: r.h - 2 * m - (title + 5) * k };
 }
 
 // ── legibility ───────────────────────────────────────────────────────────
@@ -203,6 +357,18 @@ export const DEFAULT_LABEL_FONT = 7;
  * exactly when a frame is enlarged and the labels shrink on paper.
  */
 export const PRINT_TEXT_MIN_MM = 1.8;
+/** A printed height as it is said for that paper: "1.8 mm", "0.07 in (1.8 mm)".
+ *  Rounded down, so that 1.79 never reads as the 1.8 it misses. */
+export function printedSizeText(mm: number, paper: PaperId, locale?: string): string {
+  const fmt = (v: number, digits: number) =>
+    new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(
+      Math.floor(v * 10 ** digits + 1e-6) / 10 ** digits,
+    );
+  const metric = `${fmt(mm, 1)} mm`;
+  const text = isInchPaper(paper) ? `${fmt(mm / IN, 2)} in (${metric})` : metric;
+  // Kept in one piece inside a line that runs from right to left.
+  return /^(ar|he|fa)\b/.test(locale ?? '') ? `\u2066${text}\u2069` : text;
+}
 /** What "enlarge labels for print" aims for (common minimum on drawings). */
 export const PRINT_TEXT_TARGET_MM = 2.5;
 /** Thinnest printed line the export keeps (mm). */
@@ -375,13 +541,14 @@ export const LEGACY_FRAME_IDS = { border: 'frame_border', inner: 'frame_inner', 
 export function migrateLegacyFrame(d: DiagramFile): DiagramFile {
   if (d.sheets?.length) return d;
   const anns = d.annotations ?? [];
+  const isoPapers = PAPER_ORDER.filter((p) => paperSeries(p) === 'iso');
   const border = anns.find((a) => a.id === LEGACY_FRAME_IDS.border) as
     | (Annotation & { type: 'rect'; size: [number, number] })
     | undefined;
   if (!border || (border as { type?: string }).type !== 'rect') return d;
   const [bw, bh] = border.size;
   let best: { paper: PaperId; orientation: SheetOrientation; err: number } | null = null;
-  for (const paper of PAPER_ORDER) {
+  for (const paper of isoPapers) {
     for (const orientation of ['landscape', 'portrait'] as const) {
       const [w, h] = paperMm(paper, orientation).map((v) => v * UNITS_PER_MM);
       const err = Math.abs(w - bw) / w + Math.abs(h - bh) / h;

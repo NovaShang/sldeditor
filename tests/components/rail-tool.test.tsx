@@ -87,7 +87,7 @@ describe('Rail tool on a circuit diagram', () => {
     expect(button('Busbar')).toBeNull();
     const rail = button('Rail');
     expect(rail).not.toBeNull();
-    expect(rail!.textContent).toContain('B');
+    expect(rail!.textContent).toBe('Rail');
     await act(async () => rail!.click());
     expect(useEditorStore.getState().activeTool).toBe('busbar');
     expect(container.textContent).toContain('drag to draw a supply rail');
@@ -113,11 +113,11 @@ describe('Rail tool on a circuit diagram', () => {
   it('wire and place hints say rail, not bus', async () => {
     await mount(doc(true), <FloatingToolbar />);
     await act(async () => useEditorStore.getState().setActiveTool('place', { placeKind: 'fuse' }));
-    expect(container.textContent).toContain('drag from a terminal / rail');
+    expect(container.textContent).toContain('drag from a pin or rail');
     await act(async () => useEditorStore.getState().setActiveTool('select'));
     await mount(doc(false), <FloatingToolbar />);
     await act(async () => useEditorStore.getState().setActiveTool('place', { placeKind: 'fuse' }));
-    expect(container.textContent).toContain('drag from a terminal / bus');
+    expect(container.textContent).toContain('drag from a pin or bus');
   });
 });
 

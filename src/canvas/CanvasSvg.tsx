@@ -10,40 +10,13 @@
  */
 
 import { useCallback, useEffect, useRef } from 'react';
-import {
-  AlignStartVertical,
-  BoxSelect,
-  Clipboard,
-  Copy,
-  CopyPlus,
-  FlipHorizontal,
-  Redo2,
-  Replace,
-  RotateCw,
-  Scissors,
-  Search,
-  Trash2,
-  Undo2,
-  Unplug,
-} from 'lucide-react';
-import { useContextMenu, type ContextMenuEntry } from '../components/ContextMenu';
-import { addContactItems } from '../components/contact-actions';
-import { requestSheetDelete } from '../components/sheet-delete';
-import { openChangeKind, openQuickInsert } from '../components/quick-insert-state';
-import { arrangeItems } from '../components/arrange-items';
+import { useContextMenu } from '../components/ContextMenu';
 import { useT } from '../i18n';
-import { hasContent } from '../model';
-import { MOD, SHIFT } from '../lib/platform-keys';
-import { arrangeable, useEditorStore, wiresOfNode, type ToolId } from '../store';
-import { cutSelected, deleteSelected } from './delete-selection';
-import { DELETE_CLOSES_WIRE, healSeries } from '../store/series';
+import { useEditorStore, type ToolId } from '../store';
 import { isCoarsePointer } from '../hooks/use-media-query';
 import { useRefitOnRotate } from './useRefitOnRotate';
-import { setViewportApi } from './viewport-bus';
+import { getViewportApi, setViewportApi } from './viewport-bus';
 import { dropElement } from './drop-on-bus';
-import { duplicateHere } from './duplicate';
-import { pasteHere } from './paste';
-import { selectAll } from './select-all';
 import { AnnotationLayer } from './AnnotationLayer';
 import { FreeAnnotationLayer } from './FreeAnnotationLayer';
 import { AnnotationDraftPreview } from './AnnotationDraftPreview';
@@ -63,15 +36,19 @@ import { FlashLayer } from './FlashLayer';
 import { GuideLayer } from './GuideLayer';
 import { SelectionOverlay } from './SelectionOverlay';
 import { SheetLayer } from './SheetLayer';
-import { cancelGesture, isDragging } from './gesture';
+import { cancelGesture, isDragging, TOUCH_SLOP_PX } from './gesture';
 import { hitSheet } from './sheet-hit';
 import { ElementScaleHandles } from './ElementScaleHandles';
 import { HealthLayer } from './HealthLayer';
 import { TerminalLayer } from './TerminalLayer';
 import { WireLayer } from './WireLayer';
+import { JunctionPreview } from './JunctionPreview';
+import { TargetWires } from './TargetWires';
 import { WirePreview } from './WirePreview';
-import { hitAnnotation, hitElement, hitElementLabel, hitNode, hitWire } from './hit-test';
+import { hitAnnotation, hitElement, hitElementLabel, hitNode, hitWire, throughGrip } from './hit-test';
 import { dispatchSyntheticPointerCancel } from './synthetic-pointer-cancel';
+import { menuItems } from './menu-items';
+import { selectionBounds } from './zoom';
 import { exitDrawingState } from './useKeyboardShortcuts';
 import { useHoverHighlight } from './useHoverHighlight';
 import { useTools } from './useTools';
@@ -94,6 +71,15 @@ function pickGridStep(scale: number): number {
     if (w * scale >= MIN_SCREEN_STEP) return w;
   }
   return GRID_STEPS[GRID_STEPS.length - 1];
+}
+
+/** A press in the gap between things that are selected together means them. */
+function insideSelection(clientX: number, clientY: number): boolean {
+  const { selection, selectedAnnotations } = useEditorStore.getState();
+  if (selection.length + selectedAnnotations.length < 2) return false;
+  const b = selectionBounds();
+  const at = getViewportApi()?.screenToSvg(clientX, clientY);
+  return !!b && !!at && at[0] >= b.minX && at[0] <= b.maxX && at[1] >= b.minY && at[1] <= b.maxY;
 }
 
 /** Until the first fit, a frame or two after mounting. */
@@ -136,11 +122,12 @@ export function CanvasSvg() {
   // so the menu's selection-aware items (cut/copy/rotate/etc.) reflect what
   // the user is pointing at. Shared by mouse right-click and touch long-press.
   const openContextMenuAt = useCallback(
-    (clientX: number, clientY: number, target: EventTarget | null) => {
+    (clientX: number, clientY: number, pressed: EventTarget | null) => {
+      const target = throughGrip(pressed);
       const store = useEditorStore.getState();
       if (store.readOnly) return; // view-only: no right-click / long-press menu
       const tool = store.activeTool;
-      if (tool === 'wire' || tool === 'busbar' || tool === 'junction' || (tool === 'place' && store.placeKind)) {
+      if (tool === 'place' ? store.placeKind : tool !== 'select' && tool !== 'pan') {
         exitDrawingState();
         return;
       }
@@ -173,186 +160,15 @@ export function CanvasSvg() {
         }
       }
 
-      const s = useEditorStore.getState();
-      const hasElementSelection = s.selection.length > 0;
-      const hasAnnotationSelection = s.selectedAnnotations.length > 0;
-      // Cut/copy/delete cover both channels; rotate/mirror are element-only.
-      const hasSelection = hasElementSelection || hasAnnotationSelection;
-      const wireId = hasSelection || !hitNode(target) ? null : hitWire(target);
-      // Every wire on the same potential: one busbar's worth of feeders.
-      const groupId = wireId ? hitNode(target) : null;
-      const groupSize = groupId ? wiresOfNode(s.diagram, s.internal, groupId).length : 0;
-      const sheetSelected = s.selectedSheet;
-      const hasClipboard = !!s.clipboard;
-      const selectionIds = new Set(s.selection);
-      const onEmptyCanvas =
-        !annotationId && !elementId && !hitNode(target) && !hitSheet(target);
-      const contactItems: ContextMenuEntry[] =
-        s.selection.length === 1 ? addContactItems(t, s.selection[0]) : [];
-      const hasMovedLabel = [...s.diagram.elements, ...(s.diagram.buses ?? [])].some(
-        (e) => selectionIds.has(e.id) && e.labelOffset !== undefined,
-      );
-      const canAlign = arrangeable(s.diagram, s.internal, s.selection, s.selectedAnnotations).align;
-      const soleDevice =
-        s.selection.length === 1 && !hasAnnotationSelection && s.internal.elements.get(s.selection[0])?.libraryDef
-          ? s.selection[0]
-          : null;
-      const inWire = hasElementSelection && healSeries(s.diagram, s.internal, selectionIds).wires.length > 0;
-      const items: ContextMenuEntry[] = [
-        {
-          label: t('menu.undo'),
-          shortcut: `${MOD}Z`,
-          icon: Undo2,
-          onSelect: () => useEditorStore.getState().undo(),
-          disabled: s.past.length === 0,
-        },
-        {
-          label: t('menu.redo'),
-          shortcut: `${MOD}${SHIFT}Z`,
-          icon: Redo2,
-          onSelect: () => useEditorStore.getState().redo(),
-          disabled: s.future.length === 0,
-        },
-        { type: 'separator' },
-        {
-          label: t('menu.cut'),
-          shortcut: `${MOD}X`,
-          icon: Scissors,
-          onSelect: () => cutSelected(),
-          disabled: !hasSelection,
-        },
-        {
-          label: t('menu.copy'),
-          shortcut: `${MOD}C`,
-          icon: Copy,
-          onSelect: () => useEditorStore.getState().copySelection(),
-          disabled: !hasSelection,
-        },
-        {
-          label: t('menu.paste'),
-          shortcut: `${MOD}V`,
-          icon: Clipboard,
-          onSelect: () => pasteHere([clientX, clientY]),
-          disabled: !hasClipboard,
-        },
-        {
-          label: t('menu.duplicate'),
-          shortcut: `${MOD}D`,
-          icon: CopyPlus,
-          onSelect: duplicateHere,
-          disabled: !hasSelection,
-        },
-        { type: 'separator' },
-        {
-          label: t('menu.rotate'),
-          shortcut: 'R',
-          icon: RotateCw,
-          onSelect: () => useEditorStore.getState().rotateSelection(90),
-          disabled: !hasElementSelection,
-        },
-        {
-          label: t('menu.mirror'),
-          shortcut: 'M',
-          icon: FlipHorizontal,
-          onSelect: () => useEditorStore.getState().mirrorSelection(),
-          disabled: !hasElementSelection,
-        },
-        ...(canAlign
-          ? [
-              {
-                label: t('arrange.menu'),
-                icon: AlignStartVertical,
-                onSelect: () => contextMenu.open(clientX, clientY, arrangeItems(t)),
-              },
-            ]
-          : []),
-        ...(soleDevice
-          ? [
-              {
-                label: t('kind.menu'),
-                icon: Replace,
-                onSelect: () => openChangeKind(soleDevice, clientX, clientY),
-              },
-            ]
-          : []),
-        {
-          label: t('menu.resetLabel'),
-          icon: Undo2,
-          onSelect: () => useEditorStore.getState().resetSelectionLabelOffset(),
-          disabled: !hasMovedLabel,
-        },
-        { type: 'separator' },
-        // Another contact of the device under the cursor (circuit diagrams).
-        ...(contactItems.length > 0
-          ? [...contactItems, { type: 'separator' } as const]
-          : []),
-        // On empty canvas: search the library and drop the pick right here.
-        ...(onEmptyCanvas
-          ? [
-              {
-                label: t('menu.insertSymbol'),
-                shortcut: '/',
-                icon: Search,
-                onSelect: () => openQuickInsert(clientX, clientY),
-              },
-              { type: 'separator' } as const,
-            ]
-          : []),
-        {
-          label: t('menu.selectAll'),
-          shortcut: `${MOD}A`,
-          icon: BoxSelect,
-          onSelect: selectAll,
-          disabled: !hasContent(s.diagram),
-        },
-        { type: 'separator' },
-        {
-          label: wireId ? t('menu.disconnect') : t('menu.delete'),
-          shortcut: 'Del',
-          icon: Trash2,
-          destructive: true,
-          onSelect: () => {
-            const st = useEditorStore.getState();
-            // `deleteSelection` covers the mixed set (elements + annotations)
-            // in one undo entry. A selected sheet is its own channel
-            // (selecting it cleared the others).
-            if (sheetSelected) requestSheetDelete(sheetSelected, { x: clientX, y: clientY });
-            else if (wireId) {
-              st.setSelectedWire(wireId);
-              st.deleteSelectedWire();
-            }
-            else deleteSelected();
-          },
-          disabled: !hasSelection && !wireId && !sheetSelected,
-        },
-        // What Delete does not do by itself (see `DELETE_CLOSES_WIRE`).
-        ...(inWire
-          ? [
-              {
-                label: t(DELETE_CLOSES_WIRE ? 'menu.deleteWithWire' : 'menu.deleteCloseWire'),
-                shortcut: `${SHIFT}Del`,
-                icon: Trash2,
-                destructive: true,
-                onSelect: () => deleteSelected({ closeWires: !DELETE_CLOSES_WIRE }),
-              },
-            ]
-          : []),
-        ...(groupId && groupSize > 1
-          ? [
-              {
-                label: t('menu.disconnectAll', { n: groupSize }),
-                icon: Unplug,
-                destructive: true,
-                onSelect: () => {
-                  const st = useEditorStore.getState();
-                  st.setSelectedNode(groupId);
-                  st.deleteSelectedNode();
-                },
-              },
-            ]
-          : []),
-      ];
-      contextMenu.open(clientX, clientY, items);
+      const nothing = !annotationId && !elementId && !hitNode(target) && !hitSheet(target);
+      const items = menuItems(t, {
+        x: clientX,
+        y: clientY,
+        target,
+        empty: nothing && !insideSelection(clientX, clientY),
+        open: (next) => contextMenu.open(clientX, clientY, next),
+      });
+      if (items.length > 0) contextMenu.open(clientX, clientY, items);
     },
     [contextMenu, t],
   );
@@ -360,7 +176,7 @@ export function CanvasSvg() {
   // Long-press → context menu (touch-only equivalent of right-click). On
   // touch devices there is no right button, so we open the same menu after
   // the user holds a single finger still for ~700ms. The movement threshold
-  // matches PanTool's tap threshold so a slow pan can't accidentally hover
+  // is the one a drag starts at, so a slow pan can't accidentally hover
   // long enough to fire the menu mid-drag. A second touch (pinch) cancels
   // via the synthetic pointercancel from useViewport.
   //
@@ -373,7 +189,6 @@ export function CanvasSvg() {
     const host = hostRef.current;
     if (!host) return;
     const LONG_PRESS_MS = 700;
-    const LONG_PRESS_MOVE_PX = 4;
     let timer: number | undefined;
     let data: { pointerId: number; x: number; y: number; target: EventTarget | null } | null = null;
     const cancel = () => {
@@ -412,7 +227,7 @@ export function CanvasSvg() {
       if (!data || e.pointerId !== data.pointerId) return;
       const dx = e.clientX - data.x;
       const dy = e.clientY - data.y;
-      if (Math.hypot(dx, dy) > LONG_PRESS_MOVE_PX) cancel();
+      if (Math.hypot(dx, dy) >= TOUCH_SLOP_PX) cancel();
     };
     const onEnd = (e: PointerEvent) => {
       if (!data || e.pointerId !== data.pointerId) return;
@@ -510,7 +325,9 @@ export function CanvasSvg() {
           <HealthLayer />
           <TerminalLayer />
           <WireEndHandles />
+          <TargetWires />
           <WirePreview />
+          <JunctionPreview />
           <BusbarPreview />
           <AnnotationDraftPreview />
           <PlaceGhost />

@@ -45,7 +45,9 @@ import {
 } from './annotation-geom';
 import { exportInk, PE_STRIPE } from './colors';
 import {
-  circuitSolderDots,
+  CONNECTION_DOT_R,
+  connectionDots,
+  wireLines,
   pinLabelFontSize,
   busNameBox,
   placeBusNames,
@@ -160,18 +162,20 @@ export function buildExportSvg(
   // a coloured wire overrides `stroke` on its own polyline, so an uncoloured
   // diagram emits exactly the markup it did before colours existed.
   out.push(`  <g fill="none" stroke="black" stroke-width="${sw(1)}">`);
-  for (const r of model.wireRenders.values()) {
+  for (const [id, lines] of wireLines(model)) {
+    const r = model.wireRenders.get(id)!;
     if (r.path.length < 2) continue;
-    // `drawn` carries the wire-crossing hops when the document has them.
-    const pts = (r.drawn ?? r.path).map(([px, py]) => `${px},${py}`).join(' ');
-    const ink = r.color ? ` stroke="${exportInk(r.color)}"` : '';
-    out.push(`    <polyline points="${pts}"${ink}/>`);
-    // PE (IEC 60445 green-yellow): yellow stripes over the green base, the
-    // way the conductor itself looks.
-    if (r.color === 'green-yellow') {
-      out.push(
-        `    <polyline points="${pts}" stroke="${PE_STRIPE.light}" stroke-dasharray="${PE_STRIPE_DASHARRAY}"/>`,
-      );
+    for (const line of lines) {
+      const pts = line.map(([px, py]) => `${px},${py}`).join(' ');
+      const ink = r.color ? ` stroke="${exportInk(r.color)}"` : '';
+      out.push(`    <polyline points="${pts}"${ink}/>`);
+      // PE (IEC 60445 green-yellow): yellow stripes over the green base, the
+      // way the conductor itself looks.
+      if (r.color === 'green-yellow') {
+        out.push(
+          `    <polyline points="${pts}" stroke="${PE_STRIPE.light}" stroke-dasharray="${PE_STRIPE_DASHARRAY}"/>`,
+        );
+      }
     }
   }
   out.push('  </g>');
@@ -196,21 +200,9 @@ export function buildExportSvg(
     }
   }
 
-  // Junctions — a filled solder dot per point node, but only where 3+
-  // conductors meet (`degree >= 3`). Per the schematic convention a corner or
-  // pass-through (degree ≤ 2) gets no dot — one there would falsely imply a
-  // tap. Where a real tee/cross exists the dot disambiguates a connection from
-  // a crossover. Mirrors the on-canvas rule (JunctionLayer `data-solder`).
-  for (const { junction, world, degree } of model.junctions.values()) {
-    if (degree < 3) continue;
-    out.push(
-      `  <circle id="${escapeXml(junction.id)}" cx="${world[0]}" cy="${world[1]}" r="3.5" fill="black"/>`,
-    );
-  }
-  // Circuit diagrams also dot a T at a device pin and a tap off a bus (see
-  // `circuitSolderDots`); single-line documents get none of these.
-  for (const [cx, cy] of circuitSolderDots(model)) {
-    out.push(`  <circle cx="${cx}" cy="${cy}" r="3.5" fill="black"/>`);
+  // Connection dots: a dot tells a connection from a crossover.
+  for (const { id, at } of connectionDots(model)) {
+    out.push(`  <circle${id ? ` id="${escapeXml(id)}"` : ''} cx="${at[0]}" cy="${at[1]}" r="${CONNECTION_DOT_R}" fill="black"/>`);
   }
 
   // Devices.
@@ -443,11 +435,17 @@ function exportSheets(
       );
     }
     out.push('  </g>');
+    for (const i of p.images) {
+      // `xlink:href`: what every reader of a standalone file knows.
+      out.push(
+        `  <image xmlns:xlink="http://www.w3.org/1999/xlink" x="${num(i.x)}" y="${num(i.y)}" width="${num(i.w)}" height="${num(i.h)}" xlink:href="${i.src}"/>`,
+      );
+    }
     if (p.texts.length > 0) {
       out.push('  <g fill="black" font-family="ui-sans-serif, system-ui, sans-serif">');
       for (const t of p.texts) {
         out.push(
-          `    <text x="${num(t.x)}" y="${num(t.y)}" font-size="${num(t.size)}">${escapeXml(t.text)}</text>`,
+          `    <text x="${num(t.x)}" y="${num(t.y)}" font-size="${num(t.size)}"${t.anchor ? ` text-anchor="${t.anchor}"` : ''}>${escapeXml(t.text)}</text>`,
         );
       }
       out.push('  </g>');

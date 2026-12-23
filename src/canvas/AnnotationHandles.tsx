@@ -46,8 +46,11 @@ export function AnnotationHandles() {
   const annotations = useEditorStore((s) => s.diagram.annotations);
   const preview = useEditorStore((s) => s.annotationPreview);
   const readOnly = useEditorStore((s) => s.readOnly);
+  // While a drawing tool is on, a press draws: the next frame may start right
+  // on the corner of the last one.
+  const pointing = useEditorStore((s) => s.activeTool === 'select' || s.activeTool === 'pan' || s.activeTool === 'place');
 
-  if (readOnly || !selectedId) return null;
+  if (readOnly || !pointing || !selectedId) return null;
   const model = (annotations ?? []).find((a) => a.id === selectedId);
   if (!model) return null;
   const ann = preview?.id === selectedId ? preview : model;

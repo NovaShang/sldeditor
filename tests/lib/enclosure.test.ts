@@ -174,16 +174,16 @@ describe('dragging the frame', () => {
     store().setDiagram(structuredClone(DIAGRAM));
   });
 
-  it('plain drag moves the frame only', () => {
-    drag(hostWithFrame(), false, 40, 20);
+  it('Alt-drag moves the frame only', () => {
+    drag(hostWithFrame(), true, 40, 20);
     const d = store().diagram;
     expect(d.annotations!.find((a) => a.id === 'E1')!.at).toEqual([40, 20]);
     expect(d.layout!.QF1.at).toEqual([60, 60]);
     expect(d.annotations!.find((a) => a.id === 'T1')!.at).toEqual([20, 20]);
   });
 
-  it('Alt-drag carries what is inside, in one undo step', () => {
-    drag(hostWithFrame(), true, 40, 20);
+  it('a plain drag carries what is inside, in one undo step', () => {
+    drag(hostWithFrame(), false, 40, 20);
     const d = store().diagram;
     expect(d.annotations!.find((a) => a.id === 'E1')!.at).toEqual([40, 20]);
     expect(store().internal.layout.get('QF1')!.at).toEqual([100, 80]);
@@ -194,6 +194,14 @@ describe('dragging the frame', () => {
     expect(u.annotations!.find((a) => a.id === 'E1')!.at).toEqual([0, 0]);
     expect(store().internal.layout.get('QF1')!.at).toEqual([60, 60]);
   });
+});
+
+it('the arrow keys carry it too, and another enclosure is not disturbed', () => {
+  store().setDiagram(structuredClone(DIAGRAM));
+  store().setSelectedAnnotation('E1');
+  store().nudgeSelection(10, 0);
+  expect(store().internal.layout.get('QF1')!.at).toEqual([70, 60]);
+  expect(store().internal.layout.get('QF2')!.at).toEqual([400, 60]);
 });
 
 describe('store', () => {

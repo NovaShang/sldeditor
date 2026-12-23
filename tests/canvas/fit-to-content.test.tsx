@@ -220,6 +220,23 @@ describe('fitToContentWith', () => {
       expect(api.last!.tx! + s * 2000).toBeCloseTo(628 - 60);
     });
 
+    it('fits between two panels, however far one reaches past the middle', () => {
+      const root = canvasRoot();
+      child(root, 'data-element-id', { left: 0, top: 0, width: 2000, height: 100 });
+      panel({ left: 10, top: 64, width: 240, height: 800 });
+      panel({ left: 490, top: 64, width: 500, height: 800 });
+      const api = fakeViewport();
+      expect(fitToContentWith(api, root)).toBe(true);
+      // 240 px between them is no room: both are ignored.
+      expect(api.last!.scale!).toBeCloseTo(880 / 2000);
+      panels.pop()!.remove();
+      panel({ left: 700, top: 64, width: 290, height: 800 });
+      expect(fitToContentWith(api, root)).toBe(true);
+      const s = api.last!.scale!;
+      expect(api.last!.tx!).toBeCloseTo(250 + 60);
+      expect(api.last!.tx! + s * 2000).toBeCloseTo(700 - 60);
+    });
+
     it('centres an empty canvas beside the panel', () => {
       const api = fakeViewport();
       panel({ left: 640, top: 64, width: 360, height: 800 });

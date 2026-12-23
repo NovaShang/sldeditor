@@ -8,7 +8,8 @@
  *
  *   - strictly interior on BOTH segments. A wire ending on another (a tee)
  *     or two wires sharing an endpoint are connections, not crossings;
- *   - never on a junction dot (`avoid`): a dot there says "joined";
+ *   - never on a junction dot (`avoid`): a dot there says "joined", and a wire
+ *     that is not joined to it keeps clear of it (`connection-dots.ts`);
  *   - never a wire with itself, never parallel/collinear runs.
  *
  * Hop convention (documented on `DiagramMeta.wireHops`): at a horizontal /
@@ -69,6 +70,10 @@ interface DSeg {
   p: readonly [number, number];
   q: readonly [number, number];
 }
+
+/** Where a wire hops, and how wide when it is not `HOP_RADIUS`: a dot takes
+ *  more room than a wire. */
+export type HopPoint = readonly [number, number] | readonly [number, number, number];
 
 /** Every unconnected crossing between distinct wires. */
 export function findWireCrossings(
@@ -196,7 +201,7 @@ export function computeWireHops(
  */
 export function hoppedPath(
   path: readonly (readonly [number, number])[],
-  hopsBySeg: ReadonlyMap<number, readonly (readonly [number, number])[]>,
+  hopsBySeg: ReadonlyMap<number, readonly HopPoint[]>,
   radius = HOP_RADIUS,
 ): Pt[] {
   const out: Pt[] = [[path[0][0], path[0][1]]];
@@ -219,28 +224,28 @@ export function hoppedPath(
           ny = -ny;
         }
         const along = hops
-          .map((p) => (p[0] - a[0]) * ux + (p[1] - a[1]) * uy)
-          .sort((s, t) => s - t);
+          .map((p) => ({ d: (p[0] - a[0]) * ux + (p[1] - a[1]) * uy, r: p[2] ?? radius }))
+          .sort((s, t) => s.d - s.r - (t.d - t.r));
         // Merge overlapping [d - r, d + r] intervals, clipped to the segment.
-        const spans: [number, number][] = [];
-        for (const d of along) {
-          const s = Math.max(0, d - radius);
-          const e = Math.min(len, d + radius);
+        const spans: [from: number, to: number, high: number][] = [];
+        for (const { d, r } of along) {
+          const s = Math.max(0, d - r);
+          const e = Math.min(len, d + r);
           const last = spans[spans.length - 1];
-          if (last && s <= last[1]) last[1] = Math.max(last[1], e);
-          else spans.push([s, e]);
+          if (last && s <= last[1]) [last[1], last[2]] = [Math.max(last[1], e), Math.max(last[2], r)];
+          else spans.push([s, e, r]);
         }
         const at = (d: number, off: number): Pt => [
           a[0] + ux * d + nx * off,
           a[1] + uy * d + ny * off,
         ];
-        for (const [s, e] of spans) {
+        for (const [s, e, high] of spans) {
           if (s > 0) out.push(at(s, 0));
           const mid = (s + e) / 2;
           const rx = (e - s) / 2;
           for (let k = 1; k < HOP_SEGMENTS; k++) {
             const t = (Math.PI * k) / HOP_SEGMENTS;
-            out.push(at(mid - rx * Math.cos(t), radius * Math.sin(t)));
+            out.push(at(mid - rx * Math.cos(t), high * Math.sin(t)));
           }
           if (e < len) out.push(at(e, 0));
         }

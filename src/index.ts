@@ -1,4 +1,5 @@
 import './styles.css';
+import { usePanels } from './hooks/use-panels';
 
 export { OneLineEditor } from './OneLineEditor';
 export type { OneLineEditorProps } from './OneLineEditor';
@@ -86,6 +87,9 @@ export { annotationKind, isTextAnnotation } from './model';
 export type {
   Sheet,
   PaperId,
+  PaperSeries,
+  TitleBlockLogo,
+  TitleBlockCell,
   SheetOrientation,
   SheetFit,
   TitleBlockShared,
@@ -99,6 +103,19 @@ export {
   PAPER_MM,
   PAPER_ORDER,
   PAPER_LABEL,
+  paperSeries,
+  paperSeriesOrder,
+  defaultPaperSeries,
+  largerPapers,
+  usesLetterPaper,
+  isPaperId,
+  isInchPaper,
+  paperSizeText,
+  printedSizeText,
+  sheetMarginMm,
+  titleBlockSize,
+  titleBlockLogo,
+  LOGO_MAX_CHARS,
   UNITS_PER_MM,
   MM_PER_UNIT,
   NICE_SCALES,
@@ -136,6 +153,9 @@ export {
   terminalRole,
   numberWiresByPotential,
   isWireNumber,
+  // What a new drawing starts with: hops, and the symbols of the user's region.
+  defaultSymbolStandard,
+  newDrawing,
 } from './model';
 
 // Named ink palette — exposed so an embedding app can offer the same six
@@ -144,6 +164,12 @@ export {
 export { COLOR_ORDER, NAMED_COLORS, dxfColor, exportInk, inkClass } from './lib/colors';
 export { useHostActions } from './hooks/use-host-actions';
 export { showHealthNow } from './health/pace';
+/** 'mod+shift+S' as the user's keyboard and the editor's language write it:
+ *  "⌘⇧S", "Strg+Umschalt+S". For the shortcuts in a host's own menus. */
+export { shortcut as shortcutLabel } from './i18n';
+/** Open the drawing settings (type, symbol standard, labels, wire crossings),
+ *  for an entry in the host's own menu. */
+export const openDrawingSettings = (): void => usePanels.getState().setSettingsOpen(true);
 export { useOnboarding } from './hooks/use-onboarding';
 export type { HostActions, HostMenuItem } from './hooks/use-host-actions';
 export type { ColorSpec } from './lib/colors';

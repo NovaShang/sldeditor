@@ -1,16 +1,15 @@
 /**
- * Pan tool: doubles as the touch-default tool. Three gestures off a single
- * finger:
- *   - Tap on canvas      → single-select (annotation > element > wire-node)
- *                          or clearSelection on empty space.
- *   - Drag from selected → move the selected element(s) (DOM-direct preview,
- *     element              committed on pointerup via moveElements).
- *   - Touch only: drag from a pin → draw a wire (`touchPinAt`), as the wire
- *                          tool would. The device stays where it is.
- *   - Drag from elsewhere → pan the viewport.
+ * Pan tool: the resting tool on a phone.
+ *
+ *   - Tap                → select what is there, or nothing on empty canvas.
+ *   - Drag               → pan the viewport.
+ *   - Mouse, drag from a device → move it.
  *   - Touch only: hold still on empty canvas for MARQUEE_HOLD_MS, then drag
  *     → box select. Holding still on to 700 ms instead opens the context
  *     menu (CanvasSvg's long-press), which cancels this gesture.
+ *
+ * A finger never moves a thing from here that it has not selected before: a
+ * drag on the selection is handed to the select tool (`touch-grab`).
  *
  * Why the hold-then-drag box select: a phone has no select tool on its bar
  * and one finger on empty canvas has to keep panning, so the box needs a
@@ -19,23 +18,20 @@
  * 400–700 ms still then move = box, 700 ms still = menu. 400 ms sits near the
  * platform long-press (iOS ~500 ms, Android 400 ms) and leaves a 300 ms
  * window before the menu, and a ring under the finger shows when it is armed.
- *
- * The drag-to-move path lets a phone user reposition elements without
- * switching tools — Pan is the everything-tool on touch, similar to how a
- * map app handles pins.
  */
 
-import type { ElementId, TerminalRef } from '../../model';
+import type { ElementId } from '../../model';
 import { useEditorStore } from '../../store';
 import { snap } from '../grid';
 import { dropMoved, planMoved } from '../join-feedback';
 import { previewDrop } from '../live-routes';
-import { hitAnnotation, hitElement, hitNode, hitWire } from '../hit-test';
+import { hitAnnotation, hitElement, hitNode } from '../hit-test';
 import { publishMarquee, publishMarqueeAnchor, type MarqueeRect } from '../marquee-bus';
 import { hitsInRect } from '../marquee-hit';
-import { touchPinAt } from '../wire-drag';
+import { t } from '../../i18n';
+import { useNotice } from '../../hooks/use-notice';
+import { isEmptyCanvas, tapTarget } from '../touch-grab';
 import type { Tool, ToolContext } from './types';
-import { WireTool } from './WireTool';
 
 const TAP_THRESHOLD_PX = 4;
 /** Touch: how long a finger must rest on empty canvas before a drag draws a
@@ -56,10 +52,6 @@ interface PanState {
     startSvg: [number, number];
     objects: ElementId[];
   } | null;
-  /** Touch: the pin under the finger. Dragging draws a wire from it. */
-  pin: TerminalRef | null;
-  /** That wire is being drawn. */
-  wiring: boolean;
   /** Touch box select: pending hold timer, then armed (held, not yet
    *  dragged) and drawing (the box follows the finger). */
   marqueeTimer: ReturnType<typeof setTimeout> | null;
@@ -75,15 +67,9 @@ export const PanTool: Tool = {
 
   onPointerDown(e, ctx) {
     if (e.button !== 0) return;
-    // If the gesture starts on a currently-selected element, set up an
-    // element drag so the same finger can move it instead of panning.
     // In read-only mode never arm the drag — every gesture just pans.
-    const readOnly = useEditorStore.getState().readOnly;
-    const pin =
-      !readOnly && e.pointerType === 'touch'
-        ? touchPinAt(e.target, [e.clientX, e.clientY], ctx)
-        : null;
-    const startId = readOnly || pin ? null : hitElement(e.target);
+    const touch = e.pointerType === 'touch';
+    const startId = touch || useEditorStore.getState().readOnly ? null : hitElement(e.target);
     let elementDrag: PanState['elementDrag'] = null;
     if (startId) {
       const store = useEditorStore.getState();
@@ -109,17 +95,13 @@ export const PanTool: Tool = {
       startTarget: e.target,
       moved: false,
       elementDrag,
-      pin,
-      wiring: false,
       marqueeTimer: null,
       marquee: null,
       startSvg: ctx.viewport.screenToSvg(e.clientX, e.clientY),
     };
     pan = state;
     if (
-      e.pointerType === 'touch' &&
-      !elementDrag &&
-      !pin &&
+      touch &&
       !useEditorStore.getState().readOnly &&
       isEmptyCanvas(e.target)
     ) {
@@ -137,16 +119,14 @@ export const PanTool: Tool = {
     }
     // Defer pointer capture until the gesture actually moves so a quick tap
     // keeps its original target for the tap-select hit-test.
-    ctx.hostEl.style.cursor = 'grabbing';
+    // Not for a finger, which has no cursor: every shape inherits it, so the
+    // whole drawing is styled anew, and on a large one the view starts late.
+    if (!touch) ctx.hostEl.style.cursor = 'grabbing';
     e.preventDefault();
   },
 
   onPointerMove(e, ctx) {
     if (!pan || e.pointerId !== pan.pointerId) return;
-    if (pan.wiring) {
-      WireTool.onPointerMove?.(e, ctx);
-      return;
-    }
     const dx = e.clientX - pan.startX;
     const dy = e.clientY - pan.startY;
     if (pan.marquee) {
@@ -168,10 +148,10 @@ export const PanTool: Tool = {
     if (!pan.moved && Math.hypot(dx, dy) > TAP_THRESHOLD_PX) {
       pan.moved = true;
       clearMarqueeTimer(pan);
-      if (pan.pin && startPinWire(e, ctx, pan.pin)) {
-        pan.wiring = true;
-        WireTool.onPointerMove?.(e, ctx);
-        return;
+      if (e.pointerType === 'touch') {
+        // The view starts to move from here, without the jump to catch up.
+        pan.startSvg = ctx.viewport.screenToSvg(e.clientX, e.clientY);
+        tellTapFirst(pan.startTarget);
       }
       try {
         ctx.hostEl.setPointerCapture(e.pointerId);
@@ -198,12 +178,9 @@ export const PanTool: Tool = {
     if (ctx.hostEl.hasPointerCapture(e.pointerId)) {
       ctx.hostEl.releasePointerCapture(e.pointerId);
     }
-    ctx.hostEl.style.cursor = 'grab';
+    if (e.pointerType !== 'touch') ctx.hostEl.style.cursor = 'grab';
 
-    if (pan.wiring) {
-      WireTool.onPointerUp?.(e, ctx);
-      ctx.hostEl.classList.remove('tool-wire');
-    } else if (pan.marquee === 'drawing') {
+    if (pan.marquee === 'drawing') {
       const end = ctx.viewport.screenToSvg(e.clientX, e.clientY);
       const rect = rectFromPoints(pan.startSvg, end);
       if (rect.w >= MARQUEE_MIN || rect.h >= MARQUEE_MIN) {
@@ -218,14 +195,14 @@ export const PanTool: Tool = {
       previewDrop(ctx.hostEl, null);
       if (ddx !== 0 || ddy !== 0) dropMoved(new Map(pan.elementDrag.objects.map((id) => [id, [ddx, ddy]])));
     } else if (!pan.moved && !useEditorStore.getState().readOnly) {
-      handlePanTap(pan.startTarget);
+      if (e.pointerType === 'touch') handleTouchTap(pan.startTarget, [e.clientX, e.clientY], ctx);
+      else handlePanTap(pan.startTarget);
     }
     endMarquee();
     pan = null;
   },
 
   onPointerCancel(_e, ctx) {
-    if (pan?.wiring) dropPinWire(ctx);
     if (pan?.elementDrag) previewDrop(ctx.hostEl, null);
     endMarquee();
     pan = null;
@@ -233,31 +210,11 @@ export const PanTool: Tool = {
   },
 
   onDeactivate(ctx) {
-    if (pan?.wiring) dropPinWire(ctx);
     if (pan?.elementDrag) previewDrop(ctx.hostEl, null);
     endMarquee();
     pan = null;
   },
 };
-
-/** Start a wire at `pin`; from here on the wire tool's own handlers run it. */
-function startPinWire(e: PointerEvent, ctx: ToolContext, pin: TerminalRef): boolean {
-  const store = useEditorStore.getState();
-  const world = store.internal.terminals.get(pin)?.world;
-  if (!world) return false;
-  if (e.target instanceof Element && e.target.hasPointerCapture?.(e.pointerId)) {
-    e.target.releasePointerCapture(e.pointerId);
-  }
-  ctx.hostEl.classList.add('tool-wire');
-  store.setWireDragFrom({ spec: { end: pin }, world, ref: pin });
-  store.setWireFromTerminal(pin);
-  return true;
-}
-
-function dropPinWire(ctx: ToolContext): void {
-  WireTool.onPointerCancel?.(new PointerEvent('pointercancel'), ctx);
-  ctx.hostEl.classList.remove('tool-wire');
-}
 
 function clearMarqueeTimer(state: PanState) {
   if (state.marqueeTimer !== null) {
@@ -277,11 +234,6 @@ function endMarquee() {
   }
 }
 
-/** Nothing pressable under the finger: no device, bus, annotation or wire. */
-function isEmptyCanvas(target: EventTarget | null): boolean {
-  return !hitAnnotation(target) && !hitElement(target) && !hitNode(target) && !hitWire(target);
-}
-
 function rectFromPoints(a: [number, number], b: [number, number]): MarqueeRect {
   return {
     x: Math.min(a[0], b[0]),
@@ -289,6 +241,40 @@ function rectFromPoints(a: [number, number], b: [number, number]): MarqueeRect {
     w: Math.abs(b[0] - a[0]),
     h: Math.abs(b[1] - a[1]),
   };
+}
+
+function handleTouchTap(target: EventTarget | null, client: [number, number], ctx: ToolContext) {
+  // It opens itself, with the click that follows.
+  if (target instanceof Element && target.closest('.ole-health-marker')) return;
+  const store = useEditorStore.getState();
+  const hit = tapTarget(target, client, ctx.viewport);
+  if (hit) useNotice.getState().done(t('touch.tapFirst'));
+  if (!hit) store.clearSelection();
+  else if ('annotation' in hit) store.setSelectedAnnotation(hit.annotation);
+  else if ('id' in hit) store.setSelection([hit.id]);
+  else if ('wire' in hit) store.setSelectedWire(hit.wire);
+  else store.setSelectedSheet(hit.sheet);
+}
+
+const TAP_FIRST_KEY = 'ole-touch-tap-first';
+const TAP_FIRST_TIMES = 2;
+let toldTapFirst = false;
+
+/** Somebody who drags a device that is not selected may be trying to move it:
+ *  say how, the first times on this browser. */
+function tellTapFirst(target: EventTarget | null) {
+  const { internal, readOnly } = useEditorStore.getState();
+  const id = hitElement(target);
+  if (toldTapFirst || readOnly || !id || !internal.elements.has(id)) return;
+  toldTapFirst = true;
+  let times = 0;
+  try {
+    times = Number(window.localStorage.getItem(TAP_FIRST_KEY)) || 0;
+    if (times < TAP_FIRST_TIMES) window.localStorage.setItem(TAP_FIRST_KEY, String(times + 1));
+  } catch {
+    /* no storage: once per visit */
+  }
+  if (times < TAP_FIRST_TIMES) useNotice.getState().show(t('touch.tapFirst'), 4000);
 }
 
 function handlePanTap(target: EventTarget | null) {

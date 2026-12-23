@@ -69,6 +69,24 @@ afterEach(() => {
 });
 
 describe('useViewport touch', () => {
+  it('keeps the browser from making a fling of a drag, which would eat the next tap', () => {
+    const drag = (el: Element) => {
+      el.dispatchEvent(new Event('touchstart', { bubbles: true }));
+      const move = new Event('touchmove', { bubbles: true, cancelable: true });
+      el.dispatchEvent(move);
+      return move.defaultPrevented;
+    };
+    // A host may let the page scroll over the canvas.
+    host().style.setProperty('touch-action', 'pan-y');
+    expect(drag(target())).toBe(false);
+    host().style.setProperty('touch-action', 'none');
+    expect(drag(target())).toBe(true);
+    const field = document.createElement('textarea');
+    host().append(field);
+    expect(drag(field)).toBe(false);
+    field.remove();
+  });
+
   it('two fingers spreading apart zoom in around their midpoint', () => {
     touch('pointerdown', 1, 100, 100);
     touch('pointerdown', 2, 200, 100);

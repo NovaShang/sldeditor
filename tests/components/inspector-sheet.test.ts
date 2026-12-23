@@ -1,7 +1,7 @@
 /**
  * The inspector's phone form: when it is a bottom sheet, where the on-screen
- * keyboard leaves it, and how far the canvas pans to keep the selection out
- * from under it.
+ * keyboard leaves it, and how far the view
+ * slides to keep the selection out from under it.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -9,27 +9,26 @@ import { tierForWidth } from '../../src/hooks/editor-tier';
 import {
   inspectorAsSheet,
   keyboardInset,
-  revealDelta,
 } from '../../src/components/inspector-sheet';
+import { clearShift } from '../../src/components/keep-selection-clear';
 
 describe('inspectorAsSheet', () => {
-  it('keeps the floating column on a desktop-width editor, mouse or finger', () => {
-    expect(inspectorAsSheet(tierForWidth(1440), false)).toBe(false);
-    expect(inspectorAsSheet(tierForWidth(1440), true)).toBe(false);
-    // iPad portrait is a finger at tablet width: still the column.
-    expect(inspectorAsSheet(tierForWidth(768), true)).toBe(false);
+  it('keeps the floating column on a tablet or desktop-width editor', () => {
+    expect(inspectorAsSheet(tierForWidth(1440))).toBe(false);
+    // iPad portrait: still the column.
+    expect(inspectorAsSheet(tierForWidth(768))).toBe(false);
   });
 
   it('is a sheet on a phone held either way', () => {
-    expect(inspectorAsSheet(tierForWidth(390), true)).toBe(true);
-    expect(inspectorAsSheet(tierForWidth(412), true)).toBe(true);
+    expect(inspectorAsSheet(tierForWidth(390))).toBe(true);
+    expect(inspectorAsSheet(tierForWidth(412))).toBe(true);
     // Landscape-ish phone widths below the compact breakpoint.
-    expect(inspectorAsSheet(tierForWidth(700), true)).toBe(true);
+    expect(inspectorAsSheet(tierForWidth(700))).toBe(true);
   });
 
   it('is a sheet in any editor too narrow for the column, even with a mouse', () => {
-    expect(inspectorAsSheet(tierForWidth(480), false)).toBe(true);
-    expect(inspectorAsSheet(tierForWidth(700), false)).toBe(false);
+    expect(inspectorAsSheet(tierForWidth(480))).toBe(true);
+    expect(inspectorAsSheet(tierForWidth(700))).toBe(true);
   });
 });
 
@@ -55,26 +54,42 @@ describe('keyboardInset', () => {
   });
 });
 
-describe('revealDelta', () => {
-  const free = { top: 120, bottom: 400 };
+describe('clearShift', () => {
+  const area = { left: 0, top: 0, right: 390, bottom: 844 };
+  const bar = { left: 0, top: 0, right: 390, bottom: 60 };
+  const sheet = { left: 0, top: 422, right: 390, bottom: 844 };
+  const at = (top: number, bottom: number) => ({ left: 100, right: 140, top, bottom });
+  const shift = (top: number, bottom: number) => clearShift(at(top, bottom), [sheet], [bar, sheet], area);
 
-  it('leaves a selection that is already in the free band alone', () => {
-    expect(revealDelta({ top: 200, bottom: 260 }, free)).toBe(0);
+  it('leaves alone what the panel does not cover', () => {
+    expect(shift(200, 260)).toEqual([0, 0]);
+    // Behind the top bar it was before as well.
+    expect(shift(20, 50)).toEqual([0, 0]);
   });
 
-  it('pans a selection under the sheet up just far enough', () => {
-    expect(revealDelta({ top: 500, bottom: 560 }, free)).toBe(160);
+  it('slides what is under the sheet up, just far enough', () => {
+    const [dx, dy] = shift(500, 560);
+    expect(dx).toBe(0);
+    expect(560 + dy).toBe(422 - 20);
   });
 
-  it('pans a selection hidden behind the top chrome down', () => {
-    expect(revealDelta({ top: 40, bottom: 100 }, free)).toBe(-80);
+  it('slides sideways off a column', () => {
+    const column = { left: 588, top: 12, right: 828, bottom: 700 };
+    const wide = { left: 0, top: 0, right: 840, bottom: 780 };
+    const [dx, dy] = clearShift({ left: 700, right: 740, top: 300, bottom: 360 }, [column], [column], wide);
+    expect(740 + dx).toBe(588 - 20);
+    expect(dy).toBe(0);
   });
 
-  it('aligns a selection taller than the band to its top', () => {
-    expect(revealDelta({ top: 300, bottom: 900 }, free)).toBe(180);
+  it('with a keyboard open shows the middle of what does not fit', () => {
+    const low = { ...area, bottom: 500 };
+    const kbSheet = { ...sheet, top: 250, bottom: 500 };
+    const [, dy] = clearShift(at(300, 480), [kbSheet], [bar, kbSheet], low, true);
+    expect((300 + 480) / 2 + dy).toBe((60 + 250) / 2);
+    expect(clearShift(at(300, 480), [kbSheet], [bar, kbSheet], low)).toEqual([0, 0]);
   });
 
-  it('does nothing when the sheet leaves no room at all', () => {
-    expect(revealDelta({ top: 300, bottom: 360 }, { top: 300, bottom: 280 })).toBe(0);
+  it('does not chase what does not fit beside the panel', () => {
+    expect(shift(10, 800)).toEqual([0, 0]);
   });
 });

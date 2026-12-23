@@ -17,7 +17,7 @@ import { cn } from '../lib/utils';
 import { useTimelyHealth } from '../health/pace';
 import { openProblems, useHealth } from '../health/use-health';
 import { centerPoint, formatLoad, issueText, targetName } from '../health/present';
-import { centerOnWorld } from '../canvas/fit-to-content';
+import { centerSoon, flash } from '../canvas/reveal';
 import type { HealthIssue, LoadSummary } from '../health';
 import type { InternalModel } from '../compiler/internal-model';
 
@@ -36,6 +36,8 @@ export function HealthMenuBtn() {
 /** Width of the checks panel (w-80) plus the gap kept from the properties. */
 const PANEL_W = 320;
 const GAP = 8;
+/** Less than this above the checks is too little for the properties. */
+const MIN_PROPS_H = 200;
 
 function HealthMenuPopover({
   anchorRef,
@@ -49,10 +51,11 @@ function HealthMenuPopover({
   count: number;
 }) {
   const t = useT();
-  // The panel stays open while the user edits, and the properties panel
-  // (selection) sits right above it on the same edge: slide clear of it (to
-  // the left; to the right under `dir=rtl`) rather than cover the fields the user is about to type in. Where there is no
-  // room (narrow windows) it stays put.
+  // The panel stays open while the user edits, at the foot of the end column:
+  // the properties of what is selected stand above it and end where it begins
+  // (`healthHeight`, read by `RightPanel`). Where the window is too low for
+  // both it slides clear of them (to the left; to the right under `dir=rtl`),
+  // and where there is no room for that either it stays put.
   const selection = useEditorStore((s) => s.selection);
   const selectedAnnotations = useEditorStore((s) => s.selectedAnnotations);
   const selectedWire = useEditorStore((s) => s.selectedWire);
@@ -61,11 +64,23 @@ function HealthMenuPopover({
   const [shift, setShift] = useState(0);
   useLayoutEffect(() => {
     if (!open) return;
+    const el = anchorRef.current;
+    const own = el?.querySelector<HTMLElement>('.ole-health-panel');
+    const setHeight = usePanels.getState().setHealthHeight;
     const measure = () => {
-      const el = anchorRef.current;
       const anchor = el?.getBoundingClientRect();
       const props = document.querySelector('.ole-right-panel')?.getBoundingClientRect();
-      if (!el || !anchor || !props || props.width === 0) return setShift(0);
+      const canvas = document.querySelector('.ole-canvas-root')?.getBoundingClientRect();
+      if (!el || !own || !anchor || !props || props.width === 0) {
+        setHeight(own && canvas ? canvas.bottom - own.getBoundingClientRect().top : 0);
+        return setShift(0);
+      }
+      const box = own.getBoundingClientRect();
+      if (canvas && box.top - GAP - props.top >= MIN_PROPS_H) {
+        setHeight(canvas.bottom - box.top);
+        return setShift(0);
+      }
+      setHeight(0);
       // Under `dir=rtl` the toolbar and the properties panel sit on the left
       // edge and the panel slides right, away from them.
       if (getComputedStyle(el).direction === 'rtl') {
@@ -77,8 +92,14 @@ function HealthMenuPopover({
       setShift(need > 0 && props.left - GAP - PANEL_W > GAP ? need : 0);
     };
     measure();
+    const sizes = typeof ResizeObserver === 'undefined' || !own ? null : new ResizeObserver(measure);
+    if (own) sizes?.observe(own);
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    return () => {
+      sizes?.disconnect();
+      window.removeEventListener('resize', measure);
+      setHeight(0);
+    };
   }, [open, anchorRef, selection, selectedAnnotations, selectedWire]);
   return (
     <UpwardPopover
@@ -112,7 +133,7 @@ function HealthMenuPopover({
           >
             <Stethoscope />
             {count > 0 && (
-              <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-semibold leading-none text-white">
+              <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-semibold leading-none text-amber-950">
                 {count > 99 ? '99+' : count}
               </span>
             )}
@@ -140,7 +161,9 @@ function busVoltage(internal: InternalModel, id: string): number | undefined {
   return typeof un === 'number' && un > 0 ? un : undefined;
 }
 
-export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
+/** `sheet`: on a page of the phone's sheet, which has the title, the close
+ *  button and the scrolling. */
+export function HealthControls({ onClose, sheet = false }: { onClose?: () => void; sheet?: boolean } = {}) {
   const t = useT();
   const report = useHealth();
   const internal = useEditorStore((s) => s.internal);
@@ -149,6 +172,8 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
   const showLoads = internal.diagramType !== 'circuit';
   const markers = usePanels((s) => s.healthMarkers);
   const setMarkers = usePanels((s) => s.setHealthMarkers);
+  const figures = usePanels((s) => s.healthFigures);
+  const setFigures = usePanels((s) => s.setHealthFigures);
   const focus = usePanels((s) => s.healthFocus);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -174,20 +199,32 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
     else if (st.internal.elements.has(target) || st.internal.buses.has(target) || st.internal.junctions.has(target)) {
       st.setSelection([target]);
     }
-    usePanels.getState().setHealthOpen(true, issue.id);
+    if (sheet) {
+      // On a phone the list lies over the drawing and makes way.
+      usePanels.getState().setHealthOpen(false);
+      flash([target]);
+    } else {
+      usePanels.getState().setHealthOpen(true, issue.id);
+    }
     const at = issue.wire?.at ?? centerPoint(st.internal, target);
-    if (at) centerOnWorld(at);
+    if (at) centerSoon(at);
     useHostActions.getState().onHealthEvent?.({ type: 'open', issueId: issue.id, code: issue.code });
   };
   const locate = (id: string) => {
     const st = useEditorStore.getState();
     if (st.internal.elements.has(id) || st.internal.buses.has(id)) st.setSelection([id]);
+    if (sheet) usePanels.getState().setHealthOpen(false);
     const at = centerPoint(st.internal, id);
-    if (at) centerOnWorld(at);
+    if (at) centerSoon(at);
   };
-  /** Join a wire end to the point it visibly sits on: one undo step. */
+  /** Join a wire to the point it visibly sits on: one undo step. */
   const connect = (issue: HealthIssue, target: string) => {
-    useEditorStore.getState().mergeJunctionInto(issue.targets[0], target);
+    const st = useEditorStore.getState();
+    const from = issue.data?.from as string | undefined;
+    if (issue.wire && from && !from.includes('.')) st.putJunctionOnWire(from, issue.wire.id, issue.wire.at);
+    else if (issue.wire) st.addJunction(issue.wire.at, issue.wire.id);
+    else if (from?.includes('.')) st.addWire(from, target);
+    else st.mergeJunctionInto(issue.targets[0], target);
     useHostActions.getState().onHealthEvent?.({ type: 'fix', issueId: issue.id, code: issue.code });
   };
   /** Draw wires round what they cross: one undo step for all of them. */
@@ -213,7 +250,7 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
         aria-hidden
         className={cn(
           'mt-1 size-2 shrink-0 rounded-full',
-          issue.severity === 'error' ? 'bg-red-600' : issue.severity === 'warning' ? 'bg-amber-500' : 'bg-muted-foreground/50',
+          issue.severity === 'error' ? 'bg-red-600' : issue.severity === 'warning' ? 'bg-amber-600' : 'bg-muted-foreground',
         )}
       />
       <button
@@ -273,7 +310,7 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
               aria-hidden
               className={cn(
                 'size-2 shrink-0 rounded-full',
-                items[0].severity === 'error' ? 'bg-red-600' : items[0].severity === 'warning' ? 'bg-amber-500' : 'bg-muted-foreground/50',
+                items[0].severity === 'error' ? 'bg-red-600' : items[0].severity === 'warning' ? 'bg-amber-600' : 'bg-muted-foreground',
               )}
             />
             <span className="min-w-0 flex-1 text-[11px] font-medium text-foreground">
@@ -288,9 +325,12 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
   };
 
   return (
-    <div data-ole-occludes="" className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-1 text-xs">
+    <div
+      {...(sheet ? {} : { 'data-ole-occludes': '' })}
+      className={cn('flex flex-col gap-1 text-xs', sheet ? 'w-full' : 'w-80 max-w-[calc(100vw-2rem)]')}
+    >
       <div className="flex items-center justify-between gap-2 ps-2 pb-1">
-        <span className="text-[12px] font-medium">{t('health.title')}</span>
+        {!sheet && <span className="text-[12px] font-medium">{t('health.title')}</span>}
         <span className="flex items-center gap-1">
           <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
             <input type="checkbox" checked={markers} onChange={(e) => setMarkers(e.target.checked)} />
@@ -308,7 +348,7 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
           )}
         </span>
       </div>
-      <div ref={listRef} className="flex max-h-[55vh] flex-col gap-1 overflow-y-auto">
+      <div ref={listRef} className={cn('flex flex-col gap-1', !sheet && 'max-h-[40vh] overflow-y-auto')}>
         {problems.length === 0 ? (
           <div className="flex flex-col gap-1 px-2 py-1.5 text-[11px] leading-snug text-muted-foreground">
             {/* Not above a list of wires that read wrongly. */}
@@ -343,8 +383,12 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
         )}
         {showLoads && report.loads.length > 0 && (
           <>
-            <div className="px-2 pt-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-              {t('health.sectionLoads')}
+            <div className="flex items-center justify-between gap-2 px-2 pt-2 text-[10px] font-medium text-muted-foreground">
+              <span className="uppercase tracking-wide">{t('health.sectionLoads')}</span>
+              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-normal" title={t('health.figureHint')}>
+                <input type="checkbox" checked={figures} onChange={(e) => setFigures(e.target.checked)} />
+                {t('health.markers')}
+              </label>
             </div>
             {report.loads.map((l) => (
               <button
@@ -356,7 +400,7 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
                 <span className="flex items-baseline justify-between gap-2">
                   <span dir="auto" className="min-w-0 truncate font-medium">{targetName(internal, l.targetId, t)}</span>
                   {l.known > 0 && l.loadingPct !== undefined && (
-                    <span className={cn('shrink-0 tabular-nums', l.loadingPct > 100 ? 'text-amber-600' : 'text-muted-foreground')}>
+                    <span className={cn('shrink-0 tabular-nums', l.loadingPct > 100 ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
                       {t('health.loading', { pct: Math.round(l.loadingPct), rating: Math.round(l.ratingKVA ?? 0) })}
                     </span>
                   )}

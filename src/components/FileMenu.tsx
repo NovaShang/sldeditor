@@ -25,6 +25,7 @@ import { FilePlus, FolderOpen, History, Save } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './ui/button';
 import { useFitToViewport } from './ui/popover-fit';
+import { shortcut } from '../i18n';
 import { useFileActions, useFileShortcuts, type FileBackupItem } from '../hooks/use-file-actions';
 
 export interface FileMenuProps {
@@ -96,13 +97,13 @@ export function FileMenu({ iconOnly = false }: FileMenuProps = {}) {
             <MenuItem onClick={run(onNew)} icon={<FilePlus />}>
               {labels.new}
             </MenuItem>
-            <MenuItem onClick={run(onOpen)} icon={<FolderOpen />} hint="⌘O">
+            <MenuItem onClick={run(onOpen)} icon={<FolderOpen />} hint={shortcut('mod+O')}>
               {labels.open}
             </MenuItem>
-            <MenuItem onClick={run(onSave)} icon={<Save />} hint="⌘S">
+            <MenuItem onClick={run(onSave)} icon={<Save />} hint={shortcut('mod+S')}>
               {labels.save}
             </MenuItem>
-            <MenuItem onClick={run(onSaveAs)} icon={<Save />} hint="⌘⇧S">
+            <MenuItem onClick={run(onSaveAs)} icon={<Save />} hint={shortcut('mod+shift+S')}>
               {labels.saveAs}
             </MenuItem>
             {backups.length > 0 && (

@@ -8,6 +8,7 @@
 import { targetBox } from '../health/present';
 import { scanCanvasCover } from '../components/canvas-cover';
 import { useEditorStore } from '../store';
+import { visibleArea } from './fit-to-content';
 import { getViewportApi } from './viewport-bus';
 
 interface Box {
@@ -59,7 +60,7 @@ export function slideTo(tx: number, ty: number): void {
 }
 
 /** The largest part of `area` left when each of `covers` takes a side of it. */
-function freeOf(area: Box, covers: readonly Box[]): Box {
+export function freeOf(area: Box, covers: readonly Box[]): Box {
   const size = (b: Box) => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top);
   return [...covers]
     .sort((a, b) => size(b) - size(a))
@@ -78,27 +79,49 @@ function freeOf(area: Box, covers: readonly Box[]): Box {
 export function reveal(ids: readonly string[]): void {
   const { internal } = useEditorStore.getState();
   const boxes = ids.flatMap((id) => targetBox(internal, id) ?? []);
+  if (!boxes.length) return;
+  revealBox({
+    minX: Math.min(...boxes.map((b) => b.minX)),
+    minY: Math.min(...boxes.map((b) => b.minY)),
+    maxX: Math.max(...boxes.map((b) => b.maxX)),
+    maxY: Math.max(...boxes.map((b) => b.maxY)),
+  });
+}
+
+/** Bring a part of the drawing into view, clear of panels: to the middle of what
+ *  is free of them, or with `nearest` no further than it takes. `except` lies
+ *  over it on purpose. */
+export function revealBox(
+  world: { minX: number; minY: number; maxX: number; maxY: number },
+  { except = document.querySelector('.ole-selection-toolbar'), nearest = false }: { except?: Element | null; nearest?: boolean } = {},
+): void {
   const api = getViewportApi();
   const root = document.querySelector('.ole-canvas-root');
-  if (!boxes.length || !api || !root) return;
+  if (!api || !root) return;
   // A plain object: a DOMRect cannot be spread.
   const { left, top, right, bottom } = root.getBoundingClientRect();
   const r: Box = { left, top, right, bottom };
   const { tx, ty, scale } = api.getViewport();
   const box: Box = {
-    left: r.left + tx + scale * Math.min(...boxes.map((b) => b.minX)),
-    right: r.left + tx + scale * Math.max(...boxes.map((b) => b.maxX)),
-    top: r.top + ty + scale * Math.min(...boxes.map((b) => b.minY)),
-    bottom: r.top + ty + scale * Math.max(...boxes.map((b) => b.maxY)),
+    left: r.left + tx + scale * world.minX,
+    right: r.left + tx + scale * world.maxX,
+    top: r.top + ty + scale * world.minY,
+    bottom: r.top + ty + scale * world.maxY,
   };
   // The bar beside the selection finds its place once the view has come to rest.
-  const { covers } = scanCanvasCover(root, document.querySelector('.ole-selection-toolbar'));
+  const { covers } = scanCanvasCover(root, except);
   const near = (c: Box) =>
     box.left < c.right + AIR_PX && box.right > c.left - AIR_PX && box.top < c.bottom + AIR_PX && box.bottom > c.top - AIR_PX;
   const inside =
     box.left >= r.left + AIR_PX && box.right <= r.right - AIR_PX && box.top >= r.top + AIR_PX && box.bottom <= r.bottom - AIR_PX;
   if (inside && !covers.some(near)) return;
   const free = freeOf(r, covers);
+  if (nearest) {
+    const into = (lo: number, hi: number, min: number, max: number) =>
+      lo < min + AIR_PX ? min + AIR_PX - lo : hi > max - AIR_PX ? max - AIR_PX - hi : 0;
+    slideTo(tx + into(box.left, box.right, free.left, free.right), ty + into(box.top, box.bottom, free.top, free.bottom));
+    return;
+  }
   slideTo(
     tx + (free.left + free.right - box.left - box.right) / 2,
     ty + (free.top + free.bottom - box.top - box.bottom) / 2,
@@ -111,6 +134,21 @@ export function revealSoon(ids: readonly string[], opts: { flash?: boolean } = {
     requestAnimationFrame(() => {
       reveal(ids);
       if (opts.flash) flash(ids);
+    }),
+  );
+}
+
+/** Slide a point of the drawing into the middle of what is free of panels,
+ *  counting those its selection opens. */
+export function centerSoon(world: readonly [number, number]): void {
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const api = getViewportApi();
+      const rect = document.querySelector('.ole-canvas-root')?.getBoundingClientRect();
+      if (!api || !rect || rect.width === 0) return;
+      const { x0, x1, y0, y1 } = visibleArea(rect);
+      const { scale } = api.getViewport();
+      slideTo((x0 + x1) / 2 - scale * world[0], (y0 + y1) / 2 - scale * world[1]);
     }),
   );
 }

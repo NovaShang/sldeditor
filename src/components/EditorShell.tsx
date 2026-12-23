@@ -5,7 +5,7 @@ import { tierForWidth, useObservedWidth } from '../hooks/editor-tier';
 import { BottomBarProvider } from '../hooks/bottom-bar-provider';
 import { EditorTierProvider } from '../hooks/use-editor-tier';
 import { usePhoneLandscape } from '../hooks/use-media-query';
-import { finishTextEdit, openTextEditNode, releaseHeldKey } from '../canvas/text-edit';
+import { finishTextEditBy, openTextEditNode, releaseHeldKey } from '../canvas/text-edit';
 import { isTextEntry } from '../lib/text-entry';
 import { useEditorStore } from '../store';
 import { ContextMenuHost, useContextMenu } from './ContextMenu';
@@ -14,11 +14,14 @@ import { ContextualToolbar } from './ContextualToolbar';
 import { AnnotationEditToolbar } from './AnnotationEditToolbar';
 import { FloatingToolbar } from './FloatingToolbar';
 import { LeftPanel } from './LeftPanel';
+import { useCaretInView } from '../canvas/caret-in-view';
+import { useUndoInView } from '../canvas/undo-in-view';
 import { LibraryPopover } from './LibraryPopover';
 import { OnboardingCard } from './OnboardingCard';
 import { QuickInsert } from './QuickInsert';
 import { RightPanel } from './RightPanel';
-import { ViewToolbar } from './ViewToolbar';
+import { TitleCellEditor } from './TitleCellEditor';
+import { ViewSheet, ViewToolbar } from './ViewToolbar';
 
 /**
  * Keep keyboard focus where shortcuts can reach it.
@@ -68,7 +71,7 @@ function useFocusGuards() {
       // A press anywhere but in the open in-canvas editor (or on its own
       // buttons) finishes it and keeps the text, whatever has the focus.
       if (!openTextEditNode()?.contains(t) && !t.closest('[data-text-edit-toolbar]')) {
-        finishTextEdit();
+        finishTextEditBy(e);
       }
       releaseHeldKey();
       if (!t.closest('.ole-canvas-root')) return;
@@ -106,6 +109,8 @@ export function EditorShell() {
   // this component's own ref attaches. A child component's layout effect
   // would fire before the parent's ref is set, so the first read is null.
   const width = useObservedWidth(rootRef);
+  useCaretInView(rootRef);
+  useUndoInView();
   // A phone on its side keeps the phone's one bar: Pan is its resting tool,
   // and the property column stands where the view toolbar would be.
   const landscape = usePhoneLandscape();
@@ -139,7 +144,9 @@ export function EditorShell() {
                 <AnnotationEditToolbar />
                 <LibraryPopover />
                 <QuickInsert />
+                <TitleCellEditor />
                 <OnboardingCard />
+                <ViewSheet />
                 <ElementHoverLabel />
               </>
             )}

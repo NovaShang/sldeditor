@@ -43,16 +43,19 @@ import { fitToContentSoon } from '../canvas/fit-to-content';
 import { pasteHere } from '../canvas/paste';
 import { revealSoon } from '../canvas/reveal';
 import { useNotice } from '../hooks/use-notice';
-import { useT, type LocaleKey } from '../i18n';
+import { shortcut, useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
-import { touchKey } from '../i18n/touch-terms';
+import { touchKey, withoutKeys } from '../i18n/touch-terms';
 import { useCoarsePointer, usePhoneLandscape } from '../hooks/use-media-query';
 import { cn } from '../lib/utils';
 import { annotationKind, isCircuitDiagram } from '../model';
 import { soleSelectedAnnotation, useEditorStore, type ToolId } from '../store';
 import { finishDrawingOnPhone } from '../canvas/touch';
 import { TouchToolStrip, TouchUndo } from './TouchToolStrip';
-import { ViewMenuButton } from './ViewToolbar';
+import { usePhoneInspector, useInspectorWaits } from './inspector-sheet';
+import { useInspectorSubject } from './inspector-subject';
+import { InspectorPeek } from './InspectorPeek';
+import { TouchFit, ViewMenuButton } from './ViewToolbar';
 
 interface ToolDef {
   id: string;
@@ -238,6 +241,7 @@ function ToolHint() {
   const active = useEditorStore((s) => s.activeTool);
   const placeKind = useEditorStore((s) => s.placeKind);
   const placeFrom = useEditorStore((s) => s.placeFromTerminal);
+  const contactOf = useEditorStore((s) => s.placeTemplate?.tag);
   const wireFrom = useEditorStore((s) => s.wireDragFrom);
   const busbarStart = useEditorStore((s) => s.busbarDrawStart);
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
@@ -263,7 +267,7 @@ function ToolHint() {
   // Editing an annotation overrides the tool hint: say which keys finish it.
   if (editingAnnotation) {
     return (
-      <div className="ole-glass pointer-events-none flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground shadow-sm">
+      <div className="ole-glass pointer-events-none rounded-2xl border border-border px-3 py-1 text-center text-xs text-muted-foreground shadow-sm">
         <span>{tk(editingCell ? 'mode.cellEditing' : 'mode.annEditing')}</span>
       </div>
     );
@@ -309,6 +313,7 @@ function ToolHint() {
     case 'place':
       if (!placeKind) text = tk('mode.placeNoKind');
       else if (placeFrom) text = t('mode.placeFromTerm');
+      else if (contactOf) text = t('mode.placeContact', { tag: contactOf });
       else text = tt('mode.placeNormal');
       cancelHint = true;
       break;
@@ -342,9 +347,9 @@ function ToolHint() {
   // so only Esc clears the selection. In drawing tools right-click also cancels.
   const cancelText = active === 'select' ? tk('mode.escSelect') : tk('mode.escOther');
   return (
-    <div className="ole-glass pointer-events-none flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground shadow-sm">
-      <span>{text}</span>
-      {cancelHint && <span className="text-muted-foreground/70">· {cancelText}</span>}
+    <div className="ole-glass pointer-events-none rounded-2xl border border-border px-3 py-1 text-center text-xs text-muted-foreground shadow-sm">
+      <span>{coarse ? withoutKeys(text) : text}</span>
+      {cancelHint && <span> · {cancelText}</span>}
     </div>
   );
 }
@@ -404,8 +409,12 @@ export function FloatingToolbar() {
   // towards the roomier side.
   const center = width == null || unifiedBar ? null : barCenter(widths, width);
 
-  // Wire and Place stay in hand on touch; the strip says so and is the way out.
-  const strip = coarse && (active === 'wire' || (active === 'place' && placeKind != null));
+  // A drawing tool stays in hand; on touch the strip says so and is the way out.
+  const inHand = TOOLS.find((d) => d.switchTo === active);
+  const strip =
+    coarse && inHand && active !== 'select' && active !== 'pan' && !(active === 'place' && placeKind == null)
+      ? presentTool(inHand, circuit)
+      : null;
 
   const isToolActive = (def: ToolDef): boolean => active === def.switchTo;
 
@@ -415,10 +424,14 @@ export function FloatingToolbar() {
   // bar doesn't jump) — you see the hint at rest, the tooltip on hover.
   const [barHover, setBarHover] = useState(false);
 
+  const bottom = '0.75rem + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px)';
+
   // Only the bar itself takes the pointer. The column around it (the hint
   // pill, the gap, the width the hint adds beside the bar) sits over the
   // canvas, and a wire dragged onto a pin underneath must land on the pin.
   return (
+    <>
+    {!notice && showHint && !strip && <HintLine bottom={bottom} hidden={barHover} library={active === 'place'} />}
     <div
       // Hosts key "fold my floating buttons into ⋯" on this (see
       // `OneLineEditorProps.menuItems`).
@@ -437,7 +450,7 @@ export function FloatingToolbar() {
         center == null && !landscape && 'start-1/2',
       )}
       style={{
-        bottom: 'calc(0.75rem + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px))',
+        bottom: `calc(${bottom})`,
         insetInlineStart: landscape
           ? 'calc(0.75rem + var(--ole-edge-start))'
           : center == null
@@ -445,7 +458,7 @@ export function FloatingToolbar() {
             : center,
       }}
     >
-      {notice ? (
+      {notice && (
         // A result notice wins over the tool hint, at every width.
         <div
           role="status"
@@ -456,32 +469,8 @@ export function FloatingToolbar() {
         >
           {notice}
         </div>
-      ) : (
-        showHint &&
-        !strip && (
-          <div
-            className={cn(
-              'pointer-events-none transition-opacity duration-150',
-              barHover && 'opacity-0',
-            )}
-          >
-            <ToolHint />
-          </div>
-        )
       )}
-      {!landscape && coarse && (strip || unifiedBar) && (
-        // `w-0 min-w-full`: as wide as the bar, never the reason it is wider.
-        <div
-          className={cn(
-            'flex items-end justify-end gap-1.5',
-            unifiedBar ? 'w-0 min-w-full' : 'max-w-sm',
-          )}
-        >
-          {strip && <TouchToolStrip picker={picker} unified={unifiedBar} />}
-          {/* On a phone the strip needs Redo's room; More has it too. */}
-          {unifiedBar && <TouchUndo redo={!strip || !picker} />}
-        </div>
-      )}
+      {!landscape && <BarLine strip={strip} picker={picker} unified={unifiedBar} />}
       <DenseSlotContext.Provider value={{ button: dense.button, labels: dense.labels }}>
       <div
         ref={barRef}
@@ -545,7 +534,7 @@ export function FloatingToolbar() {
             <ToolbarButton
               icon={Undo2}
               label={t('tool.undo')}
-              hotkey="⌘Z"
+              hotkey={shortcut('mod+Z')}
               description={t('tool.undoHint')}
               iconOnly
               disabled={past === 0}
@@ -554,7 +543,7 @@ export function FloatingToolbar() {
             <ToolbarButton
               icon={Redo2}
               label={t('tool.redo')}
-              hotkey="⌘⇧Z"
+              hotkey={shortcut('mod+shift+Z')}
               description={t('tool.redoHint')}
               iconOnly
               disabled={future === 0}
@@ -570,16 +559,96 @@ export function FloatingToolbar() {
             )}
           </>
         )}
-        {unifiedBar && <ViewMenuButton stacked />}
+        {unifiedBar && <ViewMenuButton />}
       </div>
       </DenseSlotContext.Provider>
       {/* On a phone's side height is what is short: beside the bar, not above. */}
-      {landscape && <TouchUndo redo={false} />}
-      {landscape && strip && (
-        <div className="flex w-60 max-w-[calc(100vw-1.5rem)]">
-          <TouchToolStrip picker={picker} unified />
-        </div>
+      {landscape && <BarLine strip={strip} picker={picker} unified beside />}
+    </div>
+    </>
+  );
+}
+
+/**
+ * The line that goes with the phone's bar, above it or, with a phone on its
+ * side, `beside` it: what a finger does while a drawing tool is in hand, else
+ * what is selected (its fields unfold from there), else Fit view. Undo is
+ * always at its end, or next to the bar.
+ */
+function BarLine({
+  strip,
+  picker,
+  unified,
+  beside = false,
+}: {
+  strip: ToolDef | null;
+  picker: boolean;
+  unified: boolean;
+  beside?: boolean;
+}) {
+  const t = useT();
+  const coarse = useCoarsePointer();
+  const subject = useInspectorSubject();
+  const phoneInspector = usePhoneInspector();
+  const waits = useInspectorWaits();
+  const unfolded = usePanels((s) => s.inspectorOpen);
+  const line = strip ? (
+    <TouchToolStrip icon={strip.icon} name={t(strip.labelKey)} picker={picker} unified={unified} />
+  ) : subject && phoneInspector && !waits && !unfolded ? (
+    <InspectorPeek subject={subject} />
+  ) : null;
+  const touchBar = coarse && unified;
+  if (beside) {
+    return (
+      <>
+        <TouchUndo redo={false} />
+        {line ? <div className="flex w-60 max-w-[calc(100vw-1.5rem)]">{line}</div> : <TouchFit />}
+      </>
+    );
+  }
+  if (!line && !touchBar) return null;
+  return (
+    // `w-0 min-w-full`: as wide as the bar, never the reason it is wider.
+    <div className={cn('flex items-end gap-1.5', unified ? 'w-0 min-w-full' : 'w-96 max-w-full')}>
+      {line ?? (
+        <>
+          <TouchFit />
+          <span className="flex-1" />
+        </>
       )}
+      {/* On a phone the line needs Redo's room; More has it too. */}
+      {touchBar && <TouchUndo redo={!line || !picker} />}
+    </div>
+  );
+}
+
+/** What the open panels along the edges take of the hint's line, px. */
+const LIBRARY_ROOM = 296;
+const OUTLINE_ROOM = 264;
+const CHECKS_ROOM = 336;
+
+/**
+ * The hint's line, above the toolbar: in the middle of what the library, the
+ * outline and the checks leave free, never underneath one of them.
+ */
+function HintLine({ bottom, hidden, library }: { bottom: string; hidden: boolean; library: boolean }) {
+  const outline = usePanels((s) => s.outlineOpen);
+  const checks = usePanels((s) => s.healthOpen);
+  const start = library ? LIBRARY_ROOM : outline ? OUTLINE_ROOM : 0;
+  return (
+    <div
+      data-ole-bottom-chrome="hint"
+      className={cn(
+        'pointer-events-none absolute z-20 flex justify-center transition-opacity duration-150',
+        hidden && 'opacity-0',
+      )}
+      style={{
+        bottom: `calc(${bottom} + 3.5rem)`,
+        insetInlineStart: `calc(0.75rem + var(--ole-edge-start) + ${start}px)`,
+        insetInlineEnd: `calc(0.75rem + var(--ole-edge-end) + ${checks ? CHECKS_ROOM : 0}px)`,
+      }}
+    >
+      <ToolHint />
     </div>
   );
 }
@@ -607,11 +676,11 @@ function OutlineToggleButton({ stacked }: { stacked?: boolean }) {
 }
 
 /**
- * Toolbar button: icon + label, with a small hotkey hint pinned to the
- * top-left corner. Active = filled (primary). Disabled = dimmed.
+ * Toolbar button: icon + label; its key is in the tooltip. Active = filled
+ * (primary). Disabled = dimmed.
  *
- * `stacked` is the phone-class variant — icon on top, label underneath,
- * no hotkey badge (touch users don't have a keyboard). Used by the unified
+ * `stacked` is the phone-class variant — icon on top, label underneath.
+ * Used by the unified
  * bottom bar at `dense` and below to look like an iOS/Material tab bar.
  */
 function ToolbarButton({
@@ -625,7 +694,7 @@ function ToolbarButton({
   onClick,
   description,
   hasMenu,
-  suppressTooltip,
+  expanded,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
@@ -640,10 +709,8 @@ function ToolbarButton({
    *  Figma uses for its grouped tools. Without it a collapsed cluster looks
    *  like a plain tool and the other four are simply gone. */
   hasMenu?: boolean;
-  /** Hold the tooltip back while this button's own menu is open: the two
-   *  occupy the same band above the bar and the tooltip lands on top of the
-   *  items you are trying to read. */
-  suppressTooltip?: boolean;
+  /** Whether the button's own menu is open. The tooltip keeps away then. */
+  expanded?: boolean;
 }) {
   const slot = useContext(DenseSlotContext);
   const tipContent = (
@@ -651,20 +718,22 @@ function ToolbarButton({
       <div>
         <span className="font-medium">{label}</span>
         {hotkey && (
-          <span className="ms-1.5 text-muted-foreground">{hotkey}</span>
+          <span dir="ltr" className="ms-1.5 text-muted-foreground pointer-coarse:hidden">{hotkey}</span>
         )}
       </div>
       {description && <div className="text-muted-foreground">{description}</div>}
     </div>
   );
   return (
-    <Tooltip content={tipContent} disabled={disabled || suppressTooltip}>
+    <Tooltip content={tipContent} disabled={disabled}>
       <button
         type="button"
         onClick={onClick}
         disabled={disabled}
         aria-label={label}
-        aria-pressed={active}
+        aria-pressed={expanded === undefined ? active : undefined}
+        aria-haspopup={expanded === undefined ? undefined : 'menu'}
+        aria-expanded={expanded}
         style={stacked ? { width: slot.button } : undefined}
         className={cn(
           'rounded-md font-medium transition-colors',
@@ -688,22 +757,9 @@ function ToolbarButton({
               aria-hidden
               className={cn(
                 'pointer-events-none absolute -bottom-[3px] -end-[3px] border-b-[3px] border-s-[3px] border-b-current border-s-transparent',
-                active ? 'text-primary-foreground/70' : 'text-muted-foreground/60',
+                active ? 'text-primary-foreground/70' : 'text-muted-foreground',
               )}
             />
-          )}
-          {hotkey && !stacked && (
-            <span
-              aria-hidden
-              className={cn(
-                'pointer-events-none absolute -end-1.5 -top-1.5 rounded-sm px-1 font-mono text-[8px] leading-[1.1]',
-                active
-                  ? 'bg-primary-foreground/20 text-primary-foreground/85'
-                  : 'bg-foreground/10 text-muted-foreground',
-              )}
-            >
-              {hotkey}
-            </span>
           )}
         </span>
         {stacked ? (
@@ -717,7 +773,7 @@ function ToolbarButton({
                   aria-hidden
                   className={cn(
                     '-ms-0.5 size-3 shrink-0',
-                    active ? 'opacity-70' : 'opacity-50',
+                    active ? 'opacity-90' : 'opacity-75',
                   )}
                 />
               )}
@@ -802,6 +858,7 @@ function LayoutMenuButton({ iconOnly }: { iconOnly?: boolean }) {
           label={t('layout.label')}
           description={t('layout.hint')}
           active={open}
+          expanded={open}
           iconOnly={iconOnly}
           onClick={() => setOpen((v) => !v)}
         />
@@ -906,7 +963,7 @@ function DrawingMenuButton({ stacked }: { stacked?: boolean }) {
           // it is); icon-only when the bar collapses on a phone.
           iconOnly={false}
           hasMenu
-          suppressTooltip={open}
+          expanded={open}
           stacked={stacked}
           onClick={() => setOpen((v) => !v)}
         />
@@ -958,7 +1015,7 @@ function OverflowMenuButton({
   const future = useEditorStore((s) => s.future.length);
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
-  const hasSelection = useEditorStore((s) => s.selection.length > 0);
+  const canCopy = useEditorStore((s) => s.selection.length + s.selectedAnnotations.length > 0);
   const hasClipboard = useEditorStore((s) => s.clipboard != null);
   const a = useLayoutActions();
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
@@ -980,7 +1037,7 @@ function OverflowMenuButton({
           active={open || holdingFolded}
           iconOnly
           hasMenu={holdingFolded}
-          suppressTooltip={open}
+          expanded={open}
           stacked={stacked}
           onClick={() => setOpen((v) => !v)}
         />
@@ -1020,14 +1077,14 @@ function OverflowMenuButton({
       <PopoverItem
         onClick={run(() => cutSelected())}
         icon={<Scissors />}
-        disabled={!hasSelection}
+        disabled={!canCopy}
       >
         {t('menu.cut')}
       </PopoverItem>
       <PopoverItem
         onClick={run(() => useEditorStore.getState().copySelection())}
         icon={<Copy />}
-        disabled={!hasSelection}
+        disabled={!canCopy}
       >
         {t('menu.copy')}
       </PopoverItem>

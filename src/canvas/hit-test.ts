@@ -5,6 +5,7 @@
  * without React state lookups.
  */
 
+import { useEditorStore } from '../store';
 import type {
   AnnotationId,
   BusId,
@@ -75,4 +76,20 @@ export function hitAnnotation(target: EventTarget | null): AnnotationId | null {
     ancestor(target, 'data-annotation-id')?.getAttribute('data-annotation-id') ??
     null
   );
+}
+
+/**
+ * A grip is drawn over the one thing that is selected and belongs to it: the
+ * node of that thing, for a press on a grip. Any other target as it is.
+ */
+export function throughGrip(target: EventTarget | null): EventTarget | null {
+  if (!(target instanceof Element) || !target.closest('[class*="-handle"]')) return target;
+  if (hitAnnotation(target) || hitElement(target) || hitWire(target)) return target;
+  const { selection, selectedAnnotations, selectedWire } = useEditorStore.getState();
+  const [attr, id] = selectedAnnotations.length
+    ? ['data-annotation-id', selectedAnnotations[0]]
+    : selection.length
+      ? ['data-element-id', selection[0]]
+      : ['data-wire-id', selectedWire];
+  return (id && target.closest('.ole-canvas-root')?.querySelector(`[${attr}="${CSS.escape(id)}"]${attr === 'data-wire-id' ? '[data-node-id]' : ''}`)) || target;
 }

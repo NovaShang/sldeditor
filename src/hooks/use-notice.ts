@@ -14,11 +14,13 @@ interface NoticeState {
   text: string | null;
   /** `ms`: longer for more than a glance. */
   show: (text: string, ms?: number) => void;
+  /** It has done its work: away with it, if it is still this one. */
+  done: (text: string) => void;
 }
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 
-export const useNotice = create<NoticeState>((set) => ({
+export const useNotice = create<NoticeState>((set, get) => ({
   text: null,
   show: (text, ms = NOTICE_MS) => {
     if (timer) clearTimeout(timer);
@@ -27,5 +29,11 @@ export const useNotice = create<NoticeState>((set) => ({
       timer = null;
       set({ text: null });
     }, ms);
+  },
+  done: (text) => {
+    if (get().text !== text) return;
+    if (timer) clearTimeout(timer);
+    timer = null;
+    set({ text: null });
   },
 }));

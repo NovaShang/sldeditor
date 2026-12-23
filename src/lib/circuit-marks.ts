@@ -20,6 +20,8 @@ import type { Bus, DiagramColor, DiagramType, LabelMode, LibraryParamField, Orie
 import { elementLabelBoxes, labelBlockWidth } from './element-labels';
 import { paramLines } from './param-labels';
 
+export { CONNECTION_DOT_R, circuitSolderDots, connectionDots, showsDot, wireLines } from './connection-dots';
+
 type Pt = [number, number];
 
 // ---- Pin designations -------------------------------------------------------
@@ -277,72 +279,6 @@ function barSpots(g: { axis: 'x' | 'y'; at: [number, number]; span: number }, fs
         { x: cx - BUS_NAME_GAP, y: cy - half + CAP_HEIGHT * fs, anchor: 'end' },
         { x: cx, y: cy + half + BUS_NAME_GAP + CAP_HEIGHT * fs, anchor: 'middle' },
       ];
-}
-
-// ---- Solder dots --------------------------------------------------------------
-
-/**
- * Solder dots a circuit diagram needs IN ADDITION to junction dots (which
- * every diagram already draws where 3+ wires meet at a junction).
- *
- * A dot belongs wherever 3+ conductors meet. Counted at each wire end:
- *   - every wire ending at the point: 1;
- *   - a device terminal at the point: 1 (its lead) — so two wires on one pin
- *     (a T at the pin) get a dot, one wire does not;
- *   - a bus passing through the point: 2, or 1 at the bus's very end — so a
- *     tap off a rail gets a dot and a wire meeting the rail's end (a corner)
- *     does not.
- * Junction points are left to the junction layer, so nothing is dotted twice.
- * Empty for single-line documents.
- */
-export function circuitSolderDots(model: InternalModel): Pt[] {
-  if (model.diagramType !== 'circuit') return [];
-  const key = (p: readonly number[]) => `${Math.round(p[0] * 100)},${Math.round(p[1] * 100)}`;
-
-  const wireEnds = new Map<string, { at: Pt; n: number }>();
-  for (const r of model.wireRenders.values()) {
-    if (r.path.length < 2) continue;
-    for (const p of [r.path[0], r.path[r.path.length - 1]]) {
-      const k = key(p);
-      const cur = wireEnds.get(k);
-      if (cur) cur.n++;
-      else wireEnds.set(k, { at: [p[0], p[1]], n: 1 });
-    }
-  }
-  if (wireEnds.size === 0) return [];
-
-  const junctionAt = new Set<string>();
-  for (const rj of model.junctions.values()) junctionAt.add(key(rj.world));
-  const terminalsAt = new Map<string, number>();
-  for (const t of model.terminals.values()) {
-    const k = key(t.world);
-    terminalsAt.set(k, (terminalsAt.get(k) ?? 0) + 1);
-  }
-
-  const out: Pt[] = [];
-  for (const [k, { at, n }] of wireEnds) {
-    if (junctionAt.has(k)) continue;
-    let count = n + (terminalsAt.get(k) ?? 0);
-    for (const { geometry } of model.buses.values()) {
-      count += busConductorsAt(geometry, at);
-      if (count >= 3) break;
-    }
-    if (count >= 3) out.push(at);
-  }
-  return out;
-}
-
-/** 2 where the point is on a bus's run, 1 at either end of it, else 0. */
-function busConductorsAt(
-  g: { at: [number, number]; span: number; axis: 'x' | 'y' },
-  p: Pt,
-): number {
-  const EPS = 0.01;
-  const half = g.span / 2;
-  const along = g.axis === 'x' ? p[0] - g.at[0] : p[1] - g.at[1];
-  const across = g.axis === 'x' ? p[1] - g.at[1] : p[0] - g.at[0];
-  if (Math.abs(across) > EPS || Math.abs(along) > half + EPS) return 0;
-  return Math.abs(Math.abs(along) - half) <= EPS ? 1 : 2;
 }
 
 // ---- Rails --------------------------------------------------------------------

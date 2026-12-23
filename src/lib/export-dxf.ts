@@ -16,19 +16,32 @@
  *   free annotation → TEXT (one per line)
  *   element label   → TEXT (one per line, ID + showOnCanvas params)
  *   wire label      → TEXT (mid-wire, phase designation etc.)
+ *   connection dot  → filled donut POLYLINE (layer WIRES)
  *
  * Circuit diagrams only (`diagramType: 'circuit'`):
  *   pin designation → TEXT (layer LABELS, beside each terminal)
  *   rail (bus) name → TEXT (layer LABELS, at the start of the rail)
- *   solder dot      → filled donut POLYLINE (layer WIRES)
  *
  *   PE (green-yellow) wire → green POLYLINE + yellow (ACI 2) dash LINEs
  *
  *   drawing sheet   → POLYLINE borders + LINE grid + TEXT (layer SHEETS)
  *
+ * With `blocks: true` a symbol is not loose lines but one INSERT of a BLOCK per
+ * kind, and its label lines are attributes of that INSERT (NAME, then one tag
+ * per rating). Values the label leaves out come along as invisible attributes.
+ * Inside a block everything is on layer 0 with colour BYBLOCK, so the symbol
+ * follows the layer and colour of its INSERT.
+ *
  * Y is flipped to CAD convention (Y up). 4 layers: WIRES, ELEMENTS, LABELS,
  * ANNOTATIONS — plus SHEETS, declared only when the drawing has sheets, so a
  * sheet-less file is byte-for-byte what it was before sheets existed.
+ *
+ * Text heights: a font size counts the whole letter with its white space, a DXF
+ * text height only its capitals. `capHeight` converts, so text is as tall and as
+ * long as in the other exports.
+ *
+ * What the drawing fills with ink is filled here as well, with SOLIDs under the
+ * outline.
  *
  * `region` exports one sheet: whole objects (a wire, a symbol with its
  * labels, an annotation, a frame) are kept when their bounds touch the region
@@ -42,6 +55,7 @@ import { saveFile } from './file-saver';
 import {
   transformPoint,
   type InternalModel,
+  type ResolvedElement,
   type ResolvedPlacement,
 } from '../compiler';
 import {
@@ -50,6 +64,7 @@ import {
   type EllipseAnnotation,
   type EnclosureAnnotation,
   type LabelMode,
+  type LibraryEntry,
   type LineAnnotation,
   type RectAnnotation,
   type TableAnnotation,
@@ -70,7 +85,9 @@ import {
 } from './annotation-geom';
 import { dxfColor } from './colors';
 import {
-  circuitSolderDots,
+  CONNECTION_DOT_R,
+  connectionDots,
+  wireLines,
   pinLabelFontSize,
   placeBusNames,
   placePinLabels,
@@ -84,9 +101,12 @@ import {
   labelLineHeight,
   labelLines,
   labelOffsetOf,
+  nameLines,
   placeLabel,
   resolveLabelFontSize,
 } from './element-labels';
+import { formatParamValue } from './power-units';
+import { givenParam, printedParams } from './param-labels';
 import { placeWireTexts } from './wire-labels';
 
 export interface DxfExportOptions {
@@ -112,8 +132,13 @@ export interface DxfExportOptions {
   /** Keep only what lies within this world rect (one sheet). See the file
    *  header for what "within" means. */
   region?: ExportRegion;
+  /** Write each symbol as a block reference with attributes. Default false:
+   *  loose lines and texts. */
+  blocks?: boolean;
 }
 
+/** The layer of block content: it takes the layer of what it is inserted on. */
+const LAYER_0 = '0';
 const LAYER_WIRES = 'WIRES';
 const LAYER_ELEMENTS = 'ELEMENTS';
 const LAYER_LABELS = 'LABELS';
@@ -131,8 +156,6 @@ const ANNOTATION_LINE_HEIGHT = 1.25;
 const TEXT_FONT_SIZE_DEFAULT = 6;
 /** ACI 2 — the yellow of a PE conductor's stripes. */
 const ACI_YELLOW = 2;
-/** Solder-dot radius, as in the SVG export. */
-const DOT_RADIUS = 3.5;
 
 export function buildExportDxf(
   model: InternalModel,
@@ -146,6 +169,7 @@ export function buildExportDxf(
 
   w.header(opts.title);
   w.tables([
+    ...(opts.blocks ? [{ name: LAYER_0, color: 7 }] : []),
     { name: LAYER_WIRES, color: 7 },
     { name: LAYER_ELEMENTS, color: 7 },
     { name: LAYER_LABELS, color: 8 },
@@ -155,6 +179,22 @@ export function buildExportDxf(
       ? [{ name: LAYER_ENCLOSURES, color: 7 }]
       : []),
   ]);
+
+  const keptElements = new Set<string>();
+  for (const re of model.elements.values()) {
+    const place = model.layout.get(re.element.id);
+    if (!place || !re.libraryDef) continue;
+    if (keep(symbolBox(re.libraryDef.viewBox, place))) keptElements.add(re.element.id);
+  }
+  const mode: LabelMode = opts.labelMode ?? 'all';
+  const labelFs = resolveLabelFontSize(opts.labelFontSize);
+  // Off-page connectors' "→ n/N", as on the canvas.
+  const sheetRefs =
+    mode === 'off' ? new Map<string, string>() : continuationSheetRefs(model.elements.values(), model.layout, sheets);
+  const symbols = opts.blocks
+    ? new SymbolBlocks([...model.elements.values()].filter((re) => keptElements.has(re.element.id)), model, mode, labelFs, sheetRefs)
+    : null;
+  symbols?.define(w);
   w.beginEntities();
 
   // Sheets first — they sit beneath the drawing on the canvas. Numbering
@@ -177,7 +217,7 @@ export function buildExportDxf(
       w.line(LAYER_SHEETS, worldToDxf([l.x1, l.y1]), worldToDxf([l.x2, l.y2]));
     }
     for (const t of p.texts) {
-      w.text(LAYER_SHEETS, worldToDxf([t.x, t.y]), t.text, t.size, 0, false);
+      w.text(LAYER_SHEETS, worldToDxf([t.x, t.y]), t.text, t.size, 0, false, t.anchor);
     }
   });
 
@@ -187,40 +227,29 @@ export function buildExportDxf(
   for (const [id, r] of model.wireRenders) {
     if (keep(pointsBox(r.path))) keptWires.add(id);
   }
-  const keptElements = new Set<string>();
-  for (const re of model.elements.values()) {
-    const place = model.layout.get(re.element.id);
-    if (!place || !re.libraryDef) continue;
-    if (keep(symbolBox(re.libraryDef.viewBox, place))) keptElements.add(re.element.id);
-  }
-
   // Wires (already in world coordinates).
-  for (const [id, r] of model.wireRenders) {
+  for (const [id, lines] of wireLines(model)) {
+    const r = model.wireRenders.get(id)!;
     if (r.path.length < 2 || !keptWires.has(id)) continue;
-    w.setColor(dxfColor(r.color));
-    // `drawn` carries the wire-crossing hops when the document has them.
-    const ink = r.drawn ?? r.path;
-    w.polyline(LAYER_WIRES, ink.map(worldToDxf), false);
-    // PE stripes as explicit yellow dashes: an R12 file has no linetype
-    // table here (see `tables`), and real geometry survives every reader.
-    if (r.color === 'green-yellow') {
-      w.setColor(ACI_YELLOW);
-      for (const [a, b] of stripeSegments(ink)) {
-        w.line(LAYER_WIRES, worldToDxf(a), worldToDxf(b));
+    for (const ink of lines) {
+      w.setColor(dxfColor(r.color));
+      w.polyline(LAYER_WIRES, ink.map(worldToDxf), false);
+      // PE stripes as explicit yellow dashes: an R12 file has no linetype
+      // table here (see `tables`), and real geometry survives every reader.
+      if (r.color === 'green-yellow') {
+        w.setColor(ACI_YELLOW);
+        for (const [a, b] of stripeSegments(ink)) {
+          w.line(LAYER_WIRES, worldToDxf(a), worldToDxf(b));
+        }
       }
     }
   }
   w.setColor(undefined);
 
-  // Solder dots — circuit diagrams only. (Single-line DXF has never carried
-  // junction dots, and keeps not doing so.)
-  if (model.diagramType === 'circuit') {
-    const dots: [number, number][] = [];
-    for (const rj of model.junctions.values()) if (rj.degree >= 3) dots.push(rj.world);
-    dots.push(...circuitSolderDots(model));
-    for (const d of dots) {
-      if (keep(pointsBox([d]))) w.dot(LAYER_WIRES, worldToDxf(d), DOT_RADIUS);
-    }
+  // Connection dots, those of the SVG export: without one, a connection reads
+  // as a crossover.
+  for (const { at } of connectionDots(model)) {
+    if (keep(pointsBox([at]))) w.dot(LAYER_WIRES, worldToDxf(at), CONNECTION_DOT_R);
   }
 
   // Buses (drawn after wires so a busbar sits on top of its taps).
@@ -248,41 +277,20 @@ export function buildExportDxf(
     const lib = re.libraryDef;
     if (!place || !lib || !keptElements.has(re.element.id)) continue;
     w.setColor(dxfColor(re.element.color));
-    emitLibrarySvg(w, lib.svg, place);
+    if (symbols) symbols.insert(w, re, place);
+    else emitLibrarySvg(w, lib.svg, place);
   }
   w.setColor(undefined);
 
   // Element structural labels (ID + showOnCanvas params).
-  const mode: LabelMode = opts.labelMode ?? 'all';
-  const labelFs = resolveLabelFontSize(opts.labelFontSize);
-  const lineHeight = labelLineHeight(labelFs);
   if (mode !== 'off') {
-    // Off-page connectors' "→ n/N", as on the canvas.
-    const sheetRefs = continuationSheetRefs(model.elements.values(), model.layout, sheets);
-    for (const re of model.elements.values()) {
+    for (const re of symbols ? [] : model.elements.values()) {
       const place = model.layout.get(re.element.id);
       if (!place || !re.libraryDef || !keptElements.has(re.element.id)) continue;
       const lines = labelLines(re, mode, sheetRefs.get(re.element.id));
       if (lines.length === 0) continue;
-      const anchor = re.libraryDef.label ?? fallbackAnchor(re.libraryDef, labelFs);
-      const {
-        world: [ax, ay],
-        textAnchor,
-        dy,
-      } = placeLabel(
-        anchor,
-        re.libraryDef,
-        place,
-        lines.length,
-        labelFs,
-        labelOffsetOf(re.element),
-      );
-      // Lines stack downward in screen-space → upward separation in DXF Y-up
-      // becomes negative spacing on the screen-Y, i.e. positive when flipped.
-      for (let i = 0; i < lines.length; i++) {
-        const [x, y] = worldToDxf([ax, ay + dy + i * lineHeight]);
-        w.text(LAYER_LABELS, [x, y], lines[i], labelFs, 0, false, textAnchor);
-      }
+      const label = labelSpots(re.libraryDef, re.element, place, lines.length, labelFs);
+      label.spots.forEach((p, i) => w.text(LAYER_LABELS, p, lines[i], labelFs, 0, false, label.halign));
     }
     // Wire labels (phase designations etc.) — anchored mid-wire, matching
     // the canvas / SVG-export placement, and taking the wire's ink the way
@@ -343,7 +351,7 @@ export function buildExportDxf(
         if (e.label) {
           const p = worldToDxf([
             e.at[0] + RECT_LABEL_PAD,
-            e.at[1] + RECT_LABEL_PAD + ANN_FONT_SIZE,
+            e.at[1] + RECT_LABEL_PAD + ANN_FONT_SIZE * 0.85,
           ]);
           w.text(LAYER_ANNOTATIONS, p, e.label, ANN_FONT_SIZE, 0, false);
         }
@@ -397,7 +405,7 @@ export function buildExportDxf(
         if (r.label) {
           const p = worldToDxf([
             x + RECT_LABEL_PAD,
-            y + RECT_LABEL_PAD + ANN_FONT_SIZE,
+            y + RECT_LABEL_PAD + ANN_FONT_SIZE * 0.85,
           ]);
           w.text(LAYER_ANNOTATIONS, p, r.label, ANN_FONT_SIZE, 0, false);
         }
@@ -410,6 +418,7 @@ export function buildExportDxf(
         w.polyline(LAYER_ANNOTATIONS, pts.map(worldToDxf), false);
         for (const tri of lineArrowHeads(pts, l.arrow)) {
           w.polyline(LAYER_ANNOTATIONS, tri.map(worldToDxf), true);
+          w.fill(LAYER_ANNOTATIONS, tri.map(worldToDxf));
         }
         break;
       }
@@ -467,11 +476,9 @@ export function buildExportDxf(
         for (let i = 0; i < lines.length; i++) {
           const [x, y] = worldToDxf([
             tx.at[0],
-            tx.at[1] + (i + 1) * fs * ANNOTATION_LINE_HEIGHT,
+            tx.at[1] + fs * 0.85 + i * fs * ANNOTATION_LINE_HEIGHT,
           ]);
-          // SVG `<text y>` is the baseline; the canvas annotation layer
-          // paints the first line at `at.y + fs` and steps by fs*1.25. We
-          // mimic that so DXF placement matches what users see on canvas.
+          // The baseline of each line, as in the SVG export.
           w.text(LAYER_ANNOTATIONS, [x, y], lines[i], fs, 0, false);
         }
         break;
@@ -481,6 +488,166 @@ export function buildExportDxf(
 
   w.endEntities();
   return w.toString();
+}
+
+/** Where the lines of a device's label go. Lines stack downward on the screen,
+ *  so towards smaller y in the file. */
+function labelSpots(
+  lib: LibraryEntry,
+  element: Parameters<typeof labelOffsetOf>[0],
+  place: ResolvedPlacement,
+  count: number,
+  fs: number,
+): { spots: [number, number][]; halign: HAlign } {
+  const { world, textAnchor, dy } = placeLabel(
+    lib.label ?? fallbackAnchor(lib, fs), lib, place, count, fs, labelOffsetOf(element),
+  );
+  const lineHeight = labelLineHeight(fs);
+  return {
+    spots: Array.from({ length: count }, (_, i) => worldToDxf([world[0], world[1] + dy + i * lineHeight])),
+    halign: textAnchor,
+  };
+}
+
+// -----------------------------------------------------------------------------
+// Symbols as blocks
+// -----------------------------------------------------------------------------
+
+type HAlign = 'start' | 'middle' | 'end';
+interface Attribute {
+  tag: string;
+  value: string;
+  /** Not on the label: kept as data. */
+  hidden?: boolean;
+}
+interface Block {
+  name: string;
+  lib: LibraryEntry;
+  /** What is drawn into the block already; the INSERT adds the rest. */
+  rot: ResolvedPlacement['rot'];
+  mirror: boolean;
+  tags: Map<string, { hidden: boolean }>;
+}
+
+/** `ratedCurrent` → RATED_CURRENT. Tags and R12 block names take only these signs. */
+const cadName = (s: string): string =>
+  s.replace(/([a-z\d])([A-Z])/g, '$1_$2').replace(/[^A-Za-z\d]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase();
+/** The longest name R12 reads. */
+const MAX_NAME = 31;
+
+/** A CAD program mirrors text along with its block, and turns it upside down;
+ *  the drawing does neither (`symbol-text.ts`). A symbol with text in it is
+ *  therefore a block of its own for each of these. */
+function drawnIn(lib: LibraryEntry, place: ResolvedPlacement): { rot: ResolvedPlacement['rot']; mirror: boolean } {
+  if (!/<text\b/.test(lib.svg)) return { rot: 0, mirror: false };
+  return { rot: symbolTextUpsideDown(place.rot) ? place.rot : 0, mirror: !!place.mirror };
+}
+
+class SymbolBlocks {
+  private blocks = new Map<string, Block>();
+  private readonly mode: LabelMode;
+  private readonly labelFs: number;
+  private readonly sheetRefs: ReadonlyMap<string, string>;
+
+  constructor(
+    elements: ResolvedElement[],
+    model: InternalModel,
+    mode: LabelMode,
+    labelFs: number,
+    sheetRefs: ReadonlyMap<string, string>,
+  ) {
+    this.mode = mode;
+    this.labelFs = labelFs;
+    this.sheetRefs = sheetRefs;
+    const names = new Set<string>();
+    for (const re of elements) {
+      const lib = re.libraryDef!;
+      const place = model.layout.get(re.element.id)!;
+      const { rot, mirror } = drawnIn(lib, place);
+      const key = this.key(re, place);
+      let block = this.blocks.get(key);
+      if (!block) {
+        const suffix = `${mirror ? '_M' : ''}${rot ? `_R${rot}` : ''}`;
+        const base = cadName(re.element.kind) || 'SYMBOL';
+        let name = '';
+        for (let n = 1; !name || names.has(name); n++) {
+          const end = `${suffix}${n > 1 ? `_${n}` : ''}`;
+          name = base.slice(0, MAX_NAME - end.length) + end;
+        }
+        names.add(name);
+        block = { name, lib, rot, mirror, tags: new Map() };
+        this.blocks.set(key, block);
+      }
+      for (const a of this.attributes(re)) {
+        const tag = block.tags.get(a.tag);
+        if (!tag) block.tags.set(a.tag, { hidden: !!a.hidden });
+        else if (!a.hidden) tag.hidden = false;
+      }
+    }
+  }
+
+  private key(re: ResolvedElement, place: ResolvedPlacement): string {
+    const { rot, mirror } = drawnIn(re.libraryDef!, place);
+    // The drawing of a kind can differ with the symbol standard.
+    return JSON.stringify([re.element.kind, rot, mirror, re.libraryDef!.svg]);
+  }
+
+  /** The label, line by line, then the values it does not show. */
+  private attributes(re: ResolvedElement): Attribute[] {
+    const fields = re.libraryDef!.params ?? [];
+    const shown = this.mode !== 'off' && !re.element.labelHidden;
+    const out: Attribute[] = nameLines(re.element.name, re.element.id).map((value, i) => ({
+      tag: i ? `NAME_${i + 1}` : 'NAME',
+      value,
+      hidden: !shown,
+    }));
+    const add = (name: string, value: string, hidden: boolean) => {
+      const tag = cadName(name).slice(0, MAX_NAME);
+      if (tag && value && !out.some((a) => a.tag === tag)) out.push({ tag, value, hidden });
+    };
+    for (const p of printedParams(fields, re.element)) add(p.name, p.text, !shown || this.mode !== 'all');
+    const ref = this.sheetRefs.get(re.element.id);
+    if (ref) add('SHEET_REF', ref, !shown || this.mode !== 'all');
+    for (const f of fields) {
+      const v = givenParam(re.element.params ?? {}, f.name);
+      if (v !== undefined) add(f.name, formatParamValue(v, f.unit), true);
+    }
+    return out;
+  }
+
+  define(w: DxfWriter): void {
+    w.beginBlocks();
+    for (const b of this.blocks.values()) {
+      w.beginBlock(b.name);
+      const place: ResolvedPlacement = { at: [0, 0], rot: b.rot, mirror: b.mirror };
+      emitLibrarySvg(w, b.lib.svg, place);
+      const tags = [...b.tags];
+      const { spots, halign } = labelSpots(b.lib, {}, place, tags.length, this.labelFs);
+      tags.forEach(([tag, { hidden }], i) => w.attdef(LAYER_LABELS, spots[i], tag, this.labelFs, halign, hidden));
+      w.endBlock();
+    }
+    w.endBlocks();
+  }
+
+  insert(w: DxfWriter, re: ResolvedElement, place: ResolvedPlacement): void {
+    const b = this.blocks.get(this.key(re, place))!;
+    const attributes = this.attributes(re);
+    const shown = attributes.filter((a) => !a.hidden);
+    const { spots, halign } = labelSpots(re.libraryDef!, re.element, place, Math.max(1, shown.length), this.labelFs);
+    // Turns are clockwise on the screen and counter-clockwise in the file.
+    w.insert(LAYER_ELEMENTS, b.name, worldToDxf(place.at), {
+      scale: place.scale ?? 1,
+      mirror: !!place.mirror && !b.mirror,
+      rotation: (360 - place.rot + b.rot) % 360,
+    });
+    const ink = w.setColor(undefined);
+    attributes.forEach((a) => {
+      const i = shown.indexOf(a);
+      w.attrib(LAYER_LABELS, spots[Math.max(0, i)], a.tag, a.value, this.labelFs, halign, !!a.hidden);
+    });
+    w.setColor(ink);
+    w.endInsert(LAYER_ELEMENTS);
+  }
 }
 
 export async function downloadDxf(
@@ -500,10 +667,29 @@ export async function downloadDxf(
 // SVG fragment → DXF entities
 // -----------------------------------------------------------------------------
 
+type Matrix = [number, number, number, number, number, number];
+/** A placement, after the matrix of the SVG groups around what is drawn. */
+type Frame = ResolvedPlacement & { matrix?: Matrix };
+
+function withTransform(place: Frame, transform: string | null): Frame | null {
+  if (!transform) return place;
+  const n = /^\s*matrix\(([^)]*)\)\s*$/.exec(transform)?.[1].trim().split(/[\s,]+/).map(Number);
+  const move = /^\s*translate\(([^)]*)\)\s*$/.exec(transform)?.[1].trim().split(/[\s,]+/).map(Number);
+  const [a, b, c, d, e, f] = n?.length === 6 ? n : move ? [1, 0, 0, 1, move[0], move[1] ?? 0] : [NaN];
+  if (![a, b, c, d, e, f].every(Number.isFinite)) return null;
+  const [A, B, C, D, E, F] = place.matrix ?? [1, 0, 0, 1, 0, 0];
+  return {
+    ...place,
+    matrix: [A * a + C * b, B * a + D * b, A * c + C * d, B * c + D * d, A * e + C * f + E, B * e + D * f + F],
+  };
+}
+const frameScale = ({ scale = 1, matrix: m }: Frame): number =>
+  scale * (m ? Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) : 1);
+
 function emitLibrarySvg(
   w: DxfWriter,
   svg: string,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   // Wrap so DOMParser sees a single root element.
   const wrapped = `<svg xmlns="http://www.w3.org/2000/svg">${svg}</svg>`;
@@ -516,18 +702,20 @@ function emitLibrarySvg(
 function emitChildren(
   w: DxfWriter,
   parent: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   for (const el of Array.from(parent.children)) {
     const tag = el.tagName.toLowerCase();
     switch (tag) {
       case 'g':
         // A plain grouping wrapper (document-defined symbols commonly put
-        // their whole drawing in one to share stroke/fill). A transformed
-        // group would need its matrix threaded through every emitter; the
-        // shipped library has none, so those are still skipped rather than
-        // exported in the wrong place.
-        if (!el.hasAttribute('transform')) emitChildren(w, el, place);
+        // their whole drawing in one to share stroke/fill), or one with a
+        // matrix, as some of the shipped symbols have. Other transforms are
+        // left out rather than drawn in the wrong place.
+        {
+          const inner = withTransform(place, el.getAttribute('transform'));
+          if (inner) emitChildren(w, el, inner);
+        }
         break;
       case 'line':
         emitLine(w, el, place);
@@ -562,7 +750,7 @@ function emitChildren(
 function emitLine(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const x1 = numAttr(el, 'x1');
   const y1 = numAttr(el, 'y1');
@@ -570,25 +758,26 @@ function emitLine(
   const y2 = numAttr(el, 'y2');
   const a = worldToDxf(localToWorld([x1, y1], place));
   const b = worldToDxf(localToWorld([x2, y2], place));
-  w.line(LAYER_ELEMENTS, a, b);
+  w.line(w.symbolLayer, a, b);
 }
 
 function emitPoly(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
   closed: boolean,
 ): void {
   const pts = parsePoints(el.getAttribute('points') ?? '');
   if (pts.length < 2) return;
   const out = pts.map((p) => worldToDxf(localToWorld(p, place)));
-  w.polyline(LAYER_ELEMENTS, out, closed);
+  w.polyline(w.symbolLayer, out, closed);
+  if (isInked(el)) w.fill(w.symbolLayer, out);
 }
 
 function emitRect(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const x = numAttr(el, 'x');
   const y = numAttr(el, 'y');
@@ -601,25 +790,27 @@ function emitRect(
     [x, y + hh],
   ];
   const out = corners.map((p) => worldToDxf(localToWorld(p, place)));
-  w.polyline(LAYER_ELEMENTS, out, true);
+  w.polyline(w.symbolLayer, out, true);
+  if (isInked(el)) w.fill(w.symbolLayer, out);
 }
 
 function emitCircle(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const cx = numAttr(el, 'cx');
   const cy = numAttr(el, 'cy');
   const r = numAttr(el, 'r');
   const center = worldToDxf(localToWorld([cx, cy], place));
-  w.circle(LAYER_ELEMENTS, center, r * (place.scale ?? 1));
+  w.circle(w.symbolLayer, center, r * frameScale(place));
+  if (isInked(el)) w.dot(w.symbolLayer, center, r * frameScale(place));
 }
 
 function emitEllipse(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const cx = numAttr(el, 'cx');
   const cy = numAttr(el, 'cy');
@@ -627,9 +818,10 @@ function emitEllipse(
   const ry = numAttr(el, 'ry');
   if (Math.abs(rx - ry) < 1e-6) {
     emitCircleRaw(w, cx, cy, rx, place);
+    if (isInked(el)) w.dot(w.symbolLayer, worldToDxf(localToWorld([cx, cy], place)), rx * frameScale(place));
     return;
   }
-  sampleEllipse(w, cx, cy, rx, ry, place);
+  sampleEllipse(w, cx, cy, rx, ry, place, isInked(el));
 }
 
 function emitCircleRaw(
@@ -637,10 +829,10 @@ function emitCircleRaw(
   cx: number,
   cy: number,
   r: number,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const center = worldToDxf(localToWorld([cx, cy], place));
-  w.circle(LAYER_ELEMENTS, center, r * (place.scale ?? 1));
+  w.circle(w.symbolLayer, center, r * frameScale(place));
 }
 
 function sampleEllipse(
@@ -649,7 +841,8 @@ function sampleEllipse(
   cy: number,
   rx: number,
   ry: number,
-  place: ResolvedPlacement,
+  place: Frame,
+  inked: boolean,
 ): void {
   const pts: [number, number][] = [];
   for (let i = 0; i < ELLIPSE_SAMPLES; i++) {
@@ -660,22 +853,28 @@ function sampleEllipse(
       ),
     );
   }
-  w.polyline(LAYER_ELEMENTS, pts, true);
+  w.polyline(w.symbolLayer, pts, true);
+  if (inked) w.fill(w.symbolLayer, pts);
 }
 
 function emitText(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const x = numAttr(el, 'x');
-  const y = numAttr(el, 'y');
   // Size and anchor inherit, as in SVG (a symbol may set them on a group).
   const fs =
     parseFloat(el.closest('[font-size]')?.getAttribute('font-size') ?? '') ||
     TEXT_FONT_SIZE_DEFAULT;
   const txt = (el.textContent ?? '').trim();
   if (!txt) return;
+  // The baseline, also of text that is given by its middle or top.
+  const by = /^(middle|central)$/.exec(el.closest('[dominant-baseline]')?.getAttribute('dominant-baseline') ?? '')
+    ? (capHeight(txt) * fs) / 2
+    : 0;
+  const dy = el.getAttribute('dy') ?? '';
+  const y = numAttr(el, 'y') + (parseFloat(dy) || 0) * (/em\s*$/.test(dy) ? fs : 1) + by;
   const p = worldToDxf(localToWorld([x, y], place));
   const authored = el.closest('[text-anchor]')?.getAttribute('text-anchor');
   const anchor: 'start' | 'middle' | 'end' =
@@ -684,7 +883,7 @@ function emitText(
   // (`uprightSymbolText`): the anchor point mirrors with the symbol, the
   // justification swaps so the text occupies the mirrored box, and the
   // glyphs are NOT written backwards (no group-71 flag).
-  // Unmirrored text keeps its historical left justification: single-line
+  // Unmirrored loose text keeps its historical left justification: single-line
   // DXF output is pinned byte-for-byte (tests/lib/sld-export-identity).
   const swap = { start: 'end', end: 'start', middle: 'middle' } as const;
   if (symbolTextUpsideDown(place.rot)) {
@@ -693,13 +892,25 @@ function emitText(
     // anchor and hangs below it, so the text is top-aligned there and its
     // justification swapped — unless a mirror already swapped it back.
     const halign = place.mirror ? anchor : swap[anchor];
-    w.text(LAYER_ELEMENTS, p, txt, fs * (place.scale ?? 1), 0, false, halign, 'top');
+    w.text(w.symbolLayer, p, txt, fs * frameScale(place), 0, false, halign, 'top');
     return;
   }
-  const halign = place.mirror ? swap[anchor] : 'start';
+  const halign = place.mirror ? swap[anchor] : w.inBlock ? anchor : 'start';
   // place.rot is CCW in math frame (see transforms.ts); after flipping Y we
   // are in DXF's CCW frame, so the same numeric angle maps directly.
-  w.text(LAYER_ELEMENTS, p, txt, fs * (place.scale ?? 1), place.rot, false, halign);
+  w.text(w.symbolLayer, p, txt, fs * frameScale(place), place.rot, false, halign);
+}
+
+/** Whether the drawing fills this shape with ink. A pale fill is background:
+ *  a solid of it would hide what lies on it. */
+function isInked(el: Element): boolean {
+  const own = (name: string) => el.closest(`[${name}]`)?.getAttribute(name)?.trim().toLowerCase();
+  if (Number(own('fill-opacity') ?? 1) < 0.5) return false;
+  const fill = own('fill') ?? 'black';
+  const hex = /^#([\da-f]{3}|[\da-f]{6})$/.exec(fill)?.[1];
+  if (!hex) return !/^(none|transparent|white|url|rgba?)/.test(fill);
+  const [r, g, b] = (hex.length === 3 ? [...hex].map((c) => c + c) : hex.match(/../g)!).map((c) => parseInt(c, 16));
+  return 0.3 * r + 0.59 * g + 0.11 * b < 128;
 }
 
 // -----------------------------------------------------------------------------
@@ -709,7 +920,7 @@ function emitText(
 function emitPath(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const d = el.getAttribute('d') ?? '';
   const cmds = tokenizePath(d);
@@ -719,11 +930,9 @@ function emitPath(
   let buffer: [number, number][] = [];
   const flush = () => {
     if (buffer.length >= 2) {
-      w.polyline(
-        LAYER_ELEMENTS,
-        buffer.map((p) => worldToDxf(localToWorld(p, place))),
-        false,
-      );
+      const out = buffer.map((p) => worldToDxf(localToWorld(p, place)));
+      w.polyline(w.symbolLayer, out, false);
+      if (isInked(el)) w.fill(w.symbolLayer, out);
     }
     buffer = [];
   };
@@ -860,9 +1069,13 @@ function arcEndpointToCenter(
 
 function localToWorld(
   local: [number, number],
-  place: ResolvedPlacement,
+  place: Frame,
 ): [number, number] {
-  return transformPoint(local, place);
+  const m = place.matrix;
+  const p: [number, number] = m
+    ? [m[0] * local[0] + m[2] * local[1] + m[4], m[1] * local[0] + m[3] * local[1] + m[5]]
+    : local;
+  return transformPoint(p, place);
 }
 
 type Box = { minX: number; minY: number; maxX: number; maxY: number };
@@ -892,7 +1105,38 @@ function symbolBox(viewBox: string, place: ResolvedPlacement): Box {
   );
 }
 
-function worldToDxf(p: [number, number]): [number, number] {
+/** A filled outline as triangles. */
+function triangles(points: [number, number][]): [number, number][][] {
+  const same = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9;
+  const pts = points.filter((p, i) => !same(p, points[(i + 1) % points.length]));
+  // An outline that comes back to a corner is two outlines.
+  for (let i = 0; i < pts.length; i++) {
+    const j = pts.findIndex((p, n) => n > i && same(p, pts[i]));
+    if (j > 0) return [...triangles(pts.slice(i, j)), ...triangles([...pts.slice(0, i), ...pts.slice(j)])];
+  }
+  const cross = (a: [number, number], b: [number, number], c: [number, number]) =>
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const area = pts.reduce((s, p, i) => s + p[0] * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * p[1], 0);
+  if (pts.length < 3 || Math.abs(area) < 1e-9) return [];
+  const rest = area > 0 ? pts : [...pts].reverse();
+  const out: [number, number][][] = [];
+  while (rest.length > 2) {
+    const ear = rest.findIndex((b, i) => {
+      const [a, c] = [rest[(i + rest.length - 1) % rest.length], rest[(i + 1) % rest.length]];
+      return (
+        cross(a, b, c) >= 0 &&
+        !rest.some((p) => p !== a && p !== b && p !== c && cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0)
+      );
+    });
+    if (ear < 0) break; // it crosses itself: the outline has to do
+    const t = [rest[(ear + rest.length - 1) % rest.length], rest[ear], rest[(ear + 1) % rest.length]];
+    if (cross(t[0], t[1], t[2]) > 1e-9) out.push(t);
+    rest.splice(ear, 1);
+  }
+  return out;
+}
+
+function worldToDxf(p: readonly [number, number]): [number, number] {
   return [p[0], -p[1]];
 }
 
@@ -934,6 +1178,11 @@ class DxfWriter {
 
   private track(x: number, y: number): void {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (this.box) {
+      const b = this.box;
+      [b.minX, b.maxX, b.minY, b.maxY] = [Math.min(b.minX, x), Math.max(b.maxX, x), Math.min(b.minY, y), Math.max(b.maxY, y)];
+      return;
+    }
     if (x < this.minX) this.minX = x;
     if (x > this.maxX) this.maxX = x;
     if (y < this.minY) this.minY = y;
@@ -1053,14 +1302,136 @@ class DxfWriter {
    */
   private currentColor: number | undefined;
 
-  setColor(aci: number | undefined): void {
+  /** Returns the colour it replaces. */
+  setColor(aci: number | undefined): number | undefined {
+    const was = this.currentColor;
     this.currentColor = aci;
+    return was;
   }
 
   /** Emit the colour override, if any. Called right after the layer code,
    *  which is where readers expect group 62 on an entity. */
   private color(): void {
     if (this.currentColor !== undefined) this.g(62, this.currentColor);
+  }
+
+  // --- blocks ---
+
+  /** Content of a block has no place in the drawing yet: its extents count
+   *  where it is inserted. */
+  private box: Box | null = null;
+  private blockBoxes = new Map<string, Box>();
+
+  get inBlock(): boolean {
+    return this.box !== null;
+  }
+  get symbolLayer(): string {
+    return this.inBlock ? LAYER_0 : LAYER_ELEMENTS;
+  }
+
+  beginBlocks(): void {
+    this.g(0, 'SECTION');
+    this.g(2, 'BLOCKS');
+  }
+  endBlocks(): void {
+    this.g(0, 'ENDSEC');
+  }
+
+  beginBlock(name: string): void {
+    this.g(0, 'BLOCK');
+    this.g(8, LAYER_0);
+    this.g(2, name);
+    this.g(70, 2); // it has attributes
+    this.g(10, 0);
+    this.g(20, 0);
+    this.g(30, 0);
+    this.g(3, name);
+    this.g(1, '');
+    this.box = pointsBox([]);
+    this.blockBoxes.set(name, this.box);
+    this.setColor(0); // BYBLOCK
+  }
+  endBlock(): void {
+    this.setColor(undefined);
+    this.box = null;
+    this.g(0, 'ENDBLK');
+    this.g(8, LAYER_0);
+  }
+
+  /** Followed by its attributes and `endInsert`. */
+  insert(
+    layer: string,
+    name: string,
+    at: [number, number],
+    { scale, mirror, rotation }: { scale: number; mirror: boolean; rotation: number },
+  ): void {
+    this.g(0, 'INSERT');
+    this.g(8, layer);
+    this.color();
+    this.g(66, 1);
+    this.g(2, name);
+    this.g(10, at[0]);
+    this.g(20, at[1]);
+    this.g(30, 0);
+    this.g(41, mirror ? -scale : scale);
+    this.g(42, scale);
+    this.g(43, scale);
+    this.g(50, rotation);
+    const b = this.blockBoxes.get(name);
+    if (!b || !Number.isFinite(b.minX)) return;
+    const turn = (rotation * Math.PI) / 180;
+    const [cos, sin] = [Math.round(Math.cos(turn)), Math.round(Math.sin(turn))];
+    for (const x of [b.minX, b.maxX]) {
+      for (const y of [b.minY, b.maxY]) {
+        const [sx, sy] = [x * (mirror ? -scale : scale), y * scale];
+        this.track(at[0] + sx * cos - sy * sin, at[1] + sx * sin + sy * cos);
+      }
+    }
+  }
+  endInsert(layer: string): void {
+    this.g(0, 'SEQEND');
+    this.g(8, layer);
+  }
+
+  attdef(layer: string, p: [number, number], tag: string, fontSize: number, halign: HAlign, hidden: boolean): void {
+    const ink = this.setColor(undefined);
+    this.attribute('ATTDEF', layer, p, tag, '', fontSize, halign, hidden);
+    this.setColor(ink);
+  }
+  attrib(layer: string, p: [number, number], tag: string, value: string, fontSize: number, halign: HAlign, hidden: boolean): void {
+    this.attribute('ATTRIB', layer, p, tag, value, fontSize, halign, hidden);
+    if (hidden) return;
+    this.track(p[0], p[1]);
+    this.track(p[0], p[1] + fontSize * capHeight(value));
+  }
+  private attribute(
+    type: 'ATTDEF' | 'ATTRIB',
+    layer: string,
+    p: [number, number],
+    tag: string,
+    value: string,
+    fontSize: number,
+    halign: HAlign,
+    hidden: boolean,
+  ): void {
+    this.g(0, type);
+    this.g(8, layer);
+    this.color();
+    this.g(10, p[0]);
+    this.g(20, p[1]);
+    this.g(30, 0);
+    this.g(40, fontSize * capHeight(value));
+    this.g(1, sanitizeText(value));
+    if (type === 'ATTDEF') this.g(3, tag);
+    this.g(2, tag);
+    this.g(70, hidden ? 1 : 0);
+    if (CJK.test(value)) this.g(7, STYLE_CJK);
+    if (halign !== 'start') {
+      this.g(72, halign === 'middle' ? 1 : 2);
+      this.g(11, p[0]);
+      this.g(21, p[1]);
+      this.g(31, 0);
+    }
   }
 
   line(layer: string, p1: [number, number], p2: [number, number]): void {
@@ -1131,6 +1502,21 @@ class DxfWriter {
     this.track(center[0] + radius, center[1] + radius);
   }
 
+  /** A filled outline. R12 fills triangles. */
+  fill(layer: string, outline: [number, number][]): void {
+    for (const [a, b, c] of triangles(outline)) {
+      this.g(0, 'SOLID');
+      this.g(8, layer);
+      this.color();
+      // Three corners: the fourth repeats the third.
+      [a, b, c, c].forEach(([x, y], i) => {
+        this.g(10 + i, x);
+        this.g(20 + i, y);
+        this.g(30 + i, 0);
+      });
+    }
+  }
+
   /**
    * A filled dot, written the way AutoCAD's own DONUT command writes one: a
    * closed two-vertex POLYLINE of half-circle bulges whose width equals its
@@ -1167,13 +1553,14 @@ class DxfWriter {
     layer: string,
     p: [number, number],
     text: string,
-    height: number,
+    fontSize: number,
     rotationDeg: number,
     mirrorX: boolean,
     halign: 'start' | 'middle' | 'end' = 'start',
     /** `top`: the text hangs below `p` (group 73 = 3) instead of standing on it. */
     valign: 'baseline' | 'top' = 'baseline',
   ): void {
+    const height = fontSize * capHeight(text);
     this.g(0, 'TEXT');
     this.g(8, layer);
     this.color();
@@ -1209,6 +1596,10 @@ const TEXT_STYLES = [
 ] as const;
 /** Han, kana, Hangul, CJK punctuation and full-width forms. */
 const CJK = /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/;
+
+/** Height of a capital, in font sizes, of the font its text is set in: Arial, or
+ *  SimSun. A DXF text height is that of the capitals. */
+const capHeight = (text: string): number => (CJK.test(text) ? 0.684 : 0.716);
 
 function sanitizeText(s: string): string {
   // DXF group code 1 fields are line-delimited; strip newlines so a multi-line
