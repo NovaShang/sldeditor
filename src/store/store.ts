@@ -106,7 +106,7 @@ import { endOwner, translateManualWirePaths } from './group-move';
 import { planSheetFit, sheetContentBox, type PrintPlan } from '../lib/print-check';
 import { withJunction, withJunctionOnWire, withMergedJunction, withNewWire, withWireEnd, type WireEndSpec } from './connect-wire';
 import { wireAt } from './crossing';
-import { connectionAt, connectTouchingPins } from './touching-pins';
+import { connectionAt, connectTouchingPins, mayGoOn } from './touching-pins';
 import { pruneOrphanedJunctions } from './prune-junctions';
 import { pruneStaleLayout } from '../model/stale-layout';
 import { removeBindingsForTargets } from '../runtime/bindings';
@@ -976,7 +976,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         const at = now.junctions?.find((j) => j.id === id)?.layout?.at;
         if (!at || now.wires?.some((w) => w.ends.includes(id))) return now;
         const spec = wireAt(d, internal, at);
-        return spec ? withJunctionOnWire(now, internal, id, spec) : now;
+        return spec && mayGoOn(internal, now, id, spec) ? withJunctionOnWire(now, internal, id, spec) : now;
       }, made.diagram);
     });
     const { ids, annotations } = made as unknown as Copied;

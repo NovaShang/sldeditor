@@ -154,3 +154,24 @@ describe('exports break a wire beside a dot it is not joined to', () => {
     expect(buildExportSvg(under(false, [[102, 0], [102, 200]]))).not.toContain('points="102,0 102,200"');
   });
 });
+
+it('a dot pasted onto a crossing joins both wires, and with two colours neither', () => {
+  const crossing = (a?: string, b?: string) => ({
+    version: '1',
+    elements: [],
+    junctions: [j('W', 0, 100), j('E', 200, 100), j('N', 100, 0), j('S', 100, 200), j('L', 300, 300)],
+    wires: [{ id: 'h', ends: ['W', 'E'], ...(a ? { color: a } : {}) }, { id: 'v', ends: ['N', 'S'], ...(b ? { color: b } : {}) }],
+  }) as unknown as DiagramFile;
+  const paste = (d: DiagramFile) => {
+    S().setDiagram(d);
+    S().setSelection(['L']);
+    S().copySelection();
+    S().pasteClipboard({ at: [100, 100], pointed: true });
+    const made = S().selection[0];
+    expect(S().internal.junctions.get(made)?.world).toEqual([100, 100]);
+    return made;
+  };
+  one(paste(crossing()), 'W', 'N');
+  paste(crossing('red', 'blue'));
+  expect(net('W')).not.toBe(net('N'));
+});
