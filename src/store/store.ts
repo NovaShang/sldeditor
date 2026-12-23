@@ -860,6 +860,24 @@ interface NudgeRun {
   entered: boolean;
 }
 
+/** The selection without what undo or redo took away: a toolbar and a panel
+ *  for devices that are gone would act on nothing. */
+function stillSelected(
+  s: EditorState,
+  d: DiagramFile,
+  m: InternalModel,
+): Pick<EditorState, 'selection' | 'selectedAnnotations' | 'selectedWire' | 'selectedNode'> {
+  const notes = new Set((d.annotations ?? []).map((a) => a.id));
+  const there = (id: string) => m.elements.has(id) || m.buses.has(id) || m.junctions.has(id);
+  const kept = <T,>(list: T[], has: (id: T) => boolean) => (list.every(has) ? list : list.filter(has));
+  return {
+    selection: kept(s.selection, there),
+    selectedAnnotations: kept(s.selectedAnnotations, (id) => notes.has(id)),
+    selectedWire: s.selectedWire && d.wires?.some((w) => w.id === s.selectedWire) ? s.selectedWire : null,
+    selectedNode: s.selectedNode && m.nodes.has(s.selectedNode) ? s.selectedNode : null,
+  };
+}
+
 const createEditorState: StateCreator<EditorState> = (set, get) => {
   let nudging: NudgeRun | null = null;
   /** The last duplicate: originals and copies, how far apart they were put, and
@@ -1028,9 +1046,11 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     const { past, future, diagram } = get();
     if (past.length === 0) return;
     const prev = past[past.length - 1];
+    const internal = compile(prev);
     set({
       diagram: prev,
-      internal: compile(prev),
+      internal,
+      ...stillSelected(get(), prev, internal),
       past: past.slice(0, -1),
       future: [...future, diagram],
       // Undo mid-drag abandons the preview: its base must not survive to
@@ -1047,9 +1067,11 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     const { past, future, diagram } = get();
     if (future.length === 0) return;
     const next = future[future.length - 1];
+    const internal = compile(next);
     set({
       diagram: next,
-      internal: compile(next),
+      internal,
+      ...stillSelected(get(), next, internal),
       past: [...past, diagram],
       future: future.slice(0, -1),
       gestureBase: null,

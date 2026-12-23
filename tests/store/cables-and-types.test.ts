@@ -243,3 +243,16 @@ describe('another type', () => {
     expect(wrong).toEqual([]);
   });
 });
+
+it('undo leaves nothing selected that is gone, redo neither', () => {
+  S().setSelection(['X', 'Y']);
+  S().duplicateSelection();
+  S().undo();
+  expect(S().selection).toEqual([]);
+  S().setSelection(['X', 'Y']);
+  S().deleteSelection();
+  S().undo();
+  S().setSelection(['X', 'L']);
+  S().redo();
+  expect(S().selection).toEqual(['L']);
+});
