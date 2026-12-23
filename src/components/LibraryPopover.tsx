@@ -17,11 +17,13 @@ import { usePanels } from '../hooks/use-panels';
 import { useLocale, useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
 import { useLibT } from '../i18n/library';
+import { thumbViewBox } from '../lib/symbol-thumb';
 import { searchEntries, type SearchResult } from '../lib/library-search';
 import { useEditorStore } from '../store';
 import { isCustomKind } from '../compiler';
 import { useHostActions } from '../hooks/use-host-actions';
 import { OtherTypeMatches } from './OtherTypeMatches';
+import { SymbolThumb } from './SymbolThumb';
 import type { LibraryEntry } from '../model/library';
 import { entryFitsDiagramType } from '../model/diagram-type';
 import type { DiagramType } from '../model';
@@ -410,7 +412,7 @@ function ElementRow({
       'color:var(--foreground)',
       'padding:8px',
     ].join(';');
-    ghost.innerHTML = `<svg class="ole-symbol" viewBox="${entry.viewBox}" width="48" height="48" preserveAspectRatio="xMidYMid meet">${entry.svg}</svg>`;
+    ghost.innerHTML = `<svg class="ole-symbol ole-symbol-thumb" viewBox="${thumbViewBox(entry, 48, 48)}" width="48" height="48" preserveAspectRatio="xMidYMid meet">${entry.svg}</svg>`;
     document.body.appendChild(ghost);
     e.dataTransfer.setDragImage(ghost, 32, 32);
     setTimeout(() => ghost.remove(), 0);
@@ -419,7 +421,7 @@ function ElementRow({
   return (
     <li
       ref={ref}
-      className={`group flex cursor-grab items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-accent active:cursor-grabbing ${
+      className={`group flex cursor-grab items-center gap-2.5 rounded-md px-2 py-1 transition-colors pointer-coarse:min-h-11 hover:bg-accent active:cursor-grabbing ${
         armed
           ? 'bg-accent ring-1 ring-[var(--selection)]/60'
           : recent
@@ -429,17 +431,18 @@ function ElementRow({
       draggable
       onDragStart={onDragStart}
       onClick={() => setTool('place', { placeKind: entry.id })}
+      role="button"
+      tabIndex={0}
+      aria-pressed={armed}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        setTool('place', { placeKind: entry.id });
+      }}
       data-kind={entry.id}
       title={description ? `${name} — ${description}` : `${name} — ${t('library.itemHint')}`}
     >
-      <div className="flex h-7 w-12 shrink-0 items-center justify-center">
-        <svg
-          viewBox={entry.viewBox}
-          className="ole-symbol size-full"
-          preserveAspectRatio="xMidYMid meet"
-          dangerouslySetInnerHTML={{ __html: entry.svg }}
-        />
-      </div>
+      <SymbolThumb entry={entry} width={48} height={32} />
       <span className="line-clamp-2 min-w-0 text-xs leading-tight text-foreground/80 group-hover:text-accent-foreground">
         {name}
       </span>

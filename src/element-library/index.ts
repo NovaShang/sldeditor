@@ -19,21 +19,24 @@ export const libraryById: Record<string, LibraryEntry> = Object.fromEntries(
  * Categories not listed here fall through to the end with their raw id.
  */
 export const CATEGORY_ORDER: readonly string[] = [
-  'busbar',
+  // The way the power goes, and with it the way a drawing is begun: where it
+  // comes from, what switches and protects it, what it feeds.
+  'source',
+  'transformer',
   'switching',
   'protection',
   'motor-control',
   'control',
-  'transformer',
+  'load',
   'instrument-transformer',
   'measurement',
-  'source',
-  'load',
+  'renewable',
   'storage',
   'compensation',
   'passive',
   'grounding',
-  'renewable',
+  // Buses are drawn with their own tool; what is left here is ducts and links.
+  'busbar',
 ];
 
 export const CATEGORY_LABELS: Record<string, string> = {

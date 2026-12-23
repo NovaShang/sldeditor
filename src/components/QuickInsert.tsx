@@ -21,6 +21,7 @@ import { trackPointer } from '../canvas/pointer';
 import { useNotice } from '../hooks/use-notice';
 import { looseWires } from '../store/replace-kind';
 import { OtherTypeMatches } from './OtherTypeMatches';
+import { SymbolThumb } from './SymbolThumb';
 import {
   closeQuickInsert,
   kindSuggestions,
@@ -166,14 +167,7 @@ function QuickInsertBox({ at }: { at: QuickInsertAt }) {
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => pick(entry)}
             >
-              <div className="flex h-6 w-10 shrink-0 items-center justify-center">
-                <svg
-                  viewBox={entry.viewBox}
-                  className="ole-symbol size-full"
-                  preserveAspectRatio="xMidYMid meet"
-                  dangerouslySetInnerHTML={{ __html: entry.svg }}
-                />
-              </div>
+              <SymbolThumb entry={entry} width={40} height={28} />
               <span className="min-w-0 text-xs">
                 <span className="block truncate">{libT(`${entry.id}.name`, entry.name)}</span>
                 {looseOf(entry) > 0 && (

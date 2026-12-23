@@ -7,6 +7,7 @@ import { useT } from '../i18n';
 import { cn } from '../lib/utils';
 import { revealSoon } from '../canvas/reveal';
 import { useEditorStore } from '../store';
+import { SymbolThumb } from './SymbolThumb';
 import type { Element } from '../model';
 
 export function LeftPanel() {
@@ -154,7 +155,7 @@ function OutlineRow({ element, onPick }: { element: Element; onPick?: () => void
   const toggleInSelection = useEditorStore((s) => s.toggleInSelection);
   const tier = useEditorTier();
   const showId = !atLeast(tier, 'compact');
-  const onClick = (e: React.MouseEvent) => {
+  const onClick = (e: React.MouseEvent | React.KeyboardEvent) => {
     if (e.shiftKey || e.metaKey || e.ctrlKey) toggleInSelection(element.id);
     else {
       setSelection([element.id]);
@@ -169,15 +170,18 @@ function OutlineRow({ element, onPick }: { element: Element; onPick?: () => void
       data-element-id={element.id}
       data-selected={selected ? 'true' : undefined}
       onClick={onClick}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        onClick(e);
+      }}
     >
-      <div className="flex h-4 w-6 shrink-0 items-center justify-center">
+      <div className="flex h-5 w-7 shrink-0 items-center justify-center">
         {lib && (
-          <svg
-            viewBox={lib.viewBox}
-            className="ole-symbol size-full"
-            preserveAspectRatio="xMidYMid meet"
-            dangerouslySetInnerHTML={{ __html: lib.svg }}
-          />
+          <SymbolThumb entry={lib} width={28} height={20} />
         )}
       </div>
       <span className="flex-1 truncate text-xs text-foreground/90 group-hover:text-accent-foreground">

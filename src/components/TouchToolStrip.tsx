@@ -8,6 +8,7 @@ import { Cable, ChevronDown, Redo2, Undo2 } from 'lucide-react';
 import { finishDrawingOnPhone } from '../canvas/touch';
 import { useT } from '../i18n';
 import { useLibT } from '../i18n/library';
+import { SymbolThumb } from './SymbolThumb';
 import { cn } from '../lib/utils';
 import { useEditorStore } from '../store';
 
@@ -34,12 +35,7 @@ export function TouchToolStrip({
     <>
       <span className="flex h-7 w-9 shrink-0 items-center justify-center">
         {entry ? (
-          <svg
-            viewBox={entry.viewBox}
-            className="ole-symbol size-full"
-            preserveAspectRatio="xMidYMid meet"
-            dangerouslySetInnerHTML={{ __html: entry.svg }}
-          />
+          <SymbolThumb entry={entry} width={36} height={28} />
         ) : (
           <Cable className="size-4" />
         )}

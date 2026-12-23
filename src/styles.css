@@ -271,8 +271,17 @@
 .ole-symbol [fill='#000000'],
 .ole-element [fill='black'],
 .ole-element [fill='#000'],
-.ole-element [fill='#000000'] {
+.ole-element [fill='#000000'],
+/* Lettering without a colour of its own is black too, by SVG's default. */
+.ole-symbol text:not([fill]),
+.ole-element text:not([fill]) {
   fill: currentColor;
+}
+/* Small pictures of symbols: one line weight, whatever the symbol's size.
+   Leads run on past the picture's edge, which crops them. */
+.ole-symbol-thumb :is(line, polyline, polygon, rect, circle, ellipse, path) {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.2px;
 }
 
 /* Canvas SVG. The grid lives in <pattern>; this just paints the canvas surface.
