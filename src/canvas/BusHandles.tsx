@@ -32,7 +32,7 @@ export function BusHandles() {
     axis === 'x' ? [at[0] + half, at[1]] : [at[0], at[1] + half];
 
   return (
-    <g className="ole-bus-handles" pointerEvents="auto">
+    <g className="ole-bus-handles" pointerEvents="auto" data-follows={id}>
       <Handle
         x={startWorld[0]}
         y={startWorld[1]}
@@ -101,5 +101,35 @@ function Handle({
       data-handle={side}
       onPointerDown={onPointerDown}
     />
+  );
+}
+
+/**
+ * Circuit diagrams: a drag from a rail pulls a branch out of it, selected or
+ * not, so a selected rail gets a grip in its middle to move it by. The select
+ * tool runs the move; everything selected goes along.
+ */
+export function RailGrips() {
+  const selection = useEditorStore((s) => s.selection);
+  const internal = useEditorStore((s) => s.internal);
+  const active = useEditorStore((s) => !s.readOnly && (s.activeTool === 'select' || (s.activeTool === 'place' && !s.placeKind)));
+  if (!active || internal.diagramType !== 'circuit') return null;
+  return (
+    <>
+      {selection.map((id) => {
+        const g = internal.buses.get(id)?.geometry;
+        if (!g) return null;
+        const [w, h] = g.axis === 'x' ? [24, 10] : [10, 24];
+        const [ux, uy] = g.axis === 'x' ? [5, 0] : [0, 5];
+        return (
+          <g key={id} className="ole-bus-move" data-element-id={id} transform={`translate(${g.at[0]} ${g.at[1]})`}>
+            <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={5} />
+            {[-1, 0, 1].map((k) => (
+              <circle key={k} cx={k * ux} cy={k * uy} r={1.2} />
+            ))}
+          </g>
+        );
+      })}
+    </>
   );
 }

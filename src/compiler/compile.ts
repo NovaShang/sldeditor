@@ -43,6 +43,7 @@ import {
   busAxisFromRot,
   type BusGeometry,
   type InternalModel,
+  type ResolvedElement,
   type ResolvedPlacement,
 } from './internal-model';
 import { transformOrientation, transformPoint } from './transforms';
@@ -249,30 +250,7 @@ export function compile(diagram: DiagramFile): InternalModel {
   }
 
   // ---- 5. Compute terminal geometry --------------------------------------
-  for (const re of m.elements.values()) {
-    if (!re.libraryDef) continue;
-    const place = m.layout.get(re.element.id);
-    if (!place) continue;
-    const refs: TerminalRef[] = [];
-    // Main terminals first, then the PE / N ones: `elementToTerminals` keeps
-    // that order, so index i < terminals.length is still main pin i.
-    for (const lt of allTerminals(re.libraryDef)) {
-      const ref = `${re.element.id}.${lt.id}` as TerminalRef;
-      const world = transformPoint([lt.x, lt.y], place);
-      const orientation = transformOrientation(lt.orientation, place);
-      const role = 'role' in lt ? (lt as LibraryAuxTerminal).role : undefined;
-      m.terminals.set(ref, {
-        ref,
-        elementId: re.element.id,
-        pin: lt.id,
-        world,
-        orientation,
-        ...(role ? { role } : {}),
-      });
-      refs.push(ref);
-    }
-    m.elementToTerminals.set(re.element.id, refs);
-  }
+  for (const re of m.elements.values()) placeTerminals(m, re);
 
   // ---- 5b. Resolve junction world points ---------------------------------
   // Explicit `layout.at` wins (verbatim, like bus/element placements). A
@@ -348,14 +326,7 @@ export function compile(diagram: DiagramFile): InternalModel {
 
   // Junction degree: how many wire ends physically terminate at each junction.
   // The solder-dot convention only draws a dot where 3+ conductors meet.
-  const jDegree = new Map<string, number>();
-  for (const [jid] of junctionById) jDegree.set(jid, 0);
-  for (const w of validWires) {
-    for (const end of w.ends) {
-      const cur = jDegree.get(end);
-      if (cur !== undefined) jDegree.set(end, cur + 1);
-    }
-  }
+  const jDegree = degrees(junctionById.keys(), validWires);
 
   for (const [jid, junction] of junctionById) {
     m.junctions.set(jid, {
@@ -366,36 +337,7 @@ export function compile(diagram: DiagramFile): InternalModel {
   }
 
   // ---- 6. Union-find over wires -----------------------------------------
-  const uf = new UnionFind<WireEnd>();
-  for (const w of validWires) {
-    uf.add(w.ends[0]);
-    uf.add(w.ends[1]);
-    uf.union(w.ends[0], w.ends[1]);
-  }
-  // Continuation (off-page) connectors with the same name are one conductor.
-  // Only wired ones join: two named connectors with nothing attached are
-  // still two dangling symbols, and W001 should keep saying so.
-  const wiredEnds = new Set<string>(validWires.flatMap((w) => w.ends));
-  const continuationByKey = new Map<string, WireEnd[]>();
-  for (const re of m.elements.values()) {
-    if (!isContinuation(re.element.kind)) continue;
-    const key = continuationKey(re.element.name);
-    if (!key) continue;
-    for (const ref of m.elementToTerminals.get(re.element.id) ?? []) {
-      if (!wiredEnds.has(ref)) continue;
-      const list = continuationByKey.get(key) ?? [];
-      list.push(ref as WireEnd);
-      continuationByKey.set(key, list);
-    }
-  }
-  for (const refs of continuationByKey.values()) {
-    for (let i = 1; i < refs.length; i++) uf.union(refs[0], refs[i]);
-  }
-  for (const [, members] of uf.groups()) {
-    const id = deterministicNodeId(members);
-    m.nodes.set(id, { id, terminals: members });
-    for (const end of members) m.terminalToNode.set(end, id);
-  }
+  connectNodes(m, validWires);
 
   // Warn about isolated elements / buses (no terminal in any node).
   for (const re of m.elements.values()) {
@@ -438,11 +380,107 @@ export function compile(diagram: DiagramFile): InternalModel {
   return m;
 }
 
-/** Fill `m.wireRenders`: where each of `wires` runs, from the geometry in `m`. */
-function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile): void {
+/** Wire ends at each junction. */
+function degrees(junctions: Iterable<JunctionId>, validWires: Wire[]): Map<JunctionId, number> {
+  const out = new Map<JunctionId, number>();
+  for (const jid of junctions) out.set(jid, 0);
+  for (const w of validWires) {
+    for (const end of w.ends) {
+      const cur = out.get(end);
+      if (cur !== undefined) out.set(end, cur + 1);
+    }
+  }
+  return out;
+}
+
+/** Fill `m.nodes` and `m.terminalToNode`: what the wires make one conductor. */
+function connectNodes(m: InternalModel, validWires: Wire[]): void {
+  const uf = new UnionFind<WireEnd>();
+  for (const w of validWires) {
+    uf.add(w.ends[0]);
+    uf.add(w.ends[1]);
+    uf.union(w.ends[0], w.ends[1]);
+  }
+  // Continuation (off-page) connectors with the same name are one conductor.
+  // Only wired ones join: two named connectors with nothing attached are
+  // still two dangling symbols, and W001 should keep saying so.
+  const wiredEnds = new Set<string>(validWires.flatMap((w) => w.ends));
+  const continuationByKey = new Map<string, WireEnd[]>();
+  for (const re of m.elements.values()) {
+    if (!isContinuation(re.element.kind)) continue;
+    const key = continuationKey(re.element.name);
+    if (!key) continue;
+    for (const ref of m.elementToTerminals.get(re.element.id) ?? []) {
+      if (!wiredEnds.has(ref)) continue;
+      const list = continuationByKey.get(key) ?? [];
+      list.push(ref as WireEnd);
+      continuationByKey.set(key, list);
+    }
+  }
+  for (const refs of continuationByKey.values()) {
+    for (let i = 1; i < refs.length; i++) uf.union(refs[0], refs[i]);
+  }
+  for (const [, members] of uf.groups()) {
+    const id = deterministicNodeId(members);
+    m.nodes.set(id, { id, terminals: members });
+    for (const end of members) m.terminalToNode.set(end, id);
+  }
+}
+
+/** World geometry of an element's pins, once it has a place. */
+function placeTerminals(m: InternalModel, re: ResolvedElement): void {
+  const place = m.layout.get(re.element.id);
+  if (!re.libraryDef || !place) return;
+  const refs: TerminalRef[] = [];
+  // Main terminals first, then the PE / N ones: `elementToTerminals` keeps
+  // that order, so index i < terminals.length is still main pin i.
+  for (const lt of allTerminals(re.libraryDef)) {
+    const ref = `${re.element.id}.${lt.id}` as TerminalRef;
+    const world = transformPoint([lt.x, lt.y], place);
+    const orientation = transformOrientation(lt.orientation, place);
+    const role = 'role' in lt ? (lt as LibraryAuxTerminal).role : undefined;
+    m.terminals.set(ref, {
+      ref,
+      elementId: re.element.id,
+      pin: lt.id,
+      world,
+      orientation,
+      ...(role ? { role } : {}),
+    });
+    refs.push(ref);
+  }
+  m.elementToTerminals.set(re.element.id, refs);
+}
+
+/** The routes `wires` would get if one more device stood there with them on
+ *  it: for the ghost of a symbol about to be placed. */
+export function routesOfPlaced(
+  diagram: DiagramFile,
+  model: InternalModel,
+  element: Element,
+  place: ResolvedPlacement,
+  wires: Wire[],
+): Map<string, [number, number][]> {
+  const re = { element, libraryDef: model.library.get(element.kind) };
+  const m: InternalModel = {
+    ...model,
+    elements: new Map(model.elements).set(element.id, re),
+    layout: new Map(model.layout).set(element.id, place),
+    terminals: new Map(model.terminals),
+    elementToTerminals: new Map(model.elementToTerminals),
+  };
+  placeTerminals(m, re);
+  const { wireRenders } = redrawWires({ ...diagram, wires: [...(diagram.wires ?? []), ...wires] }, m);
+  return new Map(wires.flatMap((w) => (wireRenders.has(w.id) ? [[w.id, wireRenders.get(w.id)!.path]] : [])));
+}
+
+/** Fill `m.wireRenders`: where each of `wires` runs, from the geometry in `m`.
+ *  Those in `still` stay on the line given there. */
+function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile, still?: InternalModel['wireRenders']): void {
   const manual = new Map<string, [number, number][]>();
   const automatic: Wire[] = [];
   for (const w of validWires) {
+    if (still?.has(w.id)) continue;
     if (w.path && w.path.length >= 2) {
       // Rebase endpoints to current terminal / bus positions so the wire
       // tracks its connected elements when they move. Any diagonal that
@@ -469,8 +507,10 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile): 
     automatic.push(w);
   }
   const settled = validWires.flatMap((wire) => {
-    const path = manual.get(wire.id);
-    return path ? [{ wire, path }] : [];
+    const kept = still?.get(wire.id)?.path;
+    const path = kept ?? manual.get(wire.id);
+    // One that went round something gives way to the wires that need not.
+    return path ? [{ wire, path, late: !!kept && !!m.unclear?.has(wire.id) }] : [];
   });
   let routed: ReadonlyMap<string, [number, number][]>;
   if (routesAround(diagram)) {
@@ -486,6 +526,11 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile): 
   }
   // One pass in document order: it is the drawing order.
   for (const w of validWires) {
+    const kept = still?.get(w.id);
+    if (kept) {
+      m.wireRenders.set(w.id, kept);
+      continue;
+    }
     const path = manual.get(w.id) ?? routed.get(w.id);
     if (!path) continue;
     m.wireRenders.set(w.id, {
@@ -499,27 +544,33 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile): 
 }
 
 /**
- * The wires as `compile` would draw them after `deltas` move some elements,
+ * The model as `compile` would make it after `deltas` move some elements,
  * buses and junctions: the same routing on shifted geometry, without the rest
  * of the pipeline. For a drag, which asks at every grid step. Null when a
  * position is not explicit, since auto-layout would then have a say.
+ *
+ * `still`: wires to leave on these lines instead of routing them again, when
+ * there is no time for all of them.
  */
-export function wiresWhenMoved(
+export function modelWhenMoved(
   diagram: DiagramFile,
   model: InternalModel,
   deltas: ReadonlyMap<string, readonly [number, number]>,
-): InternalModel['wireRenders'] | null {
+  still?: InternalModel['wireRenders'],
+): InternalModel | null {
   if (diagram.elements.some((e) => !diagram.layout?.[e.id])) return null;
   if (diagram.buses?.some((b) => !b.layout) || diagram.junctions?.some((j) => !j.layout?.at)) return null;
-  return redrawWires(diagram, model, deltas).wireRenders;
+  return redrawWires(diagram, model, deltas, still);
 }
 
 /** `model` with its wires drawn afresh for `diagram`, which has the same
- *  devices and positions, `deltas` apart, and may differ in its wires' routes. */
+ *  devices and positions, `deltas` apart, and may differ in its wires' routes
+ *  or have other wires and joints. */
 export function redrawWires(
   diagram: DiagramFile,
   model: InternalModel,
   deltas: ReadonlyMap<string, readonly [number, number]> = new Map(),
+  still?: InternalModel['wireRenders'],
 ): InternalModel {
   const shift = (p: readonly [number, number], [dx, dy]: readonly [number, number]): [number, number] => [
     p[0] + dx,
@@ -545,10 +596,51 @@ export function redrawWires(
     const joint = m.junctions.get(id);
     if (joint) m.junctions.set(id, { ...joint, world: shift(joint.world, by) });
   }
-  drawWires((diagram.wires ?? []).filter((w) => model.wireRenders.has(w.id)), m, diagram);
+  // A joint that has a place in the drawing is there.
+  for (const { id, layout } of diagram.junctions ?? []) {
+    const joint = m.junctions.get(id);
+    const at = layout?.at;
+    if (joint && at && (joint.world[0] !== at[0] || joint.world[1] !== at[1])) {
+      m.junctions.set(id, { ...joint, world: [at[0], at[1]] });
+    }
+  }
+  const wires = rewire(m, diagram, model);
+  drawWires(wires, m, diagram, still);
   if (diagram.meta?.wireHops === true) applyWireHops(m);
   return m;
 }
+
+/** The wires of `diagram` that can be drawn. Where they are not the ones
+ *  `model` was made of, `m` gets their joints and nodes. */
+function rewire(m: InternalModel, diagram: DiagramFile, model: InternalModel): Wire[] {
+  const all = diagram.wires ?? [];
+  const same = all.filter((w) => model.wireRenders.has(w.id));
+  const joints = diagram.junctions ?? [];
+  if (
+    same.length === model.wireRenders.size && joints.length === model.junctions.size &&
+    all.every(({ id, ends }) =>
+      model.wireRenders.has(id)
+        ? m.terminalToNode.has(ends[0]) && m.terminalToNode.get(ends[0]) === m.terminalToNode.get(ends[1])
+        : !ends.every((e) => isThere(m, e)),
+    )
+  ) {
+    return same;
+  }
+  m.junctions = new Map(
+    joints.map((j) => [j.id, m.junctions.get(j.id) ?? { junction: j, world: j.layout?.at ?? [0, 0], degree: 0 }]),
+  );
+  const wires = all.filter((w) => w.ends.every((e) => isThere(m, e)));
+  for (const [id, degree] of degrees(m.junctions.keys(), wires)) {
+    m.junctions.set(id, { ...m.junctions.get(id)!, degree });
+  }
+  m.nodes = new Map();
+  m.terminalToNode = new Map();
+  connectNodes(m, wires);
+  return wires;
+}
+
+const isThere = (m: InternalModel, end: WireEnd) =>
+  m.terminals.has(end as TerminalRef) || m.buses.has(end) || m.junctions.has(end);
 
 /** Give every hopping wire its `drawn` polyline (see `lib/wire-hops`). */
 function applyWireHops(m: InternalModel): void {

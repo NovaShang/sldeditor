@@ -25,16 +25,14 @@
  * map app handles pins.
  */
 
-import type { ResolvedPlacement } from '../../compiler';
-import type { BusId, ElementId, TerminalRef } from '../../model';
+import type { ElementId, TerminalRef } from '../../model';
 import { useEditorStore } from '../../store';
 import { snap } from '../grid';
-import { dropMoved } from '../join-feedback';
-import { previewMoved } from '../live-routes';
+import { dropMoved, planMoved } from '../join-feedback';
+import { previewDrop } from '../live-routes';
 import { hitAnnotation, hitElement, hitNode, hitWire } from '../hit-test';
 import { publishMarquee, publishMarqueeAnchor, type MarqueeRect } from '../marquee-bus';
 import { hitsInRect } from '../marquee-hit';
-import { transformAttr } from '../transform-attr';
 import { touchPinAt } from '../wire-drag';
 import type { Tool, ToolContext } from './types';
 import { WireTool } from './WireTool';
@@ -50,18 +48,13 @@ interface PanState {
   pointerId: number;
   startX: number;
   startY: number;
-  startTx: number;
-  startTy: number;
   startTarget: EventTarget | null;
   moved: boolean;
   /** If set, the gesture started on these selected elements — drag = move
-   *  instead of pan. Stores each target's original placement so we can
-   *  preview via DOM transform and commit a delta on pointerup. Buses live
-   *  outside `internal.layout` so they're tracked separately by `at`. */
+   *  instead of pan. */
   elementDrag: {
     startSvg: [number, number];
-    originals: Map<ElementId, ResolvedPlacement>;
-    busOriginals: Map<BusId, [number, number]>;
+    objects: ElementId[];
   } | null;
   /** Touch: the pin under the finger. Dragging draws a wire from it. */
   pin: TerminalRef | null;
@@ -82,8 +75,6 @@ export const PanTool: Tool = {
 
   onPointerDown(e, ctx) {
     if (e.button !== 0) return;
-    const vp = ctx.viewport.getViewport();
-
     // If the gesture starts on a currently-selected element, set up an
     // element drag so the same finger can move it instead of panning.
     // In read-only mode never arm the drag — every gesture just pans.
@@ -103,24 +94,10 @@ export const PanTool: Tool = {
         store.setSelection([startId]);
       }
       const sel = useEditorStore.getState().selection;
-      const internal = useEditorStore.getState().internal;
-      const originals = new Map<ElementId, ResolvedPlacement>();
-      const busOriginals = new Map<BusId, [number, number]>();
-      for (const id of sel) {
-        const rb = internal.buses.get(id);
-        if (rb) {
-          busOriginals.set(id, [rb.geometry.at[0], rb.geometry.at[1]]);
-          continue;
-        }
-        const p = internal.layout.get(id);
-        if (p) originals.set(id, { ...p });
-      }
-      if (originals.size > 0 || busOriginals.size > 0) {
-        elementDrag = {
-          startSvg: ctx.viewport.screenToSvg(e.clientX, e.clientY),
-          originals,
-          busOriginals,
-        };
+      const { buses, layout } = useEditorStore.getState().internal;
+      const objects = sel.filter((id) => buses.has(id) || layout.has(id));
+      if (objects.length > 0) {
+        elementDrag = { startSvg: ctx.viewport.screenToSvg(e.clientX, e.clientY), objects };
       }
     }
 
@@ -129,8 +106,6 @@ export const PanTool: Tool = {
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
-      startTx: vp.tx,
-      startTy: vp.ty,
       startTarget: e.target,
       moved: false,
       elementDrag,
@@ -209,29 +184,13 @@ export const PanTool: Tool = {
       const cur = ctx.viewport.screenToSvg(e.clientX, e.clientY);
       const ddx = snap(cur[0] - pan.elementDrag.startSvg[0]);
       const ddy = snap(cur[1] - pan.elementDrag.startSvg[1]);
-      for (const [id, orig] of pan.elementDrag.originals) {
-        const node = ctx.hostEl.querySelector<SVGGElement>(
-          `[data-element-id="${cssEscape(id)}"]`,
-        );
-        if (!node) continue;
-        const next: ResolvedPlacement = {
-          ...orig,
-          at: [orig.at[0] + ddx, orig.at[1] + ddy],
-        };
-        node.setAttribute('transform', transformAttr(next));
-      }
-      for (const id of pan.elementDrag.busOriginals.keys()) {
-        const node = ctx.hostEl.querySelector<SVGGElement>(
-          `[data-element-id="${cssEscape(id)}"]`,
-        );
-        if (!node) continue;
-        node.setAttribute('transform', `translate(${ddx} ${ddy})`);
-      }
-      const { originals, busOriginals } = pan.elementDrag;
-      previewMoved(new Map([...originals.keys(), ...busOriginals.keys()].map((id) => [id, [ddx, ddy]])));
+      previewDrop(ctx.hostEl, planMoved(pan.elementDrag.objects, [ddx, ddy]).drop);
       return;
     }
-    ctx.viewport.setViewport({ tx: pan.startTx + dx, ty: pan.startTy + dy });
+    // The pressed point of the drawing stays in the hand, zoomed meanwhile or not.
+    const { tx, ty, scale } = ctx.viewport.getViewport();
+    const [x, y] = ctx.viewport.screenToSvg(e.clientX, e.clientY);
+    ctx.viewport.setViewport({ tx: tx + (x - pan.startSvg[0]) * scale, ty: ty + (y - pan.startSvg[1]) * scale });
   },
 
   onPointerUp(e, ctx) {
@@ -256,24 +215,8 @@ export const PanTool: Tool = {
       const cur = ctx.viewport.screenToSvg(e.clientX, e.clientY);
       const ddx = snap(cur[0] - pan.elementDrag.startSvg[0]);
       const ddy = snap(cur[1] - pan.elementDrag.startSvg[1]);
-      if (ddx !== 0 || ddy !== 0) {
-        const deltas = new Map<ElementId, [number, number]>();
-        for (const id of pan.elementDrag.originals.keys()) {
-          deltas.set(id, [ddx, ddy]);
-        }
-        for (const id of pan.elementDrag.busOriginals.keys()) {
-          deltas.set(id, [ddx, ddy]);
-        }
-        dropMoved(deltas);
-      }
-      previewMoved(null);
-      // Clear bus preview transforms — store update repaints at the new at.
-      for (const id of pan.elementDrag.busOriginals.keys()) {
-        const node = ctx.hostEl.querySelector<SVGGElement>(
-          `[data-element-id="${cssEscape(id)}"]`,
-        );
-        if (node) node.removeAttribute('transform');
-      }
+      previewDrop(ctx.hostEl, null);
+      if (ddx !== 0 || ddy !== 0) dropMoved(new Map(pan.elementDrag.objects.map((id) => [id, [ddx, ddy]])));
     } else if (!pan.moved && !useEditorStore.getState().readOnly) {
       handlePanTap(pan.startTarget);
     }
@@ -283,22 +226,7 @@ export const PanTool: Tool = {
 
   onPointerCancel(_e, ctx) {
     if (pan?.wiring) dropPinWire(ctx);
-    if (pan?.elementDrag) {
-      previewMoved(null);
-      // Roll back the live preview transforms — store wasn't mutated yet.
-      for (const [id, orig] of pan.elementDrag.originals) {
-        const node = ctx.hostEl.querySelector<SVGGElement>(
-          `[data-element-id="${cssEscape(id)}"]`,
-        );
-        if (node) node.setAttribute('transform', transformAttr(orig));
-      }
-      for (const id of pan.elementDrag.busOriginals.keys()) {
-        const node = ctx.hostEl.querySelector<SVGGElement>(
-          `[data-element-id="${cssEscape(id)}"]`,
-        );
-        if (node) node.removeAttribute('transform');
-      }
-    }
+    if (pan?.elementDrag) previewDrop(ctx.hostEl, null);
     endMarquee();
     pan = null;
     ctx.hostEl.style.cursor = 'grab';
@@ -306,7 +234,7 @@ export const PanTool: Tool = {
 
   onDeactivate(ctx) {
     if (pan?.wiring) dropPinWire(ctx);
-    if (pan?.elementDrag) previewMoved(null);
+    if (pan?.elementDrag) previewDrop(ctx.hostEl, null);
     endMarquee();
     pan = null;
   },
@@ -382,8 +310,4 @@ function handlePanTap(target: EventTarget | null) {
     return;
   }
   store.clearSelection();
-}
-
-function cssEscape(s: string): string {
-  return s.replace(/(["\\])/g, '\\$1');
 }

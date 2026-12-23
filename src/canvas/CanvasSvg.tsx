@@ -39,8 +39,8 @@ import { AnnotationLayer } from './AnnotationLayer';
 import { FreeAnnotationLayer } from './FreeAnnotationLayer';
 import { AnnotationDraftPreview } from './AnnotationDraftPreview';
 import { AnnotationHandles } from './AnnotationHandles';
-import { BusHandles } from './BusHandles';
-import { WireHandles } from './WireHandles';
+import { BusHandles, RailGrips } from './BusHandles';
+import { WireEndHandles, WireHandles } from './WireHandles';
 import { BusLayer } from './BusLayer';
 import { BusbarPreview } from './BusbarPreview';
 import { JunctionLayer } from './JunctionLayer';
@@ -65,6 +65,7 @@ import { exitDrawingState } from './useKeyboardShortcuts';
 import { useHoverHighlight } from './useHoverHighlight';
 import { useTools } from './useTools';
 import { useViewport } from './useViewport';
+import { FULL_SIZE } from './full-size';
 import { isInTextEntry } from '../lib/text-entry';
 
 const DRAWING_TOOLS: ReadonlySet<ToolId> = new Set(['wire', 'busbar', 'junction', 'place']);
@@ -88,12 +89,15 @@ function pickGridStep(scale: number): number {
   return GRID_STEPS[GRID_STEPS.length - 1];
 }
 
+/** Until the first fit, a frame or two after mounting. */
+const START_VIEW = { tx: 0, ty: 0, scale: FULL_SIZE };
+
 export function CanvasSvg() {
   const t = useT();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const groupRef = useRef<SVGGElement | null>(null);
   const gridPatternRef = useRef<SVGPatternElement | null>(null);
-  const viewport = useViewport(hostRef, groupRef);
+  const viewport = useViewport(hostRef, groupRef, START_VIEW);
   useTools(hostRef, viewport);
   useHoverHighlight(hostRef);
   useRefitOnRotate(hostRef, viewport);
@@ -129,7 +133,7 @@ export function CanvasSvg() {
       const store = useEditorStore.getState();
       if (store.readOnly) return; // view-only: no right-click / long-press menu
       const tool = store.activeTool;
-      if (tool === 'wire' || tool === 'busbar' || tool === 'junction' || tool === 'place') {
+      if (tool === 'wire' || tool === 'busbar' || tool === 'junction' || (tool === 'place' && store.placeKind)) {
         exitDrawingState();
         return;
       }
@@ -391,6 +395,10 @@ export function CanvasSvg() {
     e.preventDefault();
     const pt = viewport.screenToSvg(e.clientX, e.clientY);
     dropElement(kind, pt);
+    // What was picked before is not what the user has just placed: nothing is
+    // armed now, and the library stays open for the next one.
+    const { activeTool, setActiveTool } = useEditorStore.getState();
+    if (activeTool === 'place') setActiveTool('place', { placeKind: null });
   };
 
   const onContextMenu = (e: React.MouseEvent) => {
@@ -444,12 +452,14 @@ export function CanvasSvg() {
           <BusNameLayer />
           <FreeAnnotationLayer />
           <SelectionOverlay />
+          <RailGrips />
           <BusHandles />
           <WireHandles />
           <AnnotationHandles />
           <ElementScaleHandles />
           <HealthLayer />
           <TerminalLayer />
+          <WireEndHandles />
           <WirePreview />
           <BusbarPreview />
           <AnnotationDraftPreview />

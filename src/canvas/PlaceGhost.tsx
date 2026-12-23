@@ -18,6 +18,7 @@
  * the taps it will hang from are drawn as dashed conductors.
  */
 
+import { keepWireRoutes, routesOfPlaced } from '../compiler';
 import { useEditorStore } from '../store';
 import { planTouchingPins } from '../store/touching-pins';
 import type { WireEnd } from '../model';
@@ -29,6 +30,8 @@ import {
 } from './drop-on-bus';
 import { planInsertOnWire, type InsertPlan } from './insert-on-wire';
 import { InsertHighlight } from './InsertPreview';
+
+const GHOST = '\u0000ghost';
 
 export function PlaceGhost() {
   const tool = useEditorStore((s) => s.activeTool);
@@ -72,9 +75,17 @@ export function PlaceGhost() {
     }
   }
 
+  // The conductors it gets, as the drop will route them.
+  const routes = links.length > 0 && routesOfPlaced(
+    keepWireRoutes(diagram, internal),
+    internal,
+    { id: GHOST, kind: placeKind },
+    { at, rot: 0, mirror: false },
+    links.map((l) => ({ id: l.pin, ends: [l.from, `${GHOST}.${l.pin}`] })),
+  );
+
   // Pins that will connect to the ones they land on: ringed, and a free
   // placement pulls the last few units onto the pin, as the drop does.
-  const GHOST = '\u0000ghost';
   const touch = inLine
     ? null
     : planTouchingPins(
@@ -101,11 +112,10 @@ export function PlaceGhost() {
       {inLine && <InsertHighlight plan={inLine} />}
       {links.map((l) => (
         <g key={`${l.from}>${l.pin}`}>
-          <line
-            x1={l.fromWorld[0]}
-            y1={l.fromWorld[1]}
-            x2={l.pinWorld[0]}
-            y2={l.pinWorld[1]}
+          <polyline
+            points={((routes && routes.get(l.pin)) ||  [l.fromWorld, [l.fromWorld[0], l.pinWorld[1]], l.pinWorld])
+              .map((p) => p.join())
+              .join(' ')}
             className="ole-wire-preview-line"
           />
           <circle

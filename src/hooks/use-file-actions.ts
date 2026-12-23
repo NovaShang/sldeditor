@@ -69,6 +69,7 @@ export function useFileActions(): FileActions {
     // A new drawing hops its wire crossings; a drawing that predates the
     // setting keeps the look it was made with (absent = off).
     setDiagram({ version: '1', meta: { wireHops: true }, elements: [] });
+    fitToContentSoon();
   };
 
   const onOpen = async () => {

@@ -113,11 +113,12 @@ export function HealthLayer() {
   return (
     <g className="ole-health-layer" pointerEvents="none">
       {rings.map((r) => (
-        <rect key={`${focus}|${r.key}`} className="ole-health-focus" x={r.x} y={r.y} width={r.w} height={r.h} rx={4} />
+        <rect key={`${focus}|${r.key}`} data-follows={r.key} className="ole-health-focus" x={r.x} y={r.y} width={r.w} height={r.h} rx={4} />
       ))}
       {figures.map((f) => (
         <text
           key={f.key}
+          data-follows={f.key}
           className="ole-health-figure"
           data-over={f.over ? 'true' : undefined}
           x={f.at[0]}
@@ -132,6 +133,7 @@ export function HealthLayer() {
           key={m.key}
           className={m.severity === 'info' ? 'ole-health-marker ole-health-note' : 'ole-health-marker'}
           data-severity={m.severity}
+          {...(m.issue.wire ? { 'data-on-wire': '' } : { 'data-follows': m.key.split('|')[1] })}
           transform={`translate(${m.at[0]} ${m.at[1]})`}
           onPointerDown={(e) => {
             if (e.button !== 0) return;

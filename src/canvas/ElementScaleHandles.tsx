@@ -23,14 +23,19 @@
  * it had.
  */
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useEditorStore } from '../store';
 import { transformPoint } from '../compiler';
 import { SYMBOL_SCALE_MAX, SYMBOL_SCALE_MIN } from '../model';
 import { trackGrip } from './gesture';
 import { getViewportApi } from './viewport-bus';
+import { getScale, subscribeScale } from './zoom-bus';
 
-const HANDLE_SIZE = 7;
+/** Screen px, whatever the zoom. */
+const HANDLE_PX = 8;
+/** On a symbol narrower than this on screen the grips would touch each other
+ *  and crowd the pins, so there are none until the user zooms in. */
+const MIN_SYMBOL_PX = 28;
 /** Within this of 1.0 the size catches on 100%. */
 const SNAP_TO_ONE = 0.05;
 
@@ -39,6 +44,8 @@ export function ElementScaleHandles() {
   const internal = useEditorStore((s) => s.internal);
   const readOnly = useEditorStore((s) => s.readOnly);
   const [live, setLive] = useState<{ scale: number; at: [number, number] } | null>(null);
+
+  const zoom = useSyncExternalStore(subscribeScale, getScale);
 
   if (readOnly || selection.length !== 1) return null;
   const id = selection[0];
@@ -56,6 +63,8 @@ export function ElementScaleHandles() {
   const maxX = Math.max(...corners.map((c) => c[0]));
   const minY = Math.min(...corners.map((c) => c[1]));
   const maxY = Math.max(...corners.map((c) => c[1]));
+  // Not while a grip is held: the symbol is on its way through small sizes.
+  if (!live && Math.min(maxX - minX, maxY - minY) * zoom < MIN_SYMBOL_PX) return null;
   const box: [number, number][] = [
     [minX, minY],
     [maxX, minY],
@@ -65,12 +74,13 @@ export function ElementScaleHandles() {
   const cursors = ['nwse-resize', 'nesw-resize', 'nwse-resize', 'nesw-resize'];
 
   return (
-    <g className="ole-element-scale-handles" pointerEvents="auto">
+    <g className="ole-element-scale-handles" pointerEvents="auto" data-follows={id}>
       {box.map((pos, i) => (
         <ScaleGrip
           key={i}
           id={id}
           pos={pos}
+          size={HANDLE_PX / zoom}
           cursor={cursors[i]}
           opposite={box[(i + 2) % 4]}
           scale={place.scale ?? 1}
@@ -94,6 +104,7 @@ export function ElementScaleHandles() {
 function ScaleGrip({
   id,
   pos,
+  size,
   cursor,
   opposite,
   scale,
@@ -101,6 +112,8 @@ function ScaleGrip({
 }: {
   id: string;
   pos: [number, number];
+  /** Drawing units. */
+  size: number;
   cursor: string;
   opposite: [number, number];
   scale: number;
@@ -142,10 +155,10 @@ function ScaleGrip({
   return (
     <rect
       className="ole-annotation-handle ole-element-scale-handle"
-      x={pos[0] - HANDLE_SIZE / 2}
-      y={pos[1] - HANDLE_SIZE / 2}
-      width={HANDLE_SIZE}
-      height={HANDLE_SIZE}
+      x={pos[0] - size / 2}
+      y={pos[1] - size / 2}
+      width={size}
+      height={size}
       style={{ cursor }}
       onPointerDown={onPointerDown}
     />

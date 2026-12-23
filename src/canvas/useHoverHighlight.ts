@@ -10,6 +10,8 @@
  *                              (revealed regardless of tool, per ui-design §2.1)
  *   .ole-hover-node-on       — wires/terminals on the hovered ConnectivityNode
  *                              (highlighted, with non-members dimmed via root attr)
+ *   .ole-pin-ready           — the pin a drag from here would pull a wire out
+ *                              of (select tool; `data-pin-ready` on the root)
  */
 
 import { useEffect, type RefObject } from 'react';
@@ -17,10 +19,13 @@ import { useCanvasStoreApi } from '../store';
 import type { TerminalRef } from '../model';
 import { hitElement, hitNode, hitTerminal } from './hit-test';
 import { publishHoverElement, publishHoverPin } from './hover-bus';
+import { getViewportApi } from './viewport-bus';
+import { pinUnder } from './wire-drag';
 
 const C_HOST = 'ole-hover-element-host';
 const C_TERM = 'ole-hover-terminal-on';
 const C_NODE = 'ole-hover-node-on';
+const C_READY = 'ole-pin-ready';
 /** How close (screen px) the pointer must be to a pin to name it. */
 const PIN_NEAR_PX = 10;
 
@@ -95,6 +100,15 @@ export function useHoverHighlight(
       else host.removeAttribute('data-hover-node');
     };
 
+    let ready: Element | undefined;
+    const markReady = (el: Element | undefined) => {
+      if (el === ready) return;
+      ready?.classList.remove(C_READY);
+      el?.classList.add(C_READY);
+      ready = el;
+      host.toggleAttribute('data-pin-ready', !!el);
+    };
+
     // Outside the wire tool a hovered device shows its pins but they let the
     // pointer through to the body, so the one meant is the one nearest.
     const pinNear = (x: number, y: number): TerminalRef | null => {
@@ -121,6 +135,15 @@ export function useHoverHighlight(
           : e.target;
       updateElementHover(hitElement(target));
 
+      // What a drag from here would do, said by the same test as the press: the
+      // pin swells and the cursor is a cross where it pulls a wire.
+      const viewport = getViewportApi();
+      const ready =
+        host.dataset.tool === 'select' && viewport && e.pointerType !== 'touch' && e.buttons === 0
+          ? pinUnder(target, [e.clientX, e.clientY], viewport)
+          : null;
+      markReady(ready ? [...markedTerminals].find((el) => el.getAttribute('data-terminal-id') === ready) : undefined);
+
       const terminal = hitTerminal(target);
       publishHoverPin(
         terminal?.includes('.') ? (terminal as TerminalRef) : pinNear(e.clientX, e.clientY),
@@ -137,6 +160,7 @@ export function useHoverHighlight(
     const onPointerLeave = () => {
       updateElementHover(null);
       updateNodeHover(null);
+      markReady(undefined);
       publishHoverPin(null);
     };
 
@@ -147,6 +171,7 @@ export function useHoverHighlight(
       host.removeEventListener('pointerleave', onPointerLeave);
       updateElementHover(null);
       updateNodeHover(null);
+      markReady(undefined);
     };
   }, [hostRef, store]);
 }

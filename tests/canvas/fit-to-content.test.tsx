@@ -17,6 +17,7 @@ import {
   fitToContentWith,
   unionRects,
 } from '../../src/canvas/fit-to-content';
+import { FULL_SIZE } from '../../src/canvas/full-size';
 import type { Viewport, ViewportApi } from '../../src/canvas/useViewport';
 import { OneLineViewer } from '../../src/OneLineViewer';
 import type { DiagramFile } from '../../src/model';
@@ -223,7 +224,7 @@ describe('fitToContentWith', () => {
       const api = fakeViewport();
       panel({ left: 640, top: 64, width: 360, height: 800 });
       expect(fitToContentWith(api, canvasRoot())).toBe(true);
-      expect(api.last).toEqual({ tx: 320, ty: 500, scale: 1 });
+      expect(api.last).toEqual({ tx: 320, ty: 500, scale: FULL_SIZE });
     });
 
     it('ignores a closed panel and one as wide as the canvas', () => {
@@ -231,7 +232,7 @@ describe('fitToContentWith', () => {
       panel({ left: 0, top: 500, width: 1000, height: 500 });
       const api = fakeViewport();
       expect(fitToContentWith(api, canvasRoot())).toBe(true);
-      expect(api.last).toEqual({ tx: 500, ty: 500, scale: 1 });
+      expect(api.last).toEqual({ tx: 500, ty: 500, scale: FULL_SIZE });
     });
   });
 
@@ -240,7 +241,7 @@ describe('fitToContentWith', () => {
     const api = fakeViewport();
 
     expect(fitToContentWith(api, root)).toBe(true);
-    expect(api.last).toEqual({ tx: 500, ty: 500, scale: 1 });
+    expect(api.last).toEqual({ tx: 500, ty: 500, scale: FULL_SIZE });
   });
 
   it('reports not-ready while nothing has been measured yet', () => {

@@ -33,6 +33,7 @@ vi.hoisted(() => {
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ContextMenuHost } from '../../src/components/ContextMenu';
+import { dispatchSyntheticPointerCancel } from '../../src/canvas/synthetic-pointer-cancel';
 import { RightPanel } from '../../src/components/RightPanel';
 import { getInspectorSheetTop } from '../../src/components/inspector-sheet';
 import { TierContext, type Tier } from '../../src/hooks/editor-tier';
@@ -105,6 +106,33 @@ describe('inspector on a phone', () => {
     expect(st().selection).toEqual([]);
     expect(host.querySelector('.ole-inspector-sheet')).toBeNull();
     expect(getInspectorSheetTop()).toBeNull();
+  });
+
+  it('opens when the press that selected is over, and an open one stays', () => {
+    coarse = true;
+    act(() => st().clearSelection());
+    render('mini');
+    const finger = (type: string, pointerId: number) =>
+      host.dispatchEvent(new PointerEvent(type, { pointerId, bubbles: true }));
+    const up = () => finger('pointerup', 3);
+    const press = (ids: string[]) => {
+      finger('pointerdown', 3);
+      st().setSelection(ids);
+    };
+    act(() => press(['Q1']));
+    expect(host.querySelector('.ole-inspector-sheet')).toBeNull();
+    // A second finger stops the drag; both are still down.
+    act(() => {
+      finger('pointerdown', 4);
+      dispatchSyntheticPointerCancel(host, 3);
+    });
+    act(() => void finger('pointerup', 4));
+    expect(host.querySelector('.ole-inspector-sheet')).toBeNull();
+    act(() => void up());
+    expect(host.querySelector('.ole-inspector-sheet')).not.toBeNull();
+    act(() => press(['Q1']));
+    expect(host.querySelector('.ole-inspector-sheet')).not.toBeNull();
+    act(() => void up());
   });
 
   it('stays the floating column on a desktop-width editor', () => {

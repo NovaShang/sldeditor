@@ -7,8 +7,9 @@
  *  - Midpoint handle (hollow): drag a segment perpendicular to its
  *    axis; inserts two new corners so the segment shifts in parallel.
  *
- * Endpoints (path[0], path[n-1]) are not draggable — they're locked to
- * terminals / bus anchors. A vertex with no remaining degree of freedom
+ * The two ends have a grip of their own (`WireEndHandles`, drawn above the
+ * pins): drag one onto another pin, bus, joint or wire and the wire ends
+ * there; anywhere else, or on Esc, it stays as it was. A vertex with no remaining degree of freedom
  * (both neighbors are endpoint-adjacent on perpendicular axes — i.e.
  * the corner of a pure L) gets no handle: use the midpoint to add bends.
  *
@@ -18,7 +19,12 @@
  */
 
 import { useEditorStore } from '../store';
-import type { WireId } from '../model';
+import { wireEndWorld } from '../compiler/auto-route';
+import type { WireEnd, WireId } from '../model';
+import { isLooseEnd, withWireEnd } from '../store/connect-wire';
+import { releasedOffCanvas } from './touch';
+import { toWireTarget, wireLanding, type DragTarget } from './wire-drag';
+import { publishWireTarget } from './wire-target-bus';
 import { trackGrip } from './gesture';
 import { getViewportApi } from './viewport-bus';
 import { snap } from './grid';
@@ -65,7 +71,9 @@ export function WireHandles() {
   const selectedWire = useEditorStore((s) => s.selectedWire);
   const wireRenders = useEditorStore((s) => s.internal.wireRenders);
 
-  if (!selectedWire) return null;
+  const pulling = useEditorStore((s) => s.wireDragFrom !== null);
+
+  if (!selectedWire || pulling) return null;
   const render = wireRenders.get(selectedWire);
   if (!render || render.path.length < 2) return null;
 
@@ -253,4 +261,96 @@ function MidpointHandle({
       />
     </g>
   );
+}
+
+/** Grips on the two ends of the selected wire. */
+export function WireEndHandles() {
+  const selectedWire = useEditorStore((s) => s.selectedWire);
+  const internal = useEditorStore((s) => s.internal);
+  const ends = useEditorStore((s) => s.diagram.wires?.find((w) => w.id === s.selectedWire)?.ends);
+  const readOnly = useEditorStore((s) => s.readOnly);
+  const busy = useEditorStore((s) => s.wireDragFrom !== null);
+  const path = selectedWire ? internal.wireRenders.get(selectedWire)?.path : undefined;
+  if (readOnly || !selectedWire || !ends || !path || path.length < 2) return null;
+  // A wire onto a bus is routed from its other end, whichever comes first.
+  const tips: Pt[] = [path[0], path[path.length - 1]];
+  const pinned = ends.map((e) => wireEndWorld(e, null, internal));
+  const near = (k: number, t: Pt) => {
+    const p = pinned[k];
+    return p && !internal.buses.has(ends[k]) ? Math.hypot(p[0] - t[0], p[1] - t[1]) : 0;
+  };
+  const turned = near(0, tips[1]) + near(1, tips[0]) < near(0, tips[0]) + near(1, tips[1]);
+  const at = turned ? [tips[1], tips[0]] : tips;
+  return (
+    <g className="ole-wire-ends" pointerEvents="auto" data-busy={busy ? '' : undefined}>
+      {([0, 1] as const).map((k) => (
+        <circle
+          key={k}
+          className="ole-wire-handle ole-wire-end"
+          data-end={k}
+          cx={at[k][0]}
+          cy={at[k][1]}
+          r={5}
+          onPointerDown={(e) => startEndDrag(e, selectedWire, k, ends[1 - k], at[1 - k])}
+        />
+      ))}
+    </g>
+  );
+}
+
+/** Take end `k` of a wire along with the pointer; `fixed` stays where it is. */
+function startEndDrag(
+  e: React.PointerEvent<SVGElement>,
+  wireId: WireId,
+  k: 0 | 1,
+  fixed: WireEnd,
+  fixedAt: Pt,
+): void {
+  if (e.button !== 0) return;
+  e.stopPropagation();
+  e.preventDefault();
+  const viewport = getViewportApi();
+  const host = e.currentTarget.closest<HTMLElement>('.ole-canvas-root');
+  if (!viewport || !host) return;
+  const ctx = { viewport, hostEl: host };
+  // The wire tool shows the pins all the time; the others only now.
+  const reveal = !host.classList.contains('tool-wire');
+  let pulled = false;
+  const landing = (ev: PointerEvent) => wireLanding(ev, viewport, { from: fixed, moves: wireId });
+  /** Whether the wire can end there. Empty canvas is no place to end, unless
+   *  this end lies loose on it anyway. */
+  const joins = ({ spec }: DragTarget): boolean => {
+    const { diagram, internal } = useEditorStore.getState();
+    const old = diagram.wires?.find((w) => w.id === wireId)?.ends[k];
+    if ('junctionAt' in spec && !(old && isLooseEnd(diagram, old))) return false;
+    return withWireEnd(diagram, internal, wireId, k, spec) !== null;
+  };
+  const stop = () => {
+    const store = useEditorStore.getState();
+    if (reveal) host.classList.remove('tool-wire');
+    store.setWireDragFrom(null);
+    store.setCursorSvg(null);
+    publishWireTarget(null);
+  };
+  trackGrip(e, 'grabbing', {
+    move(ev) {
+      const store = useEditorStore.getState();
+      if (!pulled) {
+        pulled = true;
+        if (reveal) host.classList.add('tool-wire');
+        store.setWireDragFrom({ spec: { end: fixed }, world: fixedAt, ref: fixed, moves: { wireId, k } });
+      }
+      store.setCursorSvg(viewport.screenToSvg(ev.clientX, ev.clientY));
+      const to = landing(ev);
+      publishWireTarget({ ...toWireTarget(to), ...(joins(to) ? {} : { idle: true }) });
+    },
+    up(ev) {
+      const to = landing(ev);
+      stop();
+      if (pulled && !releasedOffCanvas(ev, ctx) && joins(to)) {
+        useEditorStore.getState().reconnectWire(wireId, k, to.spec);
+      }
+    },
+    cancel: stop,
+  });
 }

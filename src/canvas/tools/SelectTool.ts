@@ -9,23 +9,26 @@
  * marquee, never by the blank paper) and drag as a whole page: the frame and
  * everything drawn on it, committed as one `moveSheet`.
  *
- * Movement uses DOM-direct mutation (`setAttribute('transform')`) during
- * the drag and dispatches a single `moveElements` action on pointer-up.
- * This keeps the drag at 60fps even for diagrams that would otherwise
- * recompile on every pointermove.
+ * What a drag does is settled by what is under the pointer, never by what is
+ * selected: from a pin it pulls a wire, from anywhere else on a device it
+ * moves the device. `useHoverHighlight` asks the same `pinUnder`, so the pin
+ * and the cursor say so before the press.
+ *
+ * During a move nothing is committed: `previewDrop` shows the drawing as the
+ * release would leave it, everything that belongs to the moved things
+ * included, and pointer-up dispatches one action.
  */
 
 import { soleSelectedAnnotation, useEditorStore } from '../../store';
-import type { ResolvedPlacement } from '../../compiler';
 import {
   annotationKind,
   type Annotation,
   type AnnotationId,
   type Bus,
-  type BusId,
   type ElementId,
   type JunctionId,
   type TableAnnotation,
+  type TerminalRef,
   type WireEnd,
 } from '../../model';
 import { tableCellAt } from '../../lib/annotation-geom';
@@ -37,23 +40,21 @@ import {
   hitElement,
   hitElementLabel,
   hitNode,
-  hitTerminal,
   hitWire,
 } from '../hit-test';
 import { hitsInRect } from '../marquee-hit';
 import { enclosureContentIds, hitSheet, sheetContentIds } from '../sheet-hit';
 import { publishMarquee, type MarqueeRect } from '../marquee-bus';
 import {
-  resolveDragTarget,
+  wireLanding,
   toWireTarget,
   sameLanding,
   worldTolAt,
-  elementUnder,
   junctionLanding,
+  pinUnder,
   touchPinAt,
   type DragTarget,
 } from '../wire-drag';
-import { transformAttr } from '../transform-attr';
 import { publishWireTarget } from '../wire-target-bus';
 import { resolveWireTarget } from '../resolve-wire-target';
 import { railBranchPath } from '../rail-branch';
@@ -65,9 +66,10 @@ import {
   publishInsertPreview,
   type InsertPlan,
 } from '../insert-on-wire';
-import { dropMoved, previewJoins } from '../join-feedback';
-import { previewMoved, previewNewWire } from '../live-routes';
-import { planTouchingPins } from '../../store/touching-pins';
+import { dropMoved, planMoved, previewJoins } from '../join-feedback';
+import { travel } from '../gesture';
+import { previewDrop, previewNewWire, type Drop } from '../live-routes';
+import { withMergedJunction } from '../../store/connect-wire';
 import { endOwner } from '../../store/group-move';
 import { isCircuitDiagram } from '../../model/diagram-type';
 import type { Tool, ToolContext } from './types';
@@ -76,7 +78,7 @@ import { armEditCaret } from '../text-caret';
 const MARQUEE_THRESHOLD = 3;
 /** Screen px a rail press must travel before it pulls a wire, not a click. */
 const RAIL_CLICK_PX = 4;
-/** A finger press on a pin that moves no further than this is a tap. */
+/** A press on a pin that moves no further than this is a click or a tap. */
 const TAP_PX = 4;
 
 /**
@@ -89,14 +91,13 @@ function inLinePlan(
 ): InsertPlan | null {
   if (d.loose === undefined) {
     let loose: ElementId | null = null;
+    const [id] = d.objects;
     if (
       !d.sheetId &&
-      d.originals.size === 1 &&
-      d.busOriginals.size === 0 &&
-      d.junctionOriginals.size === 0 &&
-      d.annotationOriginals.size === 0
+      d.objects.length === 1 &&
+      d.annotations.length === 0 &&
+      useEditorStore.getState().internal.elements.has(id)
     ) {
-      const [id] = d.originals.keys();
       const wired = (useEditorStore.getState().diagram.wires ?? []).some(
         (w) => endOwner(w.ends[0]) === id || endOwner(w.ends[1]) === id,
       );
@@ -108,29 +109,59 @@ function inLinePlan(
   const store = useEditorStore.getState();
   const el = store.diagram.elements.find((x) => x.id === d.loose);
   const lib = el ? store.internal.library.get(el.kind) : undefined;
-  const scale = d.originals.get(d.loose)?.scale;
+  const scale = store.internal.layout.get(d.loose)?.scale;
   return planInsertOnWire(lib, cursor, insertTol(), scale ? { scale } : {});
 }
 
-/** The offset of everything a drag carries that wires can hang on. */
-function deltasOf(d: DragState, dx: number, dy: number): Map<ElementId, [number, number]> {
-  return new Map(
-    [...d.originals.keys(), ...d.busOriginals.keys(), ...d.junctionOriginals.keys()].map((id) => [id, [dx, dy]]),
-  );
+type Pt = [number, number];
+
+/** What the drag does if it ends with the pointer at `cursor`. The preview and
+ *  the release both come here, so they cannot disagree. */
+interface DropPlan {
+  drop: Drop;
+  /** In line with a conductor. */
+  inLine: InsertPlan | null;
+  /** A loose wire end put down on something it can join. */
+  joins: { id: JunctionId; to: WireEnd } | null;
+  /** Points where pins meet and connect. */
+  touches: Pt[];
 }
 
-/** Where the dragged devices' pins would connect if dropped at this offset. */
-function joinPoints(d: DragState, dx: number, dy: number): [number, number][] {
-  if (d.originals.size === 0) return [];
-  const { diagram, internal } = useEditorStore.getState();
-  const layout = { ...(diagram.layout ?? {}) };
-  for (const [id, p] of d.originals) {
-    layout[id] = { ...p, at: [p.at[0] + dx, p.at[1] + dy] };
+function planDrop(d: DragState, cursor: Pt, worldTol: number): DropPlan {
+  const { internal } = useEditorStore.getState();
+  const by: Pt = [snap(cursor[0] - d.startSvg[0]), snap(cursor[1] - d.startSvg[1])];
+  const deltas = new Map<ElementId, Pt>(d.objects.map((id) => [id, by]));
+  const drop: Drop = { deltas, annotations: new Map(d.annotations.map((id) => [id, by])) };
+  const plan: DropPlan = { drop, inLine: null, joins: null, touches: [] };
+  // The store takes a page and what is on it along as they are.
+  if (d.sheetId) return { ...plan, drop: { ...drop, sheet: { id: d.sheetId, by } } };
+
+  const inLine = inLinePlan(d, cursor);
+  if (inLine && d.loose) {
+    const id = d.loose;
+    drop.edit = {
+      key: `in line ${JSON.stringify([inLine.placement, inLine.cuts])}`,
+      apply: (doc) => applyInsert(doc, internal, id, inLine),
+    };
+    return { ...plan, inLine };
   }
-  const dropped = [...d.originals.keys(), ...d.busOriginals.keys(), ...d.junctionOriginals.keys()];
-  return planTouchingPins(internal, { ...diagram, layout }, dropped, {
-    magnet: d.annotationOriginals.size === 0,
-  }).touches.map((t) => t.at);
+
+  // A lone joint (a loose wire end) dropped on a pin, a bus or another joint
+  // connects there instead of just parking on top of it.
+  const joint = d.objects.length === 1 && d.annotations.length === 0 ? internal.junctions.get(d.objects[0]) : undefined;
+  if (joint) {
+    const id = d.objects[0];
+    const at: Pt = [joint.world[0] + cursor[0] - d.startSvg[0], joint.world[1] + cursor[1] - d.startSvg[1]];
+    const to = junctionLanding(id, at, worldTol);
+    const world = to && resolveWireTarget(to, at)?.world;
+    if (to && world) {
+      deltas.set(id, [world[0] - joint.world[0], world[1] - joint.world[1]]);
+      drop.edit = { key: `joins ${to}`, apply: (doc) => withMergedJunction(doc, id, to) };
+      return { ...plan, joins: { id, to } };
+    }
+  }
+
+  return { ...plan, ...planMoved(d.objects, by, d.annotations) };
 }
 
 /** The rail-branch route to a landing (see `railBranchPath`), with the
@@ -151,7 +182,7 @@ function branchRoute(
   if (!path) return path;
   // Something stands in the way of the tap at the pressed point: leave the
   // route, tap included, to the router.
-  const as = previewNewWire(useEditorStore.getState().diagram, { spec: { end: fromRef }, world: rail.world, ref: fromRef }, to.spec, path);
+  const as = previewNewWire(useEditorStore.getState().diagram, { spec: { end: fromRef }, world: rail.world, ref: fromRef }, to.spec, path, true);
   return as?.misread ? undefined : path;
 }
 
@@ -189,18 +220,10 @@ function busLabelOrigin(ctx: ToolContext, bus: Bus): [number, number] {
 interface DragState {
   pointerId: number;
   startSvg: [number, number];
-  /** Original placements of every dragged element. */
-  originals: Map<ElementId, ResolvedPlacement>;
-  /** Original `at` of every dragged bus. Buses live outside `internal.layout`
-   *  so they need a separate map; preview translates the wrapper `<g>`. */
-  busOriginals: Map<BusId, [number, number]>;
-  /** Original world point of every dragged junction. Like buses, junctions
-   *  live outside `internal.layout`; preview translates the wrapper `<g>`. */
-  junctionOriginals: Map<JunctionId, [number, number]>;
-  /** Original anchor of every dragged annotation (separate id namespace;
-   *  preview translates the `[data-annotation-id]` wrapper `<g>`). */
-  annotationOriginals: Map<AnnotationId, [number, number]>;
-  /** Set when the drag is a whole sheet: the maps above then hold what is
+  /** The devices, buses and joints it carries. */
+  objects: ElementId[];
+  annotations: AnnotationId[];
+  /** Set when the drag is a whole sheet: the lists above then hold what is
    *  drawn on it (preview only) and the release commits `moveSheet`. */
   sheetId?: string;
   moved: boolean;
@@ -222,14 +245,15 @@ interface MarqueeState {
 interface WireDragState {
   pointerId: number;
   fromRef: WireEnd;
-  /** Touch: the pin's device, selected when the press turns out to be a tap,
-   *  and where the finger went down (screen px). */
-  tap?: { selects: ElementId; client: [number, number] };
+  /** From a pin: its device, selected (with shift: added or taken out) when
+   *  the press goes nowhere, and the point pressed. The wire only
+   *  appears once the pointer has moved, so a click does not flash one. */
+  tap?: { selects: ElementId; press: [number, number]; extends: boolean; pulled: boolean };
   /** Set when the wire is being pulled out of a circuit rail's body: the
-   *  point pressed on the rail (where the tap goes) and the press in screen
-   *  px (a release without real movement is a click — select the rail), and
+   *  point pressed on the rail (where the tap goes) and the press itself (a
+   *  release without real movement is a click — select the rail), and
    *  the rail's direction (the branch leaves it at right angles). */
-  railPress?: { world: [number, number]; client: [number, number]; axis: 'x' | 'y' };
+  railPress?: { world: [number, number]; press: [number, number]; axis: 'x' | 'y' };
 }
 
 interface AnnotationDragState {
@@ -387,51 +411,25 @@ export const SelectTool: Tool = {
       }
     }
 
-    // If the user clicked a terminal on a currently-selected element, start a
-    // wire drag — same gesture as the wire tool, but available without
-    // switching modes. The selection set is the gating affordance. We only
-    // accept *direct* terminal hits (`data-terminal-id` ancestor); the
-    // busbar-body fallback in `hitTerminal` is excluded so dragging the bus
-    // body still moves the bus instead of starting a wire.
-    const directTerm =
-      e.target instanceof Element
-        ? e.target.closest('[data-terminal-id]')?.getAttribute('data-terminal-id')
-        : null;
-    // A finger gets the pin of any device, selected or not, and need not hit
-    // the dot itself (see `touchPinAt`).
+    // On a pin: a drag pulls a wire out of it, whether or not the device is
+    // selected; a press that goes nowhere selects the device. A finger need
+    // not hit the dot itself (see `touchPinAt`).
     const touch = e.pointerType === 'touch';
-    const termRef = touch
+    const pin = touch
       ? touchPinAt(e.target, [e.clientX, e.clientY], ctx)
-      : directTerm
-        ? hitTerminal(e.target)
-        : null;
-    if (termRef) {
-      const dot = termRef.indexOf('.');
-      const elemId = dot > 0 ? termRef.slice(0, dot) : '';
-      if (elemId && (touch || store.selection.includes(elemId))) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (
-          e.target instanceof Element &&
-          e.target.hasPointerCapture?.(e.pointerId)
-        ) {
-          e.target.releasePointerCapture(e.pointerId);
-        }
-        ctx.hostEl.classList.add('tool-wire');
-        store.setWireFromTerminal(termRef);
-        // Feed the same drag-origin the WireTool uses so WirePreview draws the
-        // dashed rubber-band line from the terminal to the cursor. Without it
-        // the user gets no hint that a wire is being created.
-        const fromWorld = store.internal.terminals.get(
-          termRef as `${string}.${string}`,
-        )?.world;
-        if (fromWorld) {
-          store.setWireDragFrom({ spec: { end: termRef }, world: fromWorld, ref: termRef });
-        }
-        store.setCursorSvg(ctx.viewport.screenToSvg(e.clientX, e.clientY));
-        wireDrag = { pointerId: e.pointerId, fromRef: termRef, ...(touch ? { tap: { selects: elemId, client: [e.clientX, e.clientY] } } : {}) };
-        return;
+      : pinUnder(e.target, [e.clientX, e.clientY], ctx.viewport);
+    if (pin) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.target instanceof Element && e.target.hasPointerCapture?.(e.pointerId)) {
+        e.target.releasePointerCapture(e.pointerId);
       }
+      wireDrag = {
+        pointerId: e.pointerId,
+        fromRef: pin,
+        tap: { selects: endOwner(pin), press: ctx.viewport.screenToSvg(e.clientX, e.clientY), extends: e.shiftKey, pulled: false },
+      };
+      return;
     }
 
     // Sheet border / title block. Sheets are the bottom-most layer, so this
@@ -507,15 +505,14 @@ export const SelectTool: Tool = {
       return;
     }
 
-    // Circuit diagrams: pull a wire straight out of a supply rail. Pressing
-    // a rail that isn't selected starts a branch from the pressed point (a
-    // click without moving selects it); a selected rail drags as before, so
-    // rails can still be moved.
+    // Circuit diagrams: a drag from a supply rail pulls a branch out at the
+    // pressed point (a click without moving selects the rail). The grip in the
+    // middle of a selected rail moves it.
     if (
       !e.shiftKey &&
       store.internal.buses.has(id) &&
       isCircuitDiagram(store.diagram) &&
-      !store.selection.includes(id)
+      !(e.target instanceof Element && e.target.closest('.ole-bus-move'))
     ) {
       const press = ctx.viewport.screenToSvg(e.clientX, e.clientY);
       const onRail = resolveWireTarget(id, [snap(press[0]), snap(press[1])]);
@@ -534,7 +531,7 @@ export const SelectTool: Tool = {
           fromRef: id,
           railPress: {
             world: onRail.world,
-            client: [e.clientX, e.clientY],
+            press,
             axis: store.internal.buses.get(id)!.geometry.axis,
           },
         };
@@ -590,23 +587,25 @@ export const SelectTool: Tool = {
           ctx.hostEl.setPointerCapture(e.pointerId);
         }
       }
-      // DOM-direct preview: update the wrapper group's transform so the
-      // drag stays smooth. The store mutation lands once on pointerup.
-      const node = ctx.hostEl.querySelector<SVGGElement>(
-        `[data-annotation-id="${cssEscape(annDrag.id)}"]`,
-      );
-      if (node) node.setAttribute('transform', `translate(${dx} ${dy})`);
+      previewDrop(ctx.hostEl, { deltas: new Map(), annotations: new Map([[annDrag.id, [dx, dy]]]) });
       return;
     }
 
     if (wireDrag && e.pointerId === wireDrag.pointerId) {
+      const { tap } = wireDrag;
+      if (tap && !tap.pulled) {
+        if (travel(ctx.viewport, tap.press, e) <= TAP_PX) return;
+        tap.pulled = true;
+        const store = useEditorStore.getState();
+        const ref = wireDrag.fromRef;
+        const world = store.internal.terminals.get(ref as TerminalRef)?.world;
+        ctx.hostEl.classList.add('tool-wire');
+        store.setWireFromTerminal(ref);
+        if (world) store.setWireDragFrom({ spec: { end: ref }, world, ref });
+      }
       const cursor = ctx.viewport.screenToSvg(e.clientX, e.clientY);
       useEditorStore.getState().setCursorSvg(cursor);
-      // Pointer capture would pin `e.target` to the origin terminal — sample
-      // what's actually under the cursor. Same resolution as the WireTool, so a
-      // drop on empty space previews a junction and a wire previews a tap.
-      const under = elementUnder(e.clientX, e.clientY);
-      const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY));
+      const to = wireLanding(e, ctx.viewport, { from: wireDrag.fromRef });
       const fromTarget: DragTarget = {
         spec: { end: wireDrag.fromRef },
         world: [0, 0],
@@ -634,54 +633,13 @@ export const SelectTool: Tool = {
         }
       }
 
-      for (const [id, orig] of drag.originals) {
-        const node = ctx.hostEl.querySelector<SVGGElement>(
-          `[data-element-id="${cssEscape(id)}"]`,
-        );
-        if (!node) continue;
-        const next: ResolvedPlacement = {
-          ...orig,
-          at: [orig.at[0] + dx, orig.at[1] + dy],
-        };
-        node.setAttribute('transform', transformAttr(next));
-      }
-      // Buses: wrapper g has no baseline transform (geometry is baked into
-      // child line/rect coords), so a translate on the wrapper previews the
-      // drop position without recomputing geometry.
-      for (const id of drag.busOriginals.keys()) {
-        const node = ctx.hostEl.querySelector<SVGGElement>(
-          `[data-element-id="${cssEscape(id)}"]`,
-        );
-        if (!node) continue;
-        node.setAttribute('transform', `translate(${dx} ${dy})`);
-      }
-      // Junctions: same wrapper-translate preview as buses.
-      for (const id of drag.junctionOriginals.keys()) {
-        const node = ctx.hostEl.querySelector<SVGGElement>(
-          `[data-element-id="${cssEscape(id)}"]`,
-        );
-        if (!node) continue;
-        node.setAttribute('transform', `translate(${dx} ${dy})`);
-      }
-      // Annotations: same wrapper-translate preview, keyed by annotation id.
-      for (const id of drag.annotationOriginals.keys()) {
-        const node = ctx.hostEl.querySelector<SVGGElement>(
-          `[data-annotation-id="${cssEscape(id)}"]`,
-        );
-        if (!node) continue;
-        node.setAttribute('transform', `translate(${dx} ${dy})`);
-      }
-      // The frame itself: its geometry is baked into child coords, so the
-      // wrapper translate previews it like a bus.
-      const sheetNode = sheetGroup(ctx, drag.sheetId);
-      if (sheetNode) sheetNode.setAttribute('transform', `translate(${dx} ${dy})`);
       // A loose device over a wire: light up the conductor(s) it would cut.
       // Otherwise ring the pins that would connect if it were let go here.
       if (drag.moved) {
-        const inLine = inLinePlan(drag, cur);
-        publishInsertPreview(inLine);
-        previewJoins(inLine || drag.sheetId ? [] : joinPoints(drag, dx, dy));
-        previewMoved(inLine ? null : deltasOf(drag, dx, dy));
+        const plan = planDrop(drag, cur, worldTolAt(ctx, e.clientX, e.clientY));
+        publishInsertPreview(plan.inLine);
+        previewJoins(plan.touches);
+        previewDrop(ctx.hostEl, plan.drop);
       }
       return;
     }
@@ -727,11 +685,7 @@ export const SelectTool: Tool = {
       const cur = ctx.viewport.screenToSvg(e.clientX, e.clientY);
       const dx = snap(cur[0] - annDrag.startSvg[0]);
       const dy = snap(cur[1] - annDrag.startSvg[1]);
-      const node = ctx.hostEl.querySelector<SVGGElement>(
-        `[data-annotation-id="${cssEscape(annDrag.id)}"]`,
-      );
-      // Reset the preview transform — store update will repaint at the new at.
-      if (node) node.removeAttribute('transform');
+      previewDrop(ctx.hostEl, null);
       if (annDrag.moved && (dx !== 0 || dy !== 0)) {
         useEditorStore.getState().updateAnnotation(annDrag.id, {
           at: [annDrag.origin[0] + dx, annDrag.origin[1] + dy],
@@ -754,26 +708,24 @@ export const SelectTool: Tool = {
       const from = wireDrag.fromRef;
       const railPress = wireDrag.railPress;
       const tap = wireDrag.tap;
+      const to = wireLanding(e, ctx.viewport, { from });
       wireDrag = null;
       ctx.hostEl.classList.remove('tool-wire');
       store.setWireFromTerminal(null);
       store.setWireDragFrom(null);
       store.setCursorSvg(null);
       publishWireTarget(null);
-      // A finger that has not moved is a tap, whatever lies closest to it: the
-      // press reaches further than the release, so resolving it again could
-      // land on the bus the device hangs from and draw a wire.
-      if (tap && Math.hypot(e.clientX - tap.client[0], e.clientY - tap.client[1]) <= TAP_PX) {
-        store.setSelection([tap.selects]);
+      // A pointer that has not moved is a click, whatever lies closest to it:
+      // the press reaches further than the release, so resolving it again
+      // could land on the bus the device hangs from and draw a wire.
+      if (tap && travel(ctx.viewport, tap.press, e) <= TAP_PX) {
+        if (tap.extends) store.toggleInSelection(tap.selects);
+        else store.setSelection([tap.selects]);
         return;
       }
       // Same engine as the WireTool: the release resolves to a connectable, a
       // tap on an existing wire, or empty space (which mints a junction = a
       // free end). One `connectWire` dispatch = one undo entry.
-      const cursor = ctx.viewport.screenToSvg(e.clientX, e.clientY);
-      const under =
-        elementUnder(e.clientX, e.clientY) ?? (e.target instanceof Element ? e.target : null);
-      const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY));
       const fromTarget: DragTarget = {
         spec: { end: from },
         world: [0, 0],
@@ -783,7 +735,7 @@ export const SelectTool: Tool = {
       };
       const rail = railPress;
       if (rail) {
-        const moved = Math.hypot(e.clientX - rail.client[0], e.clientY - rail.client[1]);
+        const moved = travel(ctx.viewport, rail.press, e);
         if (moved < RAIL_CLICK_PX || sameLanding(fromTarget, to)) {
           store.setSelection([from]);
           return;
@@ -809,84 +761,23 @@ export const SelectTool: Tool = {
       }
       if (drag.moved) {
         const cur = ctx.viewport.screenToSvg(e.clientX, e.clientY);
-        const dx = snap(cur[0] - drag.startSvg[0]);
-        const dy = snap(cur[1] - drag.startSvg[1]);
-        // A lone junction (a free wire end) dropped on a pin, bus or another
-        // joint connects there instead of just parking on top of it.
-        const soloJunction =
-          !drag.sheetId &&
-          drag.junctionOriginals.size === 1 &&
-          drag.originals.size === 0 &&
-          drag.busOriginals.size === 0 &&
-          drag.annotationOriginals.size === 0
-            ? [...drag.junctionOriginals][0]
-            : null;
-        const landing = soloJunction
-          ? junctionLanding(
-              soloJunction[0],
-              [
-                soloJunction[1][0] + cur[0] - drag.startSvg[0],
-                soloJunction[1][1] + cur[1] - drag.startSvg[1],
-              ],
-              worldTolAt(ctx, e.clientX, e.clientY),
-            )
-          : null;
-        const inLine = inLinePlan(drag, cur);
+        const { drop, inLine, joins } = planDrop(drag, cur, worldTolAt(ctx, e.clientX, e.clientY));
+        const store = useEditorStore.getState();
+        const moves = [...drop.deltas.values(), ...(drop.annotations?.values() ?? [])].some(([dx, dy]) => dx || dy);
         publishInsertPreview(null);
         previewJoins([]);
-        if (inLine && drag.loose) {
-          const id = drag.loose;
-          const store = useEditorStore.getState();
-          const m = store.internal;
-          store.dispatch((d) => applyInsert(d, m, id, inLine));
+        previewDrop(ctx.hostEl, null);
+        if (inLine && drop.edit) {
+          store.dispatch(drop.edit.apply);
           emitGesture('insert_on_wire');
-        } else if (soloJunction && landing) {
-          useEditorStore.getState().mergeJunctionInto(soloJunction[0], landing);
-        } else if (drag.sheetId) {
-          // The store re-derives the sheet's contents itself; the preview
-          // above only showed them.
-          if (dx !== 0 || dy !== 0) useEditorStore.getState().moveSheet(drag.sheetId, dx, dy);
-          // Re-sync every previewed device from the committed layout rather
-          // than trusting React to: an element the store did NOT move keeps
-          // an unchanged `transform` prop, so React would never overwrite the
-          // preview and it would sit at a position the model doesn't have.
-          const layout = useEditorStore.getState().internal.layout;
-          for (const id of drag.originals.keys()) {
-            const node = ctx.hostEl.querySelector<SVGGElement>(
-              `[data-element-id="${cssEscape(id)}"]`,
-            );
-            const p = layout.get(id);
-            if (node && p) node.setAttribute('transform', transformAttr(p));
-          }
-        } else if (dx !== 0 || dy !== 0) {
-          const deltas = deltasOf(drag, dx, dy);
-          const annDeltas = new Map<AnnotationId, [number, number]>();
-          for (const id of drag.annotationOriginals.keys()) {
-            annDeltas.set(id, [dx, dy]);
-          }
-          dropMoved(deltas, annDeltas);
+        } else if (joins) {
+          store.mergeJunctionInto(joins.id, joins.to);
+        } else if (drop.sheet) {
+          const [dx, dy] = drop.sheet.by;
+          if (dx !== 0 || dy !== 0) store.moveSheet(drop.sheet.id, dx, dy);
+        } else if (moves) {
+          dropMoved(drop.deltas, drop.annotations);
         }
-        previewMoved(null);
-        // Clear bus / junction preview transforms — the store update repaints.
-        for (const id of drag.busOriginals.keys()) {
-          const node = ctx.hostEl.querySelector<SVGGElement>(
-            `[data-element-id="${cssEscape(id)}"]`,
-          );
-          if (node) node.removeAttribute('transform');
-        }
-        for (const id of drag.junctionOriginals.keys()) {
-          const node = ctx.hostEl.querySelector<SVGGElement>(
-            `[data-element-id="${cssEscape(id)}"]`,
-          );
-          if (node) node.removeAttribute('transform');
-        }
-        for (const id of drag.annotationOriginals.keys()) {
-          const node = ctx.hostEl.querySelector<SVGGElement>(
-            `[data-annotation-id="${cssEscape(id)}"]`,
-          );
-          if (node) node.removeAttribute('transform');
-        }
-        sheetGroup(ctx, drag.sheetId)?.removeAttribute('transform');
       }
       drag = null;
       return;
@@ -935,10 +826,7 @@ export const SelectTool: Tool = {
       labelDrag = null;
     }
     if (annDrag && e.pointerId === annDrag.pointerId) {
-      const node = ctx.hostEl.querySelector<SVGGElement>(
-        `[data-annotation-id="${cssEscape(annDrag.id)}"]`,
-      );
-      if (node) node.removeAttribute('transform');
+      previewDrop(ctx.hostEl, null);
       if (ctx.hostEl.hasPointerCapture?.(e.pointerId)) {
         try {
           ctx.hostEl.releasePointerCapture(e.pointerId);
@@ -951,35 +839,7 @@ export const SelectTool: Tool = {
     if (drag && e.pointerId === drag.pointerId) {
       publishInsertPreview(null);
       previewJoins([]);
-      previewMoved(null);
-      // Reset the live preview transforms so the elements snap back to
-      // their pre-drag placements (the store wasn't mutated yet).
-      for (const [id, orig] of drag.originals) {
-        const node = ctx.hostEl.querySelector<SVGGElement>(
-          `[data-element-id="${cssEscape(id)}"]`,
-        );
-        if (!node) continue;
-        node.setAttribute('transform', transformAttr(orig));
-      }
-      for (const id of drag.busOriginals.keys()) {
-        const node = ctx.hostEl.querySelector<SVGGElement>(
-          `[data-element-id="${cssEscape(id)}"]`,
-        );
-        if (node) node.removeAttribute('transform');
-      }
-      for (const id of drag.junctionOriginals.keys()) {
-        const node = ctx.hostEl.querySelector<SVGGElement>(
-          `[data-element-id="${cssEscape(id)}"]`,
-        );
-        if (node) node.removeAttribute('transform');
-      }
-      for (const id of drag.annotationOriginals.keys()) {
-        const node = ctx.hostEl.querySelector<SVGGElement>(
-          `[data-annotation-id="${cssEscape(id)}"]`,
-        );
-        if (node) node.removeAttribute('transform');
-      }
-      sheetGroup(ctx, drag.sheetId)?.removeAttribute('transform');
+      previewDrop(ctx.hostEl, null);
       if (ctx.hostEl.hasPointerCapture?.(e.pointerId)) {
         try {
           ctx.hostEl.releasePointerCapture(e.pointerId);
@@ -1044,9 +904,10 @@ export const SelectTool: Tool = {
   },
 
   onDeactivate(ctx) {
-    if (drag) {
+    if (drag || annDrag) {
+      publishInsertPreview(null);
       previewJoins([]);
-      previewMoved(null);
+      previewDrop(ctx.hostEl, null);
     }
     drag = null;
     marquee = null;
@@ -1066,9 +927,8 @@ export const SelectTool: Tool = {
 };
 
 /**
- * Arm a group move over the given selection. Snapshots every dragged object's
- * original geometry so pointermove can preview with DOM transforms and
- * pointerup can commit one `moveElements` dispatch (= one undo entry).
+ * Arm a group move over the given selection; the release commits it as one
+ * undo entry.
  * With `sheetId` the drag is a whole sheet — targets are what is drawn on it,
  * the commit is `moveSheet`, and an empty sheet still drags.
  * Returns false when there was nothing draggable to arm.
@@ -1082,46 +942,18 @@ function beginGroupDrag(
 ): boolean {
   const store = useEditorStore.getState();
   const internal = store.internal;
-  const originals = new Map<ElementId, ResolvedPlacement>();
-  const busOriginals = new Map<BusId, [number, number]>();
-  const junctionOriginals = new Map<JunctionId, [number, number]>();
-  const annotationOriginals = new Map<AnnotationId, [number, number]>();
-  for (const tid of targets) {
-    const rb = internal.buses.get(tid);
-    if (rb) {
-      busOriginals.set(tid, [rb.geometry.at[0], rb.geometry.at[1]]);
-      continue;
-    }
-    const rj = internal.junctions.get(tid);
-    if (rj) {
-      junctionOriginals.set(tid, [rj.world[0], rj.world[1]]);
-      continue;
-    }
-    const p = internal.layout.get(tid);
-    if (p) originals.set(tid, { ...p });
-  }
-  const annotations = store.diagram.annotations ?? [];
-  for (const aid of annotationTargets) {
-    const ann = annotations.find((a) => a.id === aid);
-    if (ann) annotationOriginals.set(aid, [ann.at[0], ann.at[1]]);
-  }
-  if (
-    !sheetId &&
-    originals.size === 0 &&
-    busOriginals.size === 0 &&
-    junctionOriginals.size === 0 &&
-    annotationOriginals.size === 0
-  ) {
-    return false;
-  }
+  const objects = [...new Set(targets)].filter(
+    (id) => internal.buses.has(id) || internal.junctions.has(id) || internal.layout.has(id),
+  );
+  const known = new Set(store.diagram.annotations?.map((a) => a.id));
+  const annotations = annotationTargets.filter((id) => known.has(id));
+  if (!sheetId && objects.length === 0 && annotations.length === 0) return false;
 
   drag = {
     pointerId: e.pointerId,
     startSvg: ctx.viewport.screenToSvg(e.clientX, e.clientY),
-    originals,
-    busOriginals,
-    junctionOriginals,
-    annotationOriginals,
+    objects,
+    annotations,
     ...(sheetId ? { sheetId } : {}),
     moved: false,
   };
@@ -1167,12 +999,6 @@ function toggleAll<T>(base: readonly T[], hits: readonly T[]): T[] {
     else set.add(id);
   }
   return [...set];
-}
-
-/** A sheet's wrapper group (SheetLayer), for the drag preview. */
-function sheetGroup(ctx: ToolContext, sheetId: string | undefined): SVGGElement | null {
-  if (!sheetId) return null;
-  return ctx.hostEl.querySelector<SVGGElement>(`[data-sheet-id="${cssEscape(sheetId)}"]`);
 }
 
 function cssEscape(s: string): string {

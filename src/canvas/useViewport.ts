@@ -18,6 +18,8 @@ import {
   touchGestureViewport,
   type TouchGestureBase,
 } from './touch-gesture';
+import { replayGesture } from './gesture';
+import { createWheelReader } from './wheel-input';
 import { PIN_DOT_MIN_SCALE } from './wire-drag';
 import { publishScale } from './zoom-bus';
 import { isTypingKeyEvent } from '../lib/text-entry';
@@ -37,16 +39,15 @@ export interface ViewportApi {
   setViewport(patch: Partial<Viewport>): void;
   /** Subscribe to viewport changes; returns an unsubscribe fn. */
   subscribe(listener: (vp: Viewport) => void): () => void;
+  /** Act on a wheel event as if it had happened on the canvas. For chrome that
+   *  floats over the drawing, so a gesture does not stop at its edge. */
+  wheel(e: WheelEvent): void;
 }
 
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 8;
-// Mouse wheel events on macOS arrive with |deltaY| ≈ 100 per click, so a
-// small factor still produces a comfortable per-click zoom. Trackpad pinch
-// (Chrome/Safari synthesize wheel events with ctrlKey + small deltaY,
-// typically 1–10) needs a much larger factor or it crawls vs. native apps.
-const ZOOM_FACTOR_WHEEL = 1.0015;
-const ZOOM_FACTOR_PINCH = 1.02;
+const CSS_SCALE_DELAY_MS = 90;
+const GESTURE_EVENTS = ['gesturestart', 'gesturechange', 'gestureend'];
 
 export interface ViewportOptions {
   /**
@@ -65,10 +66,24 @@ export function useViewport(
 ): ViewportApi {
   const shared = options.shared ?? true;
   const vp = useRef<Viewport>({ ...initial });
+  const wheelRef = useRef<((e: WheelEvent) => void) | null>(null);
+  const appliedScale = useRef<number | null>(null);
+  const cssTimer = useRef<number | undefined>(undefined);
   const listeners = useRef(new Set<(vp: Viewport) => void>());
 
-  // Apply transform on the SVG group + expose --canvas-scale for stroke
-  // compensation in CSS, then notify subscribers.
+  // Every shape inherits `--canvas-scale`, so setting it makes the browser work
+  // out all their styles again: about half the time of a zoom frame on a
+  // large drawing. It only sizes click targets, so it waits for the zoom to
+  // come to rest.
+  const publishScaleToCss = () => {
+    const host = hostRef.current;
+    if (!host) return;
+    appliedScale.current = vp.current.scale;
+    host.style.setProperty('--canvas-scale', String(vp.current.scale));
+    host.toggleAttribute('data-overview', vp.current.scale < PIN_DOT_MIN_SCALE);
+  };
+
+  // Apply transform on the SVG group, then notify subscribers.
   const apply = () => {
     const g = groupRef.current;
     const host = hostRef.current;
@@ -78,15 +93,20 @@ export function useViewport(
         `translate(${vp.current.tx} ${vp.current.ty}) scale(${vp.current.scale})`,
       );
     }
-    if (host) {
-      host.style.setProperty('--canvas-scale', String(vp.current.scale));
-      host.toggleAttribute('data-overview', vp.current.scale < PIN_DOT_MIN_SCALE);
+    if (host && appliedScale.current === null) publishScaleToCss();
+    else if (host && appliedScale.current !== vp.current.scale) {
+      window.clearTimeout(cssTimer.current);
+      cssTimer.current = window.setTimeout(() => {
+        publishScaleToCss();
+        replayGesture(); // other click targets under the pointer
+      }, CSS_SCALE_DELAY_MS);
     }
     if (shared) publishScale(vp.current.scale);
     if (listeners.current.size > 0) {
       const snapshot = { ...vp.current };
       for (const fn of listeners.current) fn(snapshot);
     }
+    replayGesture();
   };
 
   useEffect(() => {
@@ -195,34 +215,52 @@ export function useViewport(
       }
     };
 
+    /** Zoom by `factor`, keeping the point at this client position in place. */
+    const zoomAt = (clientX: number, clientY: number, factor: number) => {
+      const rect = host.getBoundingClientRect();
+      const cx = clientX - rect.left;
+      const cy = clientY - rect.top;
+      const next = clamp(vp.current.scale * factor, MIN_SCALE, MAX_SCALE);
+      const ratio = next / vp.current.scale;
+      vp.current.tx = cx - (cx - vp.current.tx) * ratio;
+      vp.current.ty = cy - (cy - vp.current.ty) * ratio;
+      vp.current.scale = next;
+    };
+
+    const wheel = createWheelReader(/Linux/.test(navigator.platform));
+    // A pinch arrives as a wheel event with `ctrlKey` set and no key press.
+    let ctrlDown = false;
+    const onCtrlKey = (e: KeyboardEvent) => {
+      if (e.key === 'Control') ctrlDown = e.type === 'keydown';
+    };
+    const onBlur = () => {
+      ctrlDown = false;
+    };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const rect = host.getBoundingClientRect();
-      const cx = e.clientX - rect.left;
-      const cy = e.clientY - rect.top;
-
-      // CAD-style: any pure-vertical wheel event zooms (mouse wheel on macOS
-      // can have |deltaY| < 30 — earlier threshold-based heuristic let those
-      // slip into the pan branch, producing a "wobble" during zoom).
-      // Pinch (ctrl/meta) zooms regardless of axis. Only deltaX-bearing
-      // events without a modifier are treated as trackpad pan.
-      const isPinch = e.ctrlKey || e.metaKey;
-      const isZoom = e.deltaX === 0 || isPinch;
-
-      if (isZoom) {
-        const factor = isPinch ? ZOOM_FACTOR_PINCH : ZOOM_FACTOR_WHEEL;
-        const k = Math.pow(factor, -e.deltaY);
-        const next = clamp(vp.current.scale * k, MIN_SCALE, MAX_SCALE);
-        // Keep cursor anchored.
-        const ratio = next / vp.current.scale;
-        vp.current.tx = cx - (cx - vp.current.tx) * ratio;
-        vp.current.ty = cy - (cy - vp.current.ty) * ratio;
-        vp.current.scale = next;
+      const action = wheel.read(e, ctrlDown);
+      if (action.type === 'zoom') {
+        zoomAt(e.clientX, e.clientY, action.factor);
       } else {
-        vp.current.tx -= e.deltaX;
-        vp.current.ty -= e.deltaY;
+        vp.current.tx -= action.dx;
+        vp.current.ty -= action.dy;
       }
       apply();
+    };
+    wheelRef.current = onWheel;
+
+    // Safari on a Mac reports a trackpad pinch as gesture events instead. On a
+    // touch screen they come on top of the pointer events handled above.
+    let gestureScale = 1;
+    const onGesture = (ev: Event) => {
+      if (touches.size > 0) return;
+      const e = ev as Event & { scale: number; clientX: number; clientY: number };
+      e.preventDefault();
+      if (e.type === 'gesturechange' && e.scale > 0) {
+        zoomAt(e.clientX, e.clientY, e.scale / gestureScale);
+        apply();
+      }
+      gestureScale = e.type === 'gesturechange' ? e.scale : 1;
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -271,6 +309,10 @@ export function useViewport(
     };
 
     host.addEventListener('wheel', onWheel, { passive: false });
+    for (const type of GESTURE_EVENTS) host.addEventListener(type, onGesture, { passive: false });
+    window.addEventListener('keydown', onCtrlKey, true);
+    window.addEventListener('keyup', onCtrlKey, true);
+    window.addEventListener('blur', onBlur);
     host.addEventListener('pointerdown', onPointerDown);
     host.addEventListener('pointermove', onPointerMove);
     host.addEventListener('pointerup', onPointerUp);
@@ -288,7 +330,14 @@ export function useViewport(
     apply();
 
     return () => {
+      window.clearTimeout(cssTimer.current);
+      appliedScale.current = null;
       host.removeEventListener('wheel', onWheel);
+      for (const type of GESTURE_EVENTS) host.removeEventListener(type, onGesture);
+      window.removeEventListener('keydown', onCtrlKey, true);
+      window.removeEventListener('keyup', onCtrlKey, true);
+      window.removeEventListener('blur', onBlur);
+      wheelRef.current = null;
       host.removeEventListener('pointerdown', onPointerDown);
       host.removeEventListener('pointermove', onPointerMove);
       host.removeEventListener('pointerup', onPointerUp);
@@ -325,6 +374,9 @@ export function useViewport(
       if (patch.scale !== undefined)
         vp.current.scale = clamp(patch.scale, MIN_SCALE, MAX_SCALE);
       apply();
+    },
+    wheel(e) {
+      wheelRef.current?.(e);
     },
     subscribe(listener) {
       listeners.current.add(listener);

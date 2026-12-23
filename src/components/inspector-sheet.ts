@@ -10,6 +10,7 @@
  * Pure helpers here (tested without a DOM); the component is `RightPanel`.
  */
 
+import { isSyntheticPointerCancel } from '../canvas/synthetic-pointer-cancel';
 import { atLeast, type Tier } from '../hooks/editor-tier';
 
 /**
@@ -91,25 +92,41 @@ export function getInspectorSheetTop(): number | null {
 // under a drag in progress would throw the drag off. Tracked for as long as
 // the editor is up, not from the sheet's first mount: the press that opens the
 // very first sheet comes before it.
-let pointersDown = 0;
+const pointersDown = new Set<number>();
+const pointerListeners = new Set<() => void>();
 
 export function arePointersDown(): boolean {
-  return pointersDown > 0;
+  return pointersDown.size > 0;
+}
+
+/** Runs when the first one goes down and the last one is up. */
+export function subscribePointers(fn: () => void): () => void {
+  pointerListeners.add(fn);
+  return () => {
+    pointerListeners.delete(fn);
+  };
 }
 
 /** Start counting; returns the stop function. */
 export function trackPointers(): () => void {
-  const down = () => {
-    pointersDown++;
+  const tell = () => {
+    for (const l of pointerListeners) l();
   };
-  const up = () => {
-    pointersDown = Math.max(0, pointersDown - 1);
+  const down = (e: PointerEvent) => {
+    pointersDown.add(e.pointerId);
+    tell();
+  };
+  const up = (e: PointerEvent) => {
+    // Sent to stop a tool: the finger is still down.
+    if (isSyntheticPointerCancel(e)) return;
+    pointersDown.delete(e.pointerId);
+    tell();
   };
   window.addEventListener('pointerdown', down, true);
   window.addEventListener('pointerup', up, true);
   window.addEventListener('pointercancel', up, true);
   return () => {
-    pointersDown = 0;
+    pointersDown.clear();
     window.removeEventListener('pointerdown', down, true);
     window.removeEventListener('pointerup', up, true);
     window.removeEventListener('pointercancel', up, true);

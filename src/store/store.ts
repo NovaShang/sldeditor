@@ -94,7 +94,7 @@ import { libraryById } from '../element-library';
 import { familyOf } from '../lib/kind-families';
 import { endOwner, translateManualWirePaths } from './group-move';
 import { planSheetFit, sheetContentBox, type PrintPlan } from '../lib/print-check';
-import { mergeWires, withNewWire, type WireEndSpec } from './connect-wire';
+import { mergeWires, withMergedJunction, withNewWire, withWireEnd, type WireEndSpec } from './connect-wire';
 import { connectTouchingPins } from './touching-pins';
 import { pruneOrphanedJunctions } from './prune-junctions';
 import { pruneStaleLayout } from '../model/stale-layout';
@@ -199,6 +199,8 @@ export interface PlaceTemplate {
 }
 
 export interface WireDragFrom {
+  /** The wire whose end `k` is being put elsewhere; absent for a new wire. */
+  moves?: { wireId: WireId; k: 0 | 1 };
   spec: WireEndSpec;
   /** Anchor point for the preview line. */
   world: [number, number];
@@ -354,8 +356,8 @@ export interface EditorState {
    * where that happened.
    */
   moveElements: (
-    deltas: Map<ElementId, [number, number]>,
-    annotationDeltas?: Map<AnnotationId, [number, number]>,
+    deltas: ReadonlyMap<ElementId, [number, number]>,
+    annotationDeltas?: ReadonlyMap<AnnotationId, [number, number]>,
     opts?: { connect?: boolean },
   ) => [number, number][];
   /** Delete everything selected — elements, buses, junctions *and*
@@ -500,6 +502,9 @@ export interface EditorState {
   ) => void;
   /** Replace a wire's manual route. `null` clears it → back to auto-route. */
   updateWirePath: (id: WireId, path: [number, number][] | null) => void;
+  /** Take end `k` of a wire off what it is on and put it on `to`, as one undo
+   *  step; the wire stays selected. False when it cannot end there. */
+  reconnectWire: (id: WireId, k: 0 | 1, to: WireEndSpec) => boolean;
   /** Live `updateWirePath` while a grip is dragged; settle with `endGesture`. */
   previewWirePath: (id: WireId, path: [number, number][]) => void;
   /** Clear a wire's manual route (alias for `updateWirePath(id, null)`). */
@@ -622,8 +627,8 @@ function withoutObjects(
 export function applyMoves(
   d: DiagramFile,
   internal: InternalModel,
-  deltas: Map<ElementId, [number, number]>,
-  annotationDeltas?: Map<AnnotationId, [number, number]>,
+  deltas: ReadonlyMap<ElementId, [number, number]>,
+  annotationDeltas?: ReadonlyMap<AnnotationId, [number, number]>,
 ): DiagramFile {
   const layout = { ...(d.layout ?? {}) };
   const busPatches = new Map<BusId, [number, number]>();
@@ -688,6 +693,17 @@ export function applyMoves(
   return { ...d, layout, buses, junctions, wires, annotations };
 }
 
+/** `applyMoves`, with the pins that now meet connected: what a drag does when
+ *  it ends, and what its preview shows. */
+export function applyDrop(
+  d: DiagramFile,
+  internal: InternalModel,
+  deltas: ReadonlyMap<ElementId, [number, number]>,
+  annotationDeltas?: ReadonlyMap<AnnotationId, [number, number]>,
+): ReturnType<typeof connectTouchingPins> {
+  const moved = applyMoves(d, internal, deltas, annotationDeltas);
+  return connectTouchingPins(internal, moved, [...deltas.keys()], { magnet: !annotationDeltas?.size });
+}
 
 /** World bounds of everything drawn (devices, labels, wires, annotations),
  *  sheets excluded; null for an empty drawing. */
@@ -1447,11 +1463,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     const internal = get().internal;
     let joined: [number, number][] = [];
     get().dispatch((d) => {
-      const moved = applyMoves(d, internal, deltas, annotationDeltas);
-      if (!opts?.connect) return moved;
-      const r = connectTouchingPins(internal, moved, [...deltas.keys()], {
-        magnet: !annotationDeltas?.size,
-      });
+      if (!opts?.connect) return applyMoves(d, internal, deltas, annotationDeltas);
+      const r = applyDrop(d, internal, deltas, annotationDeltas);
       joined = r.points;
       return r.diagram;
     });
@@ -1744,30 +1757,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
 
   mergeJunctionInto: (id, target) => {
     if (id === target) return;
-    get().dispatch((d) => {
-      const all = d.wires ?? [];
-      const ids = new Set(all.filter((w) => !w.ends.includes(id)).map((w) => w.id));
-      const wires: Wire[] = [];
-      for (const w of all) {
-        if (!w.ends.includes(id)) {
-          wires.push(w);
-          continue;
-        }
-        const ends = w.ends.map((e) => (e === id ? target : e)) as [WireEnd, WireEnd];
-        if (ends[0] === ends[1]) continue;
-        const nid = wireIdFromEnds(ends[0], ends[1]);
-        if (ids.has(nid)) continue;
-        ids.add(nid);
-        // The old route ran to where the junction was; let the router redo it.
-        const { path: _path, ...rest } = w;
-        wires.push({ ...rest, id: nid, ends });
-      }
-      return {
-        ...d,
-        wires,
-        junctions: (d.junctions ?? []).filter((j) => j.id !== id),
-      };
-    });
+    get().dispatch((d) => withMergedJunction(d, id, target));
     const st = get();
     if (st.selection.includes(id)) st.setSelection(st.selection.filter((s) => s !== id));
   },
@@ -2011,6 +2001,19 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
 
   connectWire: (from, to, opts) => {
     get().dispatch((d) => withNewWire(d, from, to, opts).diagram);
+  },
+
+  reconnectWire: (id, k, to) => {
+    const { internal } = get();
+    let wireId: WireId | null = null;
+    get().dispatch((d) => {
+      const moved = withWireEnd(d, internal, id, k, to);
+      if (!moved) return d;
+      wireId = moved.wireId;
+      return moved.diagram;
+    });
+    if (wireId) get().setSelectedWire(wireId);
+    return wireId !== null;
   },
 
   updateWirePath: (id, path) => {
