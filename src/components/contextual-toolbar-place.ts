@@ -22,8 +22,10 @@ export interface Obstacle extends ScreenBox {
 /** What covering something costs. Anything here is worth moving a little
  *  further away for. */
 export const WEIGHT = {
-  /** Panels and toolbars, and the selection itself. */
-  chrome: 100,
+  /** Panels and bars over the canvas: under one, a button is lost. */
+  chrome: 1000,
+  /** The selection itself. */
+  selection: 200,
   /** Pins of the selection and the way a wire leaves them. */
   ownPin: 8,
   /** Wires attached to the selection. */
@@ -103,12 +105,38 @@ function overlap(a: ScreenBox, b: ScreenBox): number {
 }
 
 function cost(rect: ScreenBox, box: ScreenBox, obstacles: readonly Obstacle[]): number {
-  let c = overlap(rect, box) > 0 ? WEIGHT.chrome * 20 : 0;
+  let c = overlap(rect, box) > 0 ? WEIGHT.selection * 10 : 0;
   for (const o of obstacles) {
     const area = overlap(rect, o);
     if (area > 0) c += o.weight * (10 + Math.sqrt(area));
   }
   return c;
+}
+
+const SCAN_PX = 12;
+
+/** Every place in `area`, both ways up, as spots relative to `box`. */
+function* everySpot(box: ScreenBox, size: ToolbarSize, area: ScreenBox): Generator<ToolbarSpot> {
+  for (const side of ['top', 'right'] as const) {
+    const w = isUpright(side) ? size.short : size.long;
+    const h = isUpright(side) ? size.long : size.short;
+    for (let y = area.top + EDGE_PX; y + h <= area.bottom - EDGE_PX; y += SCAN_PX) {
+      for (let x = area.left + EDGE_PX; x + w <= area.right - EDGE_PX; x += SCAN_PX) {
+        // `spotRect` the other way round.
+        yield side === 'top'
+          ? {
+              side,
+              gap: box.top - h - y,
+              along: (x + w / 2 - (box.left + box.right) / 2) / ((box.right - box.left + w) / 2),
+            }
+          : {
+              side,
+              gap: x - box.right,
+              along: (y + h / 2 - (box.top + box.bottom) / 2) / ((box.bottom - box.top + h) / 2),
+            };
+      }
+    }
+  }
 }
 
 export function placeContextualToolbar(
@@ -137,6 +165,16 @@ export function placeContextualToolbar(
           best = spot;
           bestCost = c;
         }
+      }
+    }
+  }
+  // Boxed in by panels on every side of the selection: look everywhere.
+  if (bestCost >= WEIGHT.chrome) {
+    for (const spot of everySpot(box, size, area)) {
+      const c = total(spot, 0);
+      if (c < bestCost) {
+        best = spot;
+        bestCost = c;
       }
     }
   }

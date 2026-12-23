@@ -14,6 +14,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { getViewportApi } from '../canvas';
 import { isDragging, subscribeDragging } from '../canvas/gesture';
 import { useEditorStore } from '../store';
+import { boxesOverCanvas } from './canvas-cover';
 import {
   isUpright,
   placeContextualToolbar,
@@ -35,27 +36,23 @@ const SETTLE_MS = 140;
 /** Farthest the bar goes from the selection, bar included. */
 const REACH_PX = 360;
 
-/** Panels, bars and host chrome over the canvas. */
-function chromeBoxes(el: HTMLElement, canvas: ScreenBox): Obstacle[] {
-  const out: Obstacle[] = [];
-  for (const c of document.querySelectorAll(
-    '.ole-glass, [data-ole-occludes], [data-ole-bottom-chrome]',
-  )) {
-    if (el.contains(c) || c.closest('.ole-portal')) continue;
-    const r = c.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) continue;
-    if (r.left >= canvas.right || r.right <= canvas.left) continue;
-    if (r.top >= canvas.bottom || r.bottom <= canvas.top) continue;
-    out.push({
-      left: r.left - 6,
-      right: r.right + 6,
-      top: r.top - 6,
-      bottom: r.bottom + 6,
-      weight: WEIGHT.chrome,
-    });
-  }
-  return out;
+/** Panels open and close beside the selection; look again this often. */
+const COVER_CHECK_MS = 300;
+/** Air between the bar and anything over the canvas. */
+const COVER_GAP_PX = 6;
+
+function coverObstacles(canvas: Element, bar: Element): Obstacle[] {
+  return boxesOverCanvas(canvas, bar).map((b) => ({
+    left: b.left - COVER_GAP_PX,
+    right: b.right + COVER_GAP_PX,
+    top: b.top - COVER_GAP_PX,
+    bottom: b.bottom + COVER_GAP_PX,
+    weight: WEIGHT.chrome,
+  }));
 }
+
+const signature = (boxes: readonly ScreenBox[]) =>
+  boxes.map((b) => `${b.left},${b.top},${b.right},${b.bottom}`).join(' ');
 
 export function useToolbarPlacement(
   ref: RefObject<HTMLDivElement | null>,
@@ -85,6 +82,8 @@ export function useToolbarPlacement(
     let seen = '';
     let model = useEditorStore.getState().internal;
     let shown: ScreenBox | null = null;
+    let cover: Obstacle[] = [];
+    let coverAt = -Infinity;
 
     const hide = () => {
       el.style.visibility = 'hidden';
@@ -121,6 +120,12 @@ export function useToolbarPlacement(
         settleAt = 0;
         stale = true;
       }
+      if (stale || now - coverAt > COVER_CHECK_MS) {
+        const next = coverObstacles(root, el);
+        coverAt = now;
+        if (signature(next) !== signature(cover)) stale = true;
+        cover = next;
+      }
       if (held && shown) return;
 
       const area: ScreenBox = {
@@ -148,7 +153,7 @@ export function useToolbarPlacement(
           box,
           size,
           area,
-          [...toolbarObstacles(diagram, internal, wanted, view, reach), ...chromeBoxes(el, area)],
+          [...toolbarObstacles(diagram, internal, wanted, view, reach), ...cover],
           before,
         );
         moved = before !== null && before !== spot.current;
