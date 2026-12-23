@@ -27,7 +27,7 @@ import { isCircuitDiagram } from '../model/diagram-type';
 import { normalizePath } from '../model/wire-path';
 import { isWireNumber } from '../model/wire-numbers';
 import { isContinuation } from '../lib/kind-families';
-import { IN_LINE_ON_SLD, isSwitchedOpen, safeToClose } from './close-safe';
+import { IN_LINE_ON_SLD, isPlainOnSld, isSwitchedOpen, safeToClose } from './close-safe';
 import { newJunctionId, wireIdFromEnds } from './id-allocator';
 
 type Pt = [number, number];
@@ -425,7 +425,12 @@ export function healSeries(
     }
     return points.map((p) => [...p].filter((e) => !isNew(e)));
   });
-  const safe = safeToClose(d, deleted, closings);
+  const safe = safeToClose(
+    d,
+    deleted,
+    closings,
+    groups.map((g) => [...g.via].every((id) => isPlainOnSld(m.elements.get(id)?.element.kind ?? ''))),
+  );
   const kept = new Set(groups.filter((g, i) => safe[i] && ![...g.via].some((id) => refused.has(id))).flatMap((g) => g.runs));
   if (kept.size < runs.length) leftOpen = true;
   runs = runs.filter((r) => kept.has(r));

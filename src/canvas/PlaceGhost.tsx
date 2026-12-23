@@ -24,12 +24,12 @@ import { useEditorStore } from '../store';
 import { planTouchingPins } from '../store/touching-pins';
 import type { WireEnd } from '../model';
 import {
-  freePlacement,
+  dropsOnBus,
+  planDrop,
   planPlaceFromTerminal,
-  planRailTaps,
   type PlaceLink,
 } from './drop-on-bus';
-import { planInsertOnWire, type InsertPlan } from './insert-on-wire';
+import type { InsertPlan } from './insert-on-wire';
 import type { Turn } from './placed-turn';
 import { InsertHighlight } from './InsertPreview';
 
@@ -59,7 +59,7 @@ export function PlaceGhost() {
   let turn: Turn = {};
   let links: PlaceLink[] = [];
   let inLine: InsertPlan | null = null;
-  if (fromRef) {
+  if (fromRef && !dropsOnBus(fromRef, cursor)) {
     const plan = planPlaceFromTerminal(lib, fromRef, cursor);
     if (!plan) return null;
     at = plan.placedAt;
@@ -67,15 +67,8 @@ export function PlaceGhost() {
     links = plan.links;
   } else {
     // On a conductor: the symbol snaps in line and the wire(s) it would cut
-    // light up. Under a rail (circuit diagrams): the taps it would get.
-    inLine = planInsertOnWire(lib, cursor);
-    if (inLine) {
-      at = inLine.placement.at;
-      turn = { rot: inLine.placement.rot };
-    } else {
-      ({ at, turn } = freePlacement(lib, cursor));
-      links = planRailTaps(lib, at);
-    }
+    // light up. By a busbar or under a rail: the taps it would get.
+    ({ at, turn, inLine, links } = planDrop(lib, cursor));
   }
 
   // The conductors it gets, as the drop will route them.

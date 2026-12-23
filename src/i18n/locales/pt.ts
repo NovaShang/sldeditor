@@ -449,6 +449,7 @@ export const ui: UiTable = {
   'kind.keys': '↑↓ escolher · Enter trocar · Esc fechar',
   'kind.loose': 'Fios que ficam soltos: {n}',
   'kind.looseNotice': 'O novo tipo não tem terminal para alguns fios. Com uma ponta livre: {n}.',
+  'kind.removedNotice': 'Fios removidos por falta de espaço: {n}.',
   'kind.dropped': 'Valores que o novo tipo não tem foram removidos: {names}.',
   'ctx.deleteHintElement': 'Remove a seleção e seus fios',
   'ctx.resetWirePath': 'Redefinir para roteamento automático',

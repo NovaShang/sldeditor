@@ -29,13 +29,14 @@ import { newPlacedElement } from '../store/id-allocator';
 import { isCircuitDiagram } from '../model/diagram-type';
 import { snap } from './grid';
 import { facingWhenFree, turnedTo, turnsWhenPlaced, type Turn } from './placed-turn';
-import { dropElementInLine, planInsertOnWire } from './insert-on-wire';
+import { dropElementInLine, planInsertOnWire, type InsertPlan } from './insert-on-wire';
 import { connectTouchingPins } from '../store/touching-pins';
 import { flashJoins } from './join-feedback';
 import { emitGesture } from '../store/gesture-events';
 
 const PROXIMITY_PX = 30;
-const CLICK_SLOP_SQ = 12 * 12;
+const CLICK_SLOP = 12;
+const CLICK_SLOP_SQ = CLICK_SLOP * CLICK_SLOP;
 
 export interface DropResult {
   newElementId: ElementId;
@@ -57,77 +58,78 @@ export function dropElement(
     return { newElementId: id, attachedToBus: false };
   }
 
+  const plan = planDrop(lib, at, opts.tol);
   // Right on a conductor: cut it open and put the symbol in line.
-  const inLine = planInsertOnWire(lib, at, opts.tol);
-  if (inLine) {
-    const newElementId = dropElementInLine(kind, inLine);
+  if (plan.inLine) {
+    const newElementId = dropElementInLine(kind, plan.inLine);
     emitGesture('insert_on_wire');
     return { newElementId, attachedToBus: false };
   }
 
-  const target = nearestBus(diagram, at);
-  if (!target) {
-    const { at: placedAt, turn } = freePlacement(lib, at);
-    const taps = planRailTaps(lib, placedAt);
-    const { id: newId, ...given } = newPlacedElement(diagram, kind);
-    if (taps.length === 0) {
-      // Set down free: pins that land on other pins connect.
-      placeConnected(newId, true, (d) => ({
-        ...d,
-        elements: [...d.elements, { id: newId, kind, ...given }],
-        layout: { ...(d.layout ?? {}), [newId]: { at: placedAt, ...turn } },
-      }));
-      store.setSelection([newId]);
-      return { newElementId: newId, attachedToBus: false };
-    }
-    placeConnected(newId, false, (d) => {
-      const newElement: Element = { id: newId, kind, ...given };
-      const wires: Wire[] = taps.map((l) => {
-        const pin = `${newId}.${l.pin}` as TerminalRef;
-        return { id: wireIdFromEnds(l.from, pin), ends: [l.from, pin] };
-      });
-      return {
-        ...d,
-        elements: [...d.elements, newElement],
-        wires: [...(d.wires ?? []), ...wires],
-        layout: { ...(d.layout ?? {}), [newId]: { at: placedAt } },
-      };
-    });
-    store.setSelection([newId]);
-    emitGesture('rail_hang');
-    return { newElementId: newId, attachedToBus: true };
-  }
-
-  const { busId, busAt, axis } = target;
-  const { lib: turned, turn } = turnedTo(lib, store.internal, awayFrom(target, at));
-  const tapPin = turnsWhenPlaced(lib, store.internal) ? turned.terminals[0].id : pickTapTerminal(lib, axis);
+  const { at: placedAt, turn, links } = plan;
   const { id: newId, ...given } = newPlacedElement(diagram, kind);
-
-  const tapLocal = turned.terminals.find((t) => t.id === tapPin);
-  const dropX = axis === 'x' ? at[0] : busAt[0];
-  const dropY = axis === 'y' ? at[1] : busAt[1];
-  const placedAt: [number, number] = tapLocal
-    ? [snap(dropX) - tapLocal.x, snap(dropY) - tapLocal.y]
-    : [snap(at[0]), snap(at[1])];
-
-  placeConnected(newId, false, (d) => {
-    const newElement: Element = { id: newId, kind, ...given };
+  // Set down free: pins that land on other pins connect.
+  placeConnected(newId, links.length === 0, (d) => {
+    const element: Element = { id: newId, kind, ...given };
     const placement: Placement = { at: placedAt, ...turn };
-    const newEnd = `${newId}.${tapPin}` as TerminalRef;
-    const wire: Wire = {
-      id: wireIdFromEnds(busId, newEnd),
-      ends: [busId, newEnd],
-    };
+    const wires: Wire[] = links.map((l) => {
+      const pin = `${newId}.${l.pin}` as TerminalRef;
+      return { id: wireIdFromEnds(l.from, pin), ends: [l.from, pin] };
+    });
     return {
       ...d,
-      elements: [...d.elements, newElement],
-      wires: [...(d.wires ?? []), wire],
+      elements: [...d.elements, element],
+      ...(wires.length ? { wires: [...(d.wires ?? []), ...wires] } : {}),
       layout: { ...(d.layout ?? {}), [newId]: placement },
     };
   });
-
   store.setSelection([newId]);
-  return { newElementId: newId, attachedToBus: true };
+  if (plan.hung) emitGesture('rail_hang');
+  return { newElementId: newId, attachedToBus: links.length > 0 };
+}
+
+export interface DropPlan {
+  at: [number, number];
+  turn: Turn;
+  /** Goes into this wire; nothing else of the plan applies then. */
+  inLine: InsertPlan | null;
+  /** The wires it gets, to a busbar or to rails. */
+  links: PlaceLink[];
+  /** Under rails that it hangs from. */
+  hung: boolean;
+}
+
+/**
+ * Where a symbol put down at `at` lands, which way round, and what it is wired
+ * to. The ghost and the drop both ask here, with the pointer where it is and
+ * not where the grid is: which side of a busbar it is on is a matter of a unit.
+ */
+export function planDrop(lib: LibraryEntry, at: [number, number], tol?: number): DropPlan {
+  const { diagram, internal } = useEditorStore.getState();
+  const inLine = planInsertOnWire(lib, at, tol);
+  if (inLine) {
+    return { at: inLine.placement.at, turn: { rot: inLine.placement.rot }, inLine, links: [], hung: false };
+  }
+  const target = nearestBus(diagram, at);
+  if (!target) {
+    const free = freePlacement(lib, at);
+    const links = planRailTaps(lib, free.at);
+    return { ...free, inLine: null, links, hung: links.length > 0 };
+  }
+  const { busId, busAt, axis } = target;
+  const back = awayFrom(target, at);
+  const { lib: turned, turn } = turnedTo(lib, internal, back);
+  // On the side of the bus the pointer is on, when it has a pin for that.
+  const tapPin = turned.terminals.find((t) => t.orientation === back)?.id ?? pickTapTerminal(lib, axis);
+  const tap = turned.terminals.find((t) => t.id === tapPin);
+  const pinWorld: [number, number] = [snap(axis === 'x' ? at[0] : busAt[0]), snap(axis === 'y' ? at[1] : busAt[1])];
+  return {
+    at: tap ? [pinWorld[0] - tap.x, pinWorld[1] - tap.y] : [snap(at[0]), snap(at[1])],
+    turn,
+    inLine: null,
+    links: [{ from: busId, fromWorld: pinWorld, pin: tapPin, pinWorld }],
+    hung: false,
+  };
 }
 
 /**
@@ -179,6 +181,13 @@ function nearestBus(d: DiagramFile, at: [number, number]): NearestBus | null {
   }
   if (!best) return null;
   return { busId: best.busId, busAt: best.busAt, axis: best.axis };
+}
+
+/** A press on a busbar that is let go there is a plain drop beside it, and not
+ *  the start of a wire: `planDrop` has the say, as while hovering. */
+export function dropsOnBus(ref: WireEnd, at: [number, number]): boolean {
+  const g = useEditorStore.getState().internal.buses.get(ref)?.geometry;
+  return !!g && Math.abs(g.axis === 'x' ? at[1] - g.at[1] : at[0] - g.at[0]) <= CLICK_SLOP;
 }
 
 /** The way a pin faces that looks back at the bus from `at`. */

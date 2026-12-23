@@ -449,6 +449,7 @@ export const ui: UiTable = {
   'kind.keys': '↑↓ בחירה · Enter החלפה · Esc סגירה',
   'kind.loose': 'תילים שיתנתקו: {n}',
   'kind.looseNotice': 'לסוג החדש אין הדק לחלק מהתילים. תילים עם קצה חופשי: {n}.',
+  'kind.removedNotice': 'תילים שהוסרו מחוסר מקום: {n}.',
   'kind.dropped': 'הוסרו ערכים שאין לסוג החדש: {names}.',
   'ctx.deleteHintElement': 'הסר את הבחירה ואת התילים המחוברים אליה',
   'ctx.resetWirePath': 'אפס לניתוב אוטומטי',

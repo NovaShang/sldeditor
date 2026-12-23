@@ -463,6 +463,7 @@ export const ui: UiTable = {
   'kind.keys': '↑↓ انتخاب · Enter تغییر · Esc بستن',
   'kind.loose': 'سیم\u200cهایی که جدا می\u200cشوند: {n}',
   'kind.looseNotice': 'نوع جدید برای برخی سیم\u200cها پایه ندارد. سیم با سر آزاد: {n}.',
+  'kind.removedNotice': 'سیم‌های حذف‌شده به دلیل نبود جا: {n}.',
   'kind.dropped': 'مقادیری که نوع جدید ندارد حذف شد: {names}.',
   'ctx.deleteHintElement': 'حذف انتخاب‌شده و سیم‌های آن',
   'ctx.resetWirePath': 'بازنشانی به مسیریابی خودکار',

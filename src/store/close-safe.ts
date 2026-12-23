@@ -15,6 +15,14 @@
  *  - the device was not switched open, nor a tie between two parts that each
  *    have a busbar and a supply of their own.
  *
+ * Two cases on a single-line diagram are joined some other way and still close:
+ *
+ *  - a CT, a meter or a piece of busduct never parted its two sides: without it
+ *    everything is connected as it was;
+ *  - a switch in a transformer feeder of a double-ended board. The loop runs
+ *    through busbars and ties, and the transformer stays in the feeder, so
+ *    nothing is bypassed (`inTransformerFeeder`).
+ *
  * All gaps of one device close, or none.
  */
 
@@ -47,6 +55,10 @@ export const IN_LINE_ON_SLD: ReadonlySet<string> = new Set([
 const SOLID: ReadonlySet<string> = new Set(['energy-meter', 'series-reactor', 'busduct', 'busduct-tap', 'terminal', 'terminal-block']);
 /** Lets power through, whatever it does to it. */
 const PASSES: ReadonlySet<string> = new Set([...VOLTAGE_BOUNDARY_KINDS, ...IN_LINE_ON_SLD, 'transfer-switch', 'busduct-tap', 'dc-combiner']);
+/** Measures or carries, and never parts anything. */
+const PLAIN: ReadonlySet<string> = new Set(['ct', 'energy-meter', 'busduct']);
+export const isPlainOnSld = (kind: string): boolean => PLAIN.has(kind);
+const TRANSFORMERS: ReadonlySet<string> = new Set(['transformer-2w', 'transformer-3w', 'autotransformer']);
 /** Between a conductor and earth, or a meter: not in the way of the power. */
 const ACROSS: ReadonlySet<string> = new Set(['pt', 'grounding-transformer']);
 
@@ -87,8 +99,14 @@ class Union {
 
 const some = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>) => [...a].some((x) => b.has(x));
 
-/** For each of `closings`, whether it is safe. */
-export function safeToClose(d: DiagramFile, deleted: ReadonlySet<string>, closings: readonly Closing[]): boolean[] {
+/** For each of `closings`, whether it is safe. `plain`: the ones made of
+ *  nothing but `isPlainOnSld` devices. */
+export function safeToClose(
+  d: DiagramFile,
+  deleted: ReadonlySet<string>,
+  closings: readonly Closing[],
+  plain: readonly boolean[] = [],
+): boolean[] {
   if (!closings.length) return [];
   const owner = (end: string) => (end.includes('.') ? end.slice(0, end.indexOf('.')) : end);
   const left: DiagramFile = {
@@ -111,6 +129,10 @@ export function safeToClose(d: DiagramFile, deleted: ReadonlySet<string>, closin
     pins: { net: string; aux: boolean }[];
     open: boolean;
     passes: boolean;
+    /** The nets it connects, two by two. */
+    pairs: [string, string][];
+    /** Two sides, whether it connects them now or not. */
+    between: boolean;
   }
   const devices: Device[] = [];
   for (const el of left.elements) {
@@ -137,7 +159,10 @@ export function safeToClose(d: DiagramFile, deleted: ReadonlySet<string>, closin
       net: net(`${el.id}.${t.id}`),
       aux: role(t.id) === 'pe' || role(t.id) === 'n',
     }));
-    devices.push({ id: el.id, kind: el.kind, pins, open, passes: pairs.length > 0 });
+    devices.push({ id: el.id, kind: el.kind, pins, open, passes: pairs.length > 0,
+      pairs: pairs.map(([a, b]): [string, string] => [net(a), net(b)]),
+      between: pairs.length > 0 || (open && main.length > 1),
+    });
   }
 
   // ---- What each net is --------------------------------------------------
@@ -188,23 +213,81 @@ export function safeToClose(d: DiagramFile, deleted: ReadonlySet<string>, closin
     return reaches(live, n) ? false : reaches(earthed, n) ? true : null;
   };
 
-  const pairIsSafe = (a: string, b: string): boolean => {
-    if (through.of(a) === through.of(b)) return false;
+  // ---- Transformer feeders -------------------------------------------------
+  const at = (n: string) => solid.of(n);
+  const holds = (facts_: ReadonlyMap<string, unknown>, v: string) => [...facts_.keys()].some((n) => at(n) === v);
+  /** Along the one way on from `n`: to a busbar, to a transformer, or null for
+   *  a branch, a source, an open switch or the end. */
+  const follow = (n: string, from: Device | null): { bus: string } | { transformer: Device } | null => {
+    let v = at(n);
+    let last = from;
+    for (let i = 0; i <= devices.length; i++) {
+      if (holds(facts.sources, v)) return null;
+      if (holds(facts.buses, v)) return { bus: v };
+      const on = devices.filter((x) => x !== last && x.between && x.pins.some((p) => at(p.net) === v) && x.pins.some((p) => at(p.net) !== v));
+      if (on.length !== 1 || on[0].open) return null;
+      if (TRANSFORMERS.has(on[0].kind)) return { transformer: on[0] };
+      const ways = on[0].pairs.filter((p) => p.some((q) => at(q) === v));
+      if (ways.length !== 1) return null;
+      last = on[0];
+      v = at(ways[0].find((q) => at(q) !== v)!);
+    }
+    return null;
+  };
+  /** Whether the way on from `n` is a transformer with a busbar behind it. */
+  const feeds = (n: string): string | null => {
+    const to = follow(n, null);
+    if (!to || !('transformer' in to)) return null;
+    const t = to.transformer;
+    for (const p of t.pins) {
+      const behind = p.aux || at(p.net) === at(n) ? null : follow(p.net, t);
+      if (behind && 'bus' in behind) return behind.bus;
+    }
+    return null;
+  };
+  /** Closing would lay a wire past a converter, a reactor, a starter, or a
+   *  symbol of the drawing's own that does nobody knows what. */
+  const bypasses = (a: string, b: string): boolean =>
+    devices.some((c) => {
+      if (!c.passes || TRANSFORMERS.has(c.kind) || PLAIN.has(c.kind)) return false;
+      if (!PASSES.has(c.kind) && Object.hasOwn(libraryById, c.kind)) return false;
+      const rest = new Union();
+      for (const x of devices) if (x !== c) for (const [p, q] of x.pairs) rest.join(p, q);
+      for (const nets of done) for (const n of nets.slice(1)) rest.join(nets[0], n);
+      const apart_ = c.pairs.filter(([p, q]) => rest.of(p) !== rest.of(q));
+      rest.join(a, b);
+      return apart_.some(([p, q]) => rest.of(p) === rest.of(q));
+    });
+  const inTransformerFeeder = (a: string, b: string): boolean => {
+    if (circuit || at(a) === at(b)) return false;
+    const one = (x: string, y: string) => {
+      const [behind, to] = [feeds(x), follow(y, null)];
+      return !!behind && !!to && 'bus' in to && to.bus !== behind;
+    };
+    return (one(a, b) || one(b, a)) && !bypasses(a, b);
+  };
+
+  const done: string[][] = [];
+  const pairIsSafe = (a: string, b: string, asBefore: boolean): boolean => {
+    const joined = through.of(a) === through.of(b);
+    const loop = asBefore || (joined && inTransformerFeeder(a, b));
+    if (joined && !loop) return false;
     const bridged = devices.some((dev) => {
-      const by = dev.open ? solid : through;
+      const by = dev.open || loop ? solid : through;
       const on = (n: string) => dev.pins.some((p) => by.of(p.net) === by.of(n));
       return on(a) && on(b);
     });
     const [ea, eb] = [isEarth(a), isEarth(b)];
     if (bridged || (ea !== null && eb !== null && ea !== eb)) return false;
-    const [ca, cb] = [gather('classes', through, a), gather('classes', through, b)];
+    if (loop && at(a) === at(b)) return false;
+    const [ca, cb] = joined ? [new Set<string>(), new Set<string>()] : [gather('classes', through, a), gather('classes', through, b)];
     if ([...ca].some((x) => [...cb].some((y) => clash(x, y)))) return false;
     for (const of of ['buses', 'sources'] as const) {
       const [x, y] = [gather(of, solid, a), gather(of, solid, b)];
       if (x.size && y.size && !some(x, y)) return false;
     }
     const supplied = (n: string) => gather('buses', through, n).size > 0 && gather('sources', through, n).size > 0;
-    return !(supplied(a) && supplied(b));
+    return loop || !(supplied(a) && supplied(b));
   };
 
   /** Pins of one device that are apart stay apart, and so do the busbars and
@@ -218,11 +301,10 @@ export function safeToClose(d: DiagramFile, deleted: ReadonlySet<string>, closin
     return apart.every((nets) => new Set(nets.map((n) => after.of(n))).size === nets.length);
   };
 
-  const done: string[][] = [];
-  return closings.map((closing) => {
+  return closings.map((closing, k) => {
     const nets = closing.map((ends) => ends.map(net));
     const safe =
-      nets.every((ns) => ns.every((a, i) => ns.slice(i + 1).every((b) => pairIsSafe(a, b)))) && keepsApart([...done, ...nets]);
+      nets.every((ns) => ns.every((a, i) => ns.slice(i + 1).every((b) => pairIsSafe(a, b, !circuit && !!plain[k])))) && keepsApart([...done, ...nets]);
     if (safe) {
       done.push(...nets);
       // The next one is judged with this one closed.

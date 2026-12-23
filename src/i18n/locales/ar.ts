@@ -463,6 +463,7 @@ export const ui: UiTable = {
   'kind.keys': '↑↓ اختيار · Enter تغيير · Esc إغلاق',
   'kind.loose': 'أسلاك ستنفصل: {n}',
   'kind.looseNotice': 'لا يوجد في النوع الجديد طرف لبعض الأسلاك. أسلاك بطرف حر: {n}.',
+  'kind.removedNotice': 'أسلاك أزيلت لضيق المكان: {n}.',
   'kind.dropped': 'أزيلت قيم لا توجد في النوع الجديد: {names}.',
   'ctx.deleteHintElement': 'إزالة التحديد وأسلاكه',
   'ctx.resetWirePath': 'إعادة الضبط إلى التوجيه التلقائي',

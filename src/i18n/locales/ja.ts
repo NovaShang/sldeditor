@@ -463,6 +463,7 @@ export const ui: UiTable = {
   'kind.keys': '↑↓ 選択 · Enter 変更 · Esc 閉じる',
   'kind.loose': '外れる配線：{n} 本',
   'kind.looseNotice': '新しい種類には対応する端子がない配線があります。端が開いたまま：{n} 本。',
+  'kind.removedNotice': '場所がないため削除した配線：{n} 本。',
   'kind.dropped': '新しい種類にない定格を削除しました：{names}。',
   'ctx.deleteHintElement': '選択部分とその配線を削除',
   'ctx.resetWirePath': '自動配線に戻す',

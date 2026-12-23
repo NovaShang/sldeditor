@@ -463,6 +463,7 @@ export const ui: UiTable = {
   'kind.keys': '↑↓ choisir · Entrée changer · Échap fermer',
   'kind.loose': 'Fils qui se détachent : {n}',
   'kind.looseNotice': 'Le nouveau type n’a pas de borne pour certains fils. Avec une extrémité libre : {n}.',
+  'kind.removedNotice': 'Fils retirés faute de place : {n}.',
   'kind.dropped': 'Valeurs absentes du nouveau type, retirées : {names}.',
   'ctx.deleteHintElement': 'Retire la sélection et ses fils',
   'ctx.resetWirePath': 'Revenir au routage automatique',
