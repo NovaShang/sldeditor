@@ -1,5 +1,39 @@
 # sldeditor
 
+## 0.52.0
+
+### Minor Changes
+
+- [#120](https://github.com/NovaShang/sldeditor/pull/120) [`95c7407`](https://github.com/NovaShang/sldeditor/commit/95c7407471afd44b428b393a7a5d71266bf8add2) Thanks [@NovaShang](https://github.com/NovaShang)! - Faster editing.
+  - Arrow keys move the selection by one grid step, with Shift by five. A run of presses is one undo step.
+  - Guides while dragging: pins come in line with the pins they are wired to, feeders take the spacing of their neighbours. Shift keeps a drag to one direction.
+  - Align and distribute, from the menu, the selection toolbar and by shortcut (Alt + A H D W V S, Alt + Shift + H V).
+  - Duplicate (Ctrl/⌘ + D): copies what is selected as one group to the end of its row, at the spacing of the row and on the same bus. Copies keep off wires and labels. Paste lands at the pointer, or in the middle of the view; the next one goes beside it. What is copied in one tab can be pasted in another.
+  - Copies get the next free name (QF3 after QF2).
+  - Deleting a device that sits in line closes its wire on single-line diagrams too. Shift + Delete takes the wire away. When the two sides are different cables, they meet at a joint where the device was and each keeps its own. The wire stays open, with a notice, where closing it would not be safe: past a bypass or a parallel device, to earth or N, between phases or supplies, across an open switch or a tie. The feeders of a double-ended board do close.
+  - "Change type" swaps a device in place and keeps its name, wires and matching ratings. Ratings are converted to the unit the new type uses (0.015 MW of a load is 15 kW of a motor). A wire the new type has no pin for ends free, and a notice says so, as it does for ratings that cannot be kept.
+  - Hints about unfinished work wait until you pause, open the checks or export. Real mistakes still show at once.
+  - PV modules and batteries are placed with a pin towards what they hang from (single-line diagrams, placing by hand only); a PV module with nothing near keeps its pin at the bottom.
+  - A pin dropped on a busbar is connected to it, as one dropped on another pin is.
+  - While a menu is open the arrow keys move through it, not the drawing.
+  - The preview of a symbol being placed shows where it lands beside a busbar, and which way round.
+  - A click in the outline brings the device into view; on a phone the list closes to show it.
+  - Auto-layout leaves room for names and keeps the order of the feeders.
+  - New: `showHealthNow()`, `nudgeSelection`, `arrangeSelection`, `duplicateSelection`; `changeKind` returns what it could not keep; `deleteSelection` returns whether a wire was left open.
+  - Shortcuts work on Cyrillic, Arabic, Hebrew and other non-Latin keyboards, and do nothing while a dialog or menu of the page around the editor has the focus.
+
+- [#120](https://github.com/NovaShang/sldeditor/pull/120) [`ee50dc2`](https://github.com/NovaShang/sldeditor/commit/ee50dc234aac6fe9661a4208ea02d60608b88d2e) Thanks [@NovaShang](https://github.com/NovaShang)! - Properties and ratings
+  - Ratings come right under the name, colour and size last and folded. The id a device shows on the drawing is its name in the panel too, not grey placeholder text. A switch reads Closed or Open, a fuse Intact or Blown, a transfer switch Normal, Emergency or Off.
+  - Several objects can be edited at once: the panel shows the ratings, state, label and note they share, "Mixed" where they differ, and one edit goes to all of them in one undo step. Units are converted where kinds store them differently. Buttons narrow a mix down to one kind. The wires between the selected devices take a cable in the same place.
+  - New ratings, empty until filled in and printed once they are: voltage and short-circuit level of a supply; rated current, short-time withstand and SCCR of a busbar; impedance and vector group of transformers, and the ratings of three-winding and auto-transformers; the IEC and the UL ratings of surge arresters (Ur, Uc, Up… and MCOV, VPR…); ratio, accuracy and burden of instrument transformers; kVA, voltage and power factor of generators; current and horsepower of motors, drives and soft starters; fuse class and breaking capacity; frame size of breakers; current, utilization category and NEMA size of contactors; rated current of load, DC, transfer and fuse switches and reclosers; coil voltage; overload setting.
+  - A wire has a cable type and a cross-section (`Wire.params`), printed beside the line under its label.
+  - On a drawing to ANSI one quantity is written the American way: `5.75%Z`, `500MVAsc`, `28A FLA`, `400AF`, `480V`. A rating that comes from one standard's own tests (Up or VPR, Uc or MCOV, Icw or SCCR, gG or class J, T2 or Type 2) keeps its mark whatever the drawing's standard is; the panel offers those of the drawing's standard and any that has a value. The rule is at `LibraryParamField.ansi`.
+  - A cross-section keeps the unit it was entered in: `2` on an ANSI drawing is stored as `2 AWG`, `2 sets of 3#500` with kcmil, `95` on an IEC one as `95 mm²`. Where the unit is not certain (`100` on an ANSI drawing) none is added, there or anywhere else.
+  - A field takes back what the drawing prints and any unit of the same quantity (`400AF`, `25000 A` in kA, `1.6 kA` or `1.6k` in A, `1/3` HP, `3P+N`). A number alone is in the unit beside the field, which does not change while the value is corrected and is not remembered from the last device. A value a thousand times off is asked about; a negative one or a power factor over 1 is refused.
+  - Volts below 1 kV read and write as volts on ANSI drawings. A busbar in an existing drawing keeps its text until its voltage is entered again.
+  - A label with new ratings, and the cable of a wire, get a place clear of wires and other text when they are entered (`Element.labelPlace`, `Wire.cablePlace`), and keep it beside their device or wire when anything is moved. The name of a wire never moves. Its cable always reads as belonging to its own wire: between close conductors it runs up along it, and it changes sides only when another conductor comes as near. All other labels stay where they are.
+  - Existing drawings look and export as before. New params are declared `showOnCanvas: 'listed'` and print only where the object lists them in `labelParams`; every edit through the store keeps that list. A value an older file holds under such a name is shown in the panel with a button that puts it on the drawing. New exports: `wireParams`, `paramLines`.
+
 ## 0.51.0
 
 ### Minor Changes
