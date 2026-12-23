@@ -8,7 +8,7 @@
 import { useEffect } from 'react';
 import { arrangeable, useEditorStore, type ArrangeOp, type ToolId } from '../store';
 import { DELETE_CLOSES_WIRE } from '../store/series';
-import { isTypingKeyEvent, latinKey } from '../lib/text-entry';
+import { inHostPopup, isTypingKeyEvent, latinKey } from '../lib/text-entry';
 import { requestSheetDelete } from '../components/sheet-delete';
 import { openQuickInsertAtPointer } from '../components/quick-insert-state';
 import { isDragging } from './gesture';
@@ -21,6 +21,8 @@ import { GRID_SIZE } from './grid';
 import { flashJoins } from './join-feedback';
 import { arrangeSelection } from './arrange-selection';
 import { shareClipboard } from './shared-clipboard';
+import { fillsWindow } from './fills-window';
+import { zoomCommand } from './zoom';
 
 /**
  * Step out of drawing state. Wire/busbar tools always return to select, and
@@ -155,6 +157,15 @@ export function useKeyboardShortcuts(): void {
   useEffect(() => shareClipboard(), []);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // The browser would zoom the page, toolbars and all. Ctrl + plus is no
+      // text either, so it works while a field has the focus.
+      const zoom = e.defaultPrevented ? null : zoomCommand(e);
+      const elsewhere = e.shiftKey && !e.metaKey && !e.ctrlKey ? isTypingKeyEvent(e) : inHostPopup(document.activeElement);
+      if (zoom && !elsewhere && fillsWindow()) {
+        e.preventDefault();
+        zoom();
+        return;
+      }
       if (isTypingKeyEvent(e)) return;
       // View-only: no editing shortcuts (delete/undo/redo/copy/paste/tools/
       // rotate/mirror). Space-to-pan lives in useViewport and is unaffected.

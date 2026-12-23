@@ -77,7 +77,7 @@ export function ColorRow({
 
 function MixedMark() {
   const t = useT();
-  return <span className="block text-[10px] text-muted-foreground/70">{t('props.mixed')}</span>;
+  return <span className="block text-[10px] text-muted-foreground">{t('props.mixed')}</span>;
 }
 
 /** Segmented single-choice control. */
@@ -543,7 +543,7 @@ export function NumberInput({
             }
           }}
           className={cn(
-            'h-7 w-full min-w-0 rounded-md border border-border/60 bg-background/50 px-2 font-mono text-[11px] tabular-nums placeholder:font-sans placeholder:text-muted-foreground/70 focus:border-border focus:outline-none focus:ring-1 focus:ring-ring',
+            'h-7 w-full min-w-0 rounded-md border border-border/60 bg-background/50 px-2 font-mono text-[11px] tabular-nums placeholder:font-sans placeholder:text-muted-foreground focus:border-border focus:outline-none focus:ring-1 focus:ring-ring',
             unit && 'pe-8',
             error && 'border-destructive focus:border-destructive focus:ring-destructive',
           )}

@@ -1,10 +1,7 @@
 import { useEffect, type RefObject } from 'react';
+import { fillsWindow } from '../canvas/fills-window';
 import { buildPrintPages, mountPrintPages } from '../lib/print-drawing';
 import { hasDiagramContent, useEditorStore } from '../store';
-
-/** An editor smaller than this share of the window is one part of a longer
- *  page, and printing that page is what the reader asked for. */
-const FILLS_WINDOW = 0.6;
 
 /** Print the drawing instead of the page while the editor fills the window. */
 export function usePrintDrawing(root: RefObject<HTMLElement | null>, enabled: boolean): void {
@@ -17,8 +14,8 @@ export function usePrintDrawing(root: RefObject<HTMLElement | null>, enabled: bo
     };
     const onBefore = () => {
       clear();
-      const r = root.current?.getBoundingClientRect();
-      if (!r || r.width * r.height < FILLS_WINDOW * window.innerWidth * window.innerHeight) return;
+      // Part of a longer page: that page is what the reader wants on paper.
+      if (!fillsWindow(root.current)) return;
       const { diagram, internal } = useEditorStore.getState();
       if (!hasDiagramContent(diagram)) return;
       unmount = mountPrintPages(buildPrintPages(diagram, internal));

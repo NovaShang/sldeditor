@@ -38,6 +38,8 @@ export interface TooltipProps {
     ref?: React.Ref<HTMLElement>;
     onPointerEnter?: (e: React.PointerEvent) => void;
     onPointerLeave?: (e: React.PointerEvent) => void;
+    onPointerDown?: (e: React.PointerEvent) => void;
+    onClick?: (e: React.MouseEvent) => void;
     onFocus?: (e: React.FocusEvent) => void;
     onBlur?: (e: React.FocusEvent) => void;
     'aria-describedby'?: string;
@@ -62,10 +64,16 @@ export function Tooltip({
   const id = useId();
   const timer = useRef<number | undefined>(undefined);
 
+  // The tip says what a press would do. Once pressed it has nothing to add, and
+  // over a menu the button has opened it would cover what is to be read: it
+  // stays away until the pointer comes back, or longer while that is open.
+  const opensMenu = () => triggerRef.current?.closest('[aria-expanded="true"]') != null;
   const scheduleShow = () => {
-    if (disabled) return;
+    if (disabled || opensMenu()) return;
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setOpen(true), delayMs);
+    timer.current = window.setTimeout(() => {
+      if (!opensMenu()) setOpen(true);
+    }, delayMs);
   };
 
   const cancelShow = () => {
@@ -140,9 +148,19 @@ export function Tooltip({
       childProps.onPointerLeave?.(e);
       cancelShow();
     },
+    onPointerDown: (e: React.PointerEvent) => {
+      childProps.onPointerDown?.(e);
+      cancelShow();
+    },
+    // The keyboard presses it, too.
+    onClick: (e: React.MouseEvent) => {
+      childProps.onClick?.(e);
+      cancelShow();
+    },
     onFocus: (e: React.FocusEvent) => {
       childProps.onFocus?.(e);
-      scheduleShow();
+      // Not for the focus a menu gives back as it closes after a press.
+      if (e.target.matches(':focus-visible')) scheduleShow();
     },
     onBlur: (e: React.FocusEvent) => {
       childProps.onBlur?.(e);

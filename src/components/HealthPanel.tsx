@@ -112,7 +112,7 @@ function HealthMenuPopover({
           >
             <Stethoscope />
             {count > 0 && (
-              <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-semibold leading-none text-white">
+              <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-semibold leading-none text-amber-950">
                 {count > 99 ? '99+' : count}
               </span>
             )}
@@ -213,7 +213,7 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
         aria-hidden
         className={cn(
           'mt-1 size-2 shrink-0 rounded-full',
-          issue.severity === 'error' ? 'bg-red-600' : issue.severity === 'warning' ? 'bg-amber-500' : 'bg-muted-foreground/50',
+          issue.severity === 'error' ? 'bg-red-600' : issue.severity === 'warning' ? 'bg-amber-600' : 'bg-muted-foreground',
         )}
       />
       <button
@@ -273,7 +273,7 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
               aria-hidden
               className={cn(
                 'size-2 shrink-0 rounded-full',
-                items[0].severity === 'error' ? 'bg-red-600' : items[0].severity === 'warning' ? 'bg-amber-500' : 'bg-muted-foreground/50',
+                items[0].severity === 'error' ? 'bg-red-600' : items[0].severity === 'warning' ? 'bg-amber-600' : 'bg-muted-foreground',
               )}
             />
             <span className="min-w-0 flex-1 text-[11px] font-medium text-foreground">
@@ -356,7 +356,7 @@ export function HealthControls({ onClose }: { onClose?: () => void } = {}) {
                 <span className="flex items-baseline justify-between gap-2">
                   <span dir="auto" className="min-w-0 truncate font-medium">{targetName(internal, l.targetId, t)}</span>
                   {l.known > 0 && l.loadingPct !== undefined && (
-                    <span className={cn('shrink-0 tabular-nums', l.loadingPct > 100 ? 'text-amber-600' : 'text-muted-foreground')}>
+                    <span className={cn('shrink-0 tabular-nums', l.loadingPct > 100 ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
                       {t('health.loading', { pct: Math.round(l.loadingPct), rating: Math.round(l.ratingKVA ?? 0) })}
                     </span>
                   )}

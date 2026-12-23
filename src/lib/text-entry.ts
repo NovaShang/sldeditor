@@ -20,7 +20,7 @@ export function isTextEntry(node: EventTarget | null | undefined): boolean {
 
 /** In a dialog or a menu of the page around the editor. The editor's own are
  *  part of drawing: a library entry just clicked still has the focus. */
-const inHostPopup = (node: EventTarget | null | undefined): boolean =>
+export const inHostPopup = (node: EventTarget | null | undefined): boolean =>
   typeof Element !== 'undefined' &&
   node instanceof Element &&
   !node.closest('.ole-root, .ole-portal') &&

@@ -184,7 +184,7 @@ function OutlineRow({ element, onPick }: { element: Element; onPick?: () => void
         {element.name ?? element.id}
       </span>
       {showId && (
-        <span className="font-mono text-[10px] text-muted-foreground/80">
+        <span className="font-mono text-[10px] text-muted-foreground">
           {element.id}
         </span>
       )}
@@ -194,7 +194,7 @@ function OutlineRow({ element, onPick }: { element: Element; onPick?: () => void
 
 function CountChip({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground/80">
+    <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
       {children}
     </span>
   );

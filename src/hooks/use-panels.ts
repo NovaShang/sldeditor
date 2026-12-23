@@ -28,6 +28,9 @@ interface PanelState {
   /** Checks panel open, and the issue it should scroll to (a marker click). */
   healthOpen: boolean;
   healthFocus: string | null;
+  /** The drawing settings (type, symbols, labels, crossings). */
+  settingsOpen: boolean;
+  setSettingsOpen: (open: boolean) => void;
   setHealthOpen: (open: boolean, focus?: string | null) => void;
 }
 
@@ -71,5 +74,7 @@ export const usePanels = create<PanelState>((set, get) => ({
   },
   healthOpen: false,
   healthFocus: null,
+  settingsOpen: false,
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setHealthOpen: (healthOpen, focus = null) => set({ healthOpen, healthFocus: focus }),
 }));

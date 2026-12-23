@@ -177,7 +177,7 @@ function QuickInsertBox({ at }: { at: QuickInsertAt }) {
               <span className="min-w-0 text-xs">
                 <span className="block truncate">{libT(`${entry.id}.name`, entry.name)}</span>
                 {looseOf(entry) > 0 && (
-                  <span className="block text-[10px] text-amber-600">{t('kind.loose', { n: looseOf(entry) })}</span>
+                  <span className="block text-[10px] text-amber-700 dark:text-amber-400">{t('kind.loose', { n: looseOf(entry) })}</span>
                 )}
               </span>
             </li>

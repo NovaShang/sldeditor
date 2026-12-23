@@ -796,7 +796,7 @@ function WirePanel({ wireId }: { wireId: WireId }) {
             <span className="flex-1 truncate font-mono text-[11px]">{e.id}</span>
             <span className="truncate text-[10px] text-muted-foreground">{e.label}</span>
             {e.pin && (
-              <span className="font-mono text-[10px] text-muted-foreground/80">
+              <span className="font-mono text-[10px] text-muted-foreground">
                 {e.pin}
               </span>
             )}
@@ -1019,7 +1019,7 @@ function DeviceContactsSection({ id, element }: { id: string; element: Element }
         {t('contacts.listTitle', { tag: device.tag })}
       </span>
       {others.length === 0 ? (
-        <span className="text-[11px] text-muted-foreground/70">{t('contacts.none')}</span>
+        <span className="text-[11px] text-muted-foreground">{t('contacts.none')}</span>
       ) : (
         <ul className="flex flex-col gap-px">
           {others.map((m) => {
@@ -1165,7 +1165,7 @@ function PinField({
         if (isImeKey(e.nativeEvent)) return;
         if (e.key === 'Enter' || e.key === 'Escape') endFieldEdit(e.key, draft, ref.current);
       }}
-      className="h-7 w-0 min-w-0 flex-1 rounded-md border border-border/60 bg-background/50 px-1 text-center font-mono text-[11px] placeholder:text-muted-foreground/60 focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
+      className="h-7 w-0 min-w-0 flex-1 rounded-md border border-border/60 bg-background/50 px-1 text-center font-mono text-[11px] placeholder:text-muted-foreground focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
     />
   );
 }
@@ -1295,7 +1295,7 @@ function NodePanel({ nodeId }: { nodeId: string }) {
               <span className="truncate text-[10px] text-muted-foreground">
                 {el?.name ?? ''}
               </span>
-              <span className="font-mono text-[10px] text-muted-foreground/80">
+              <span className="font-mono text-[10px] text-muted-foreground">
                 {pins.join(', ')}
               </span>
             </li>

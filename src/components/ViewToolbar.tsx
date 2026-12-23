@@ -1,11 +1,12 @@
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  Eye,
   Grid2x2,
+  Magnet,
   Maximize2,
   Minus,
   Plus,
-  Type,
-  Eye,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Tooltip } from './ui/tooltip';
@@ -14,10 +15,13 @@ import { HealthControls, HealthMenuBtn } from './HealthPanel';
 import {
   FULL_SIZE,
   fitToContent,
-  getViewportApi,
   getScale,
   subscribeScale,
 } from '../canvas';
+import { libraryEntries } from '../element-library';
+import { fillsWindow } from '../canvas/fills-window';
+import { useGrid } from '../canvas/grid';
+import { zoomIn, zoomOut, zoomTo } from '../canvas/zoom';
 import {
   barAtLeast,
   DenseSlotContext,
@@ -25,7 +29,9 @@ import {
   useReportBarWidth,
   type BarMode,
 } from '../hooks/bottom-bar';
-import { useT } from '../i18n';
+import { usePanels } from '../hooks/use-panels';
+import { shortcut, useT } from '../i18n';
+import { useLibT } from '../i18n/library';
 import {
   LABEL_FONT_SIZE,
   LABEL_FONT_SIZE_MAX,
@@ -35,77 +41,11 @@ import {
 import { isTypingKeyEvent, latinKey } from '../lib/text-entry';
 import { cn } from '../lib/utils';
 import { useEditorStore } from '../store';
+import { entryFitsDiagramType } from '../model/diagram-type';
 import { diagramTypeOf, type DiagramType, type LabelMode, type SymbolStandard } from '../model';
-
-/** Stops of the zoom buttons, as shown (1 = 100%). */
-const ZOOM_STEPS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4].map((z) => z * FULL_SIZE);
-const MIN_SCALE = 0.1;
-const MAX_SCALE = 8;
-
-const GRID_STORAGE_KEY = 'ole-grid';
-
-function readGrid(): boolean {
-  try {
-    const v = window.localStorage.getItem(GRID_STORAGE_KEY);
-    return v == null ? true : v === '1';
-  } catch {
-    return true;
-  }
-}
-function writeGrid(v: boolean): void {
-  try {
-    window.localStorage.setItem(GRID_STORAGE_KEY, v ? '1' : '0');
-  } catch {
-    // ignore
-  }
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  return v < lo ? lo : v > hi ? hi : v;
-}
 
 function getCanvasRoot(): HTMLElement | null {
   return document.querySelector('.ole-canvas-root');
-}
-
-/** Apply a target scale, anchored at the canvas viewport center. */
-function zoomTo(target: number): void {
-  const api = getViewportApi();
-  const root = getCanvasRoot();
-  if (!api || !root) return;
-  const rect = root.getBoundingClientRect();
-  const cx = rect.width / 2;
-  const cy = rect.height / 2;
-  const vp = api.getViewport();
-  const next = clamp(target, MIN_SCALE, MAX_SCALE);
-  const ratio = next / vp.scale;
-  api.setViewport({
-    tx: cx - (cx - vp.tx) * ratio,
-    ty: cy - (cy - vp.ty) * ratio,
-    scale: next,
-  });
-}
-
-function zoomIn(): void {
-  const api = getViewportApi();
-  if (!api) return;
-  const cur = api.getViewport().scale;
-  const next = ZOOM_STEPS.find((z) => z > cur + 1e-6) ?? MAX_SCALE;
-  zoomTo(next);
-}
-
-function zoomOut(): void {
-  const api = getViewportApi();
-  if (!api) return;
-  const cur = api.getViewport().scale;
-  let next = MIN_SCALE;
-  for (let i = ZOOM_STEPS.length - 1; i >= 0; i--) {
-    if (ZOOM_STEPS[i] < cur - 1e-6) {
-      next = ZOOM_STEPS[i];
-      break;
-    }
-  }
-  zoomTo(next);
 }
 
 /**
@@ -175,17 +115,14 @@ function stepLabelFontSize(dir: 1 | -1): void {
 /**
  * Grid state + side effects. Lives wherever the view menu is mounted (the
  * standalone ViewToolbar at wider widths, or the embedded ViewMenuButton at
- * dense+). Owns the keyboard `G` shortcut so it works regardless of whether
- * the popover happens to be open.
+ * dense+). Owns the keyboard `G` (show) and `Shift+G` (snap) shortcuts so they
+ * work regardless of whether the popover happens to be open.
  */
-function useGridState(): [boolean, React.Dispatch<React.SetStateAction<boolean>>] {
-  const [grid, setGrid] = useState<boolean>(() => readGrid());
-
+function useGridState(): void {
+  const shown = useGrid((s) => s.shown);
   useEffect(() => {
-    const root = getCanvasRoot();
-    root?.classList.toggle('hide-grid', !grid);
-    writeGrid(grid);
-  }, [grid]);
+    getCanvasRoot()?.classList.toggle('hide-grid', !shown);
+  }, [shown]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -193,26 +130,35 @@ function useGridState(): [boolean, React.Dispatch<React.SetStateAction<boolean>>
       if (latinKey(e).toLowerCase() !== 'g') return;
       if (isTypingKeyEvent(e)) return;
       e.preventDefault();
-      setGrid((v) => !v);
+      useGrid.getState().toggle(e.shiftKey ? 'snap' : 'shown');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+}
 
-  return [grid, setGrid];
+/** Name, key and a line of what it does. The keys of the zoom are the
+ *  browser's own where the editor is only a part of a page. */
+function Tip({ name, keys, hint, zoom }: { name: string; keys?: string; hint?: string; zoom?: boolean }) {
+  return (
+    <div className="space-y-0.5">
+      <div>
+        <span className="font-medium">{name}</span>
+        {keys && (!zoom || fillsWindow()) && (
+          <span dir="ltr" className="ms-1.5 text-muted-foreground pointer-coarse:hidden">
+            {shortcut(keys)}
+          </span>
+        )}
+      </div>
+      {hint && <div className="text-muted-foreground">{hint}</div>}
+    </div>
+  );
 }
 
 function ZoomOutBtn() {
   const t = useT();
   return (
-    <Tooltip
-      content={
-        <div className="space-y-0.5">
-          <div className="font-medium">{t('view.zoomOut')}</div>
-          <div className="text-muted-foreground">{t('view.zoomOutHint')}</div>
-        </div>
-      }
-    >
+    <Tooltip content={<Tip name={t('view.zoomOut')} keys="mod+−" hint={t('view.zoomOutHint')} zoom />}>
       <Button
         variant="ghost"
         size="icon"
@@ -228,14 +174,7 @@ function ZoomOutBtn() {
 function ZoomInBtn() {
   const t = useT();
   return (
-    <Tooltip
-      content={
-        <div className="space-y-0.5">
-          <div className="font-medium">{t('view.zoomIn')}</div>
-          <div className="text-muted-foreground">{t('view.zoomInHint')}</div>
-        </div>
-      }
-    >
+    <Tooltip content={<Tip name={t('view.zoomIn')} keys="mod++" hint={t('view.zoomInHint')} zoom />}>
       <Button
         variant="ghost"
         size="icon"
@@ -253,16 +192,7 @@ function ZoomDisplayBtn() {
   const scale = useSyncExternalStore(subscribeScale, getScale);
   const percent = Math.round((scale / FULL_SIZE) * 100);
   return (
-    <Tooltip
-      content={
-        <div className="space-y-0.5">
-          <div className="font-medium">{t('view.reset')}</div>
-          <div className="text-muted-foreground">
-            {t('view.current', { z: percent })}
-          </div>
-        </div>
-      }
-    >
+    <Tooltip content={<Tip name={t('view.reset')} keys="mod+0" hint={t('view.current', { z: percent })} zoom />}>
       <button
         type="button"
         onClick={() => zoomTo(FULL_SIZE)}
@@ -278,14 +208,7 @@ function ZoomDisplayBtn() {
 function FitBtn() {
   const t = useT();
   return (
-    <Tooltip
-      content={
-        <div className="space-y-0.5">
-          <div className="font-medium">{t('view.fit')}</div>
-          <div className="text-muted-foreground">{t('view.fitHint')}</div>
-        </div>
-      }
-    >
+    <Tooltip content={<Tip name={t('view.fit')} keys="shift+1" hint={t('view.fitHint')} zoom />}>
       <Button
         variant="ghost"
         size="icon"
@@ -298,45 +221,43 @@ function FitBtn() {
   );
 }
 
-function GridBtn({
-  grid,
-  setGrid,
-}: {
-  grid: boolean;
-  setGrid: React.Dispatch<React.SetStateAction<boolean>>;
-}) {
+/** Two switches: seeing the grid, and snapping to it. */
+function GridBtns() {
   const t = useT();
+  const { shown, snap, toggle } = useGrid();
   return (
-    <Tooltip
-      content={
-        <div className="space-y-0.5">
-          <div>
-            <span className="font-medium">
-              {grid ? t('view.gridHide') : t('view.gridShow')}
-            </span>
-            <span className="ms-1.5 text-muted-foreground">
-              {t('view.gridHotkey')}
-            </span>
-          </div>
-          <div className="text-muted-foreground">
-            {grid ? t('view.gridHideHint') : t('view.gridShowHint')}
-          </div>
-        </div>
-      }
-    >
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => setGrid((v) => !v)}
-        aria-label={grid ? t('view.gridHideAria') : t('view.gridShowAria')}
-        aria-pressed={grid}
-        className={cn(!grid && 'text-muted-foreground/60')}
-      >
-        <Grid2x2 />
-      </Button>
-    </Tooltip>
+    <>
+      <Tooltip content={<Tip name={t(shown ? 'view.gridHide' : 'view.gridShow')} keys="G" />}>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => toggle('shown')}
+          aria-label={t('view.grid')}
+          aria-pressed={shown}
+          className={cn(!shown && OFF)}
+        >
+          <Grid2x2 />
+        </Button>
+      </Tooltip>
+      <Tooltip content={<Tip name={t(snap ? 'view.snapOff' : 'view.snapOn')} keys="shift+G" hint={t('view.snapHint')} />}>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => toggle('snap')}
+          aria-label={t('view.snap')}
+          aria-pressed={snap}
+          className={cn(!snap && OFF)}
+        >
+          <Magnet />
+        </Button>
+      </Tooltip>
+    </>
   );
 }
+
+/** A switch that is off is struck through: colour alone does not say so. */
+const OFF =
+  "relative text-muted-foreground after:absolute after:h-0.5 after:w-5 after:-rotate-45 after:rounded-full after:bg-current after:content-['']";
 
 /**
  * Label settings panel — visibility mode + type size for the whole document.
@@ -454,8 +375,14 @@ function setSymbolStandard(next: SymbolStandard): void {
  */
 function StandardControls() {
   const t = useT();
+  const libT = useLibT();
   const standard: SymbolStandard = useEditorStore(
     (s) => s.diagram.meta?.symbolStandard ?? 'iec',
+  );
+  const type = useEditorStore((s) => s.internal.diagramType);
+  // Read from the library, so the list cannot promise more than there is.
+  const differing = libraryEntries.filter((e) => e.variants?.ansi && entryFitsDiagramType(e, type)).map((e) =>
+    libT(`${e.id}.name`, e.name).replace(/\s*[(（].*$/, ''),
   );
   const options: { value: SymbolStandard; label: string }[] = [
     { value: 'iec', label: t('view.standardIec') },
@@ -485,7 +412,7 @@ function StandardControls() {
         ))}
       </div>
       <div className="max-w-[210px] text-[10px] leading-snug text-muted-foreground">
-        {t('view.standardHint')}
+        {t('view.standardHint', { names: differing.join(', ') })}
       </div>
     </div>
   );
@@ -593,46 +520,53 @@ function DiagramTypeControls() {
   );
 }
 
-/** Popover trigger wrapping `LabelControls` for the wide (icon-row) toolbar. */
-function LabelMenuBtn() {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const labelMode: LabelMode = useEditorStore(
-    (s) => s.diagram.meta?.labelMode ?? 'all',
+/** Everything that belongs to the drawing as a whole: saved with it, and the
+ *  same in every export. */
+function DrawingSettings() {
+  const line = <div aria-hidden className="my-1 h-px bg-border" />;
+  return (
+    <>
+      <DiagramTypeControls />
+      {line}
+      <StandardControls />
+      {line}
+      <LabelControls />
+      {line}
+      <WireCrossingControls />
+    </>
   );
+}
+
+/** The drawing settings on the wide toolbar. The button wears the symbol
+ *  standard, which is what most people come looking for. */
+function DrawingSettingsBtn({ iconOnly }: { iconOnly: boolean }) {
+  const t = useT();
+  const open = usePanels((s) => s.settingsOpen);
+  const setOpen = usePanels((s) => s.setSettingsOpen);
+  const standard = useEditorStore((s) => s.diagram.meta?.symbolStandard ?? 'iec');
   return (
     <UpwardPopover
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <Tooltip
-          content={
-            <div className="space-y-0.5">
-              <div className="font-medium">{t('view.label')}</div>
-              <div className="text-muted-foreground">{t('view.labelHint')}</div>
-            </div>
-          }
-        >
+        <Tooltip content={<Tip name={t('view.settings')} hint={t('view.settingsHint')} />}>
           <Button
             variant="ghost"
-            size="icon"
-            onClick={() => setOpen((v) => !v)}
-            aria-label={t('view.label')}
+            size={iconOnly ? 'icon' : 'default'}
+            onClick={() => setOpen(!open)}
+            aria-label={t('view.settings')}
+            aria-haspopup="menu"
             aria-expanded={open}
-            className={cn(labelMode === 'off' && 'text-muted-foreground/60')}
+            className={cn(!iconOnly && 'gap-1.5 px-2 text-xs')}
           >
-            <Type />
+            <SlidersHorizontal />
+            {!iconOnly && t(standard === 'ansi' ? 'view.standardAnsi' : 'view.standardIec')}
           </Button>
         </Tooltip>
       }
     >
-      <LabelControls />
-      <div aria-hidden className="my-1 h-px bg-border" />
-      <DiagramTypeControls />
-      <div aria-hidden className="my-1 h-px bg-border" />
-      <StandardControls />
-      <div aria-hidden className="my-1 h-px bg-border" />
-      <WireCrossingControls />
+      <div className="px-1.5 pb-1 pt-1 text-xs font-medium">{t('view.settings')}</div>
+      <DrawingSettings />
     </UpwardPopover>
   );
 }
@@ -648,7 +582,7 @@ function LabelMenuBtn() {
 export function ViewMenuButton({ stacked }: { stacked?: boolean } = {}) {
   const t = useT();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [grid, setGrid] = useGridState();
+  useGridState();
   const slot = useContext(DenseSlotContext);
   const tipContent = (
     <div className="space-y-0.5">
@@ -662,7 +596,7 @@ export function ViewMenuButton({ stacked }: { stacked?: boolean } = {}) {
         type="button"
         onClick={() => setMenuOpen((v) => !v)}
         aria-label={t('view.menu')}
-        aria-pressed={menuOpen}
+        aria-expanded={menuOpen}
         style={{ width: slot.button }}
         className={cn(
           'flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-[10px] font-medium leading-tight transition-colors',
@@ -683,7 +617,7 @@ export function ViewMenuButton({ stacked }: { stacked?: boolean } = {}) {
         size="icon"
         onClick={() => setMenuOpen((v) => !v)}
         aria-label={t('view.menu')}
-        aria-pressed={menuOpen}
+        aria-expanded={menuOpen}
       >
         <Eye />
       </Button>
@@ -704,19 +638,13 @@ export function ViewMenuButton({ stacked }: { stacked?: boolean } = {}) {
         <div aria-hidden className="my-1 h-px bg-border" />
         <div className="flex items-center gap-0.5">
           <FitBtn />
-          <GridBtn grid={grid} setGrid={setGrid} />
+          <GridBtns />
         </div>
         {/* Inline rather than a nested popover — this menu already opens
             upward, and a second layer on top of it would cover its own
             trigger row. */}
         <div aria-hidden className="my-1 h-px bg-border" />
-        <LabelControls />
-        <div aria-hidden className="my-1 h-px bg-border" />
-        <DiagramTypeControls />
-        <div aria-hidden className="my-1 h-px bg-border" />
-        <StandardControls />
-        <div aria-hidden className="my-1 h-px bg-border" />
-        <WireCrossingControls />
+        <DrawingSettings />
         <div aria-hidden className="my-1 h-px bg-border" />
         <HealthControls />
       </div>
@@ -747,7 +675,7 @@ function ViewToolbarExpanded({ mode }: { mode: BarMode }) {
   const rootRef = useRef<HTMLDivElement>(null);
   useReportBarWidth('right', rootRef);
   const readOnly = useEditorStore((s) => s.readOnly);
-  const [grid, setGrid] = useGridState();
+  useGridState();
 
   return (
     // z-50, not z-20: this container is its own stacking context, so the
@@ -772,9 +700,9 @@ function ViewToolbarExpanded({ mode }: { mode: BarMode }) {
         <ZoomInBtn />
         <div aria-hidden className="mx-1 h-4 w-px bg-border" />
         <FitBtn />
-        <GridBtn grid={grid} setGrid={setGrid} />
-        {/* Label settings mutate the document — omit them in view-only mode. */}
-        {!readOnly && <LabelMenuBtn />}
+        <GridBtns />
+        {/* These change the document — omit them in view-only mode. */}
+        {!readOnly && <DrawingSettingsBtn iconOnly={hidePercentPill} />}
         {!readOnly && <HealthMenuBtn />}
       </div>
     </div>

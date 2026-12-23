@@ -259,7 +259,10 @@ export function fitToContentSoon(): void {
  * canvas with padding, leaving room for docked panels like `fitToContent`.
  * Returns false when the viewport isn't mounted.
  */
-export function fitToWorldRect(rect: { x: number; y: number; w: number; h: number }): boolean {
+export function fitToWorldRect(
+  rect: { x: number; y: number; w: number; h: number },
+  maxScale: number = MAX_FIT_SCALE,
+): boolean {
   const api = getViewportApi();
   const root = getCanvasRoot();
   if (!api || !root) return false;
@@ -270,7 +273,7 @@ export function fitToWorldRect(rect: { x: number; y: number; w: number; h: numbe
   const scale = clamp(
     Math.min((x1 - x0 - sidePadding(box.width) * 2) / rect.w, (y1 - y0) / rect.h),
     MIN_SCALE,
-    MAX_FIT_SCALE,
+    maxScale,
   );
   api.setViewport({
     tx: (x0 + x1) / 2 - scale * (rect.x + rect.w / 2),

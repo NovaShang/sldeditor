@@ -43,7 +43,7 @@ import { fitToContentSoon } from '../canvas/fit-to-content';
 import { pasteHere } from '../canvas/paste';
 import { revealSoon } from '../canvas/reveal';
 import { useNotice } from '../hooks/use-notice';
-import { useT, type LocaleKey } from '../i18n';
+import { shortcut, useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
 import { touchKey } from '../i18n/touch-terms';
 import { useCoarsePointer, usePhoneLandscape } from '../hooks/use-media-query';
@@ -344,7 +344,7 @@ function ToolHint() {
   return (
     <div className="ole-glass pointer-events-none flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground shadow-sm">
       <span>{text}</span>
-      {cancelHint && <span className="text-muted-foreground/70">· {cancelText}</span>}
+      {cancelHint && <span className="text-muted-foreground">· {cancelText}</span>}
     </div>
   );
 }
@@ -545,7 +545,7 @@ export function FloatingToolbar() {
             <ToolbarButton
               icon={Undo2}
               label={t('tool.undo')}
-              hotkey="⌘Z"
+              hotkey={shortcut('mod+Z')}
               description={t('tool.undoHint')}
               iconOnly
               disabled={past === 0}
@@ -554,7 +554,7 @@ export function FloatingToolbar() {
             <ToolbarButton
               icon={Redo2}
               label={t('tool.redo')}
-              hotkey="⌘⇧Z"
+              hotkey={shortcut('mod+shift+Z')}
               description={t('tool.redoHint')}
               iconOnly
               disabled={future === 0}
@@ -607,11 +607,11 @@ function OutlineToggleButton({ stacked }: { stacked?: boolean }) {
 }
 
 /**
- * Toolbar button: icon + label, with a small hotkey hint pinned to the
- * top-left corner. Active = filled (primary). Disabled = dimmed.
+ * Toolbar button: icon + label; its key is in the tooltip. Active = filled
+ * (primary). Disabled = dimmed.
  *
- * `stacked` is the phone-class variant — icon on top, label underneath,
- * no hotkey badge (touch users don't have a keyboard). Used by the unified
+ * `stacked` is the phone-class variant — icon on top, label underneath.
+ * Used by the unified
  * bottom bar at `dense` and below to look like an iOS/Material tab bar.
  */
 function ToolbarButton({
@@ -625,7 +625,7 @@ function ToolbarButton({
   onClick,
   description,
   hasMenu,
-  suppressTooltip,
+  expanded,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
@@ -640,10 +640,8 @@ function ToolbarButton({
    *  Figma uses for its grouped tools. Without it a collapsed cluster looks
    *  like a plain tool and the other four are simply gone. */
   hasMenu?: boolean;
-  /** Hold the tooltip back while this button's own menu is open: the two
-   *  occupy the same band above the bar and the tooltip lands on top of the
-   *  items you are trying to read. */
-  suppressTooltip?: boolean;
+  /** Whether the button's own menu is open. The tooltip keeps away then. */
+  expanded?: boolean;
 }) {
   const slot = useContext(DenseSlotContext);
   const tipContent = (
@@ -651,20 +649,22 @@ function ToolbarButton({
       <div>
         <span className="font-medium">{label}</span>
         {hotkey && (
-          <span className="ms-1.5 text-muted-foreground">{hotkey}</span>
+          <span dir="ltr" className="ms-1.5 text-muted-foreground pointer-coarse:hidden">{hotkey}</span>
         )}
       </div>
       {description && <div className="text-muted-foreground">{description}</div>}
     </div>
   );
   return (
-    <Tooltip content={tipContent} disabled={disabled || suppressTooltip}>
+    <Tooltip content={tipContent} disabled={disabled}>
       <button
         type="button"
         onClick={onClick}
         disabled={disabled}
         aria-label={label}
-        aria-pressed={active}
+        aria-pressed={expanded === undefined ? active : undefined}
+        aria-haspopup={expanded === undefined ? undefined : 'menu'}
+        aria-expanded={expanded}
         style={stacked ? { width: slot.button } : undefined}
         className={cn(
           'rounded-md font-medium transition-colors',
@@ -688,22 +688,9 @@ function ToolbarButton({
               aria-hidden
               className={cn(
                 'pointer-events-none absolute -bottom-[3px] -end-[3px] border-b-[3px] border-s-[3px] border-b-current border-s-transparent',
-                active ? 'text-primary-foreground/70' : 'text-muted-foreground/60',
+                active ? 'text-primary-foreground/70' : 'text-muted-foreground',
               )}
             />
-          )}
-          {hotkey && !stacked && (
-            <span
-              aria-hidden
-              className={cn(
-                'pointer-events-none absolute -end-1.5 -top-1.5 rounded-sm px-1 font-mono text-[8px] leading-[1.1]',
-                active
-                  ? 'bg-primary-foreground/20 text-primary-foreground/85'
-                  : 'bg-foreground/10 text-muted-foreground',
-              )}
-            >
-              {hotkey}
-            </span>
           )}
         </span>
         {stacked ? (
@@ -802,6 +789,7 @@ function LayoutMenuButton({ iconOnly }: { iconOnly?: boolean }) {
           label={t('layout.label')}
           description={t('layout.hint')}
           active={open}
+          expanded={open}
           iconOnly={iconOnly}
           onClick={() => setOpen((v) => !v)}
         />
@@ -906,7 +894,7 @@ function DrawingMenuButton({ stacked }: { stacked?: boolean }) {
           // it is); icon-only when the bar collapses on a phone.
           iconOnly={false}
           hasMenu
-          suppressTooltip={open}
+          expanded={open}
           stacked={stacked}
           onClick={() => setOpen((v) => !v)}
         />
@@ -980,7 +968,7 @@ function OverflowMenuButton({
           active={open || holdingFolded}
           iconOnly
           hasMenu={holdingFolded}
-          suppressTooltip={open}
+          expanded={open}
           stacked={stacked}
           onClick={() => setOpen((v) => !v)}
         />

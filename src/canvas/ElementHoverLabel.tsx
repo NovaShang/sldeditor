@@ -160,7 +160,7 @@ export function ElementHoverLabel() {
             <span className="font-semibold text-foreground" data-pin-name="">
               {pin}
             </span>
-            <span className="text-muted-foreground/80">·</span>
+            <span className="text-muted-foreground">·</span>
           </>
         )}
         <span className={pin ? 'text-foreground' : 'font-medium text-foreground'} dir="auto">
@@ -171,7 +171,7 @@ export function ElementHoverLabel() {
             {elementName.id}
           </span>
         )}
-        <span className="text-muted-foreground/80">·</span>
+        <span className="text-muted-foreground">·</span>
         <span className="text-muted-foreground">{subtitle}</span>
       </div>
     </div>,

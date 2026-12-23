@@ -448,7 +448,7 @@ function ElementRow({
            search cuts across groups and this is exactly when it matters: a
            custom symbol is local vocabulary that nobody else's palette has. */
         <span
-          className="ms-auto shrink-0 rounded-sm border border-border/70 px-1 py-px font-mono text-[9px] leading-none text-muted-foreground/70"
+          className="ms-auto shrink-0 rounded-sm border border-border/70 px-1 py-px font-mono text-[9px] leading-none text-muted-foreground"
           title={t('library.customHint')}
         >
           {t('library.customTag')}
@@ -460,7 +460,7 @@ function ElementRow({
 
 function CountChip({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground/80">
+    <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
       {children}
     </span>
   );
