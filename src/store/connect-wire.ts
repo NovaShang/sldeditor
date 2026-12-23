@@ -53,18 +53,24 @@ export function withNewWire(
 }
 
 /** `d` with a joint of its own at `spec`, and the joint's id: on a wire it
- *  splits the wire there. */
+ *  splits the wire there, and `others`, the wires that cross it at that spot. */
 export function withJunction(
   d: DiagramFile,
   spec: Exclude<WireEndSpec, { end: WireEnd }>,
+  others: readonly WireId[] = [],
 ): { diagram: DiagramFile; id: JunctionId } {
   const land = landing(d);
   const id = land.on(spec);
+  if ('onWire' in spec) for (const wire of others) land.split(wire, id, spec.at);
   return { diagram: land.diagram(), id };
 }
 
 /** Turns specs into wire ends on a copy of `d`, making the joints they need. */
-function landing(d: DiagramFile): { on(spec: WireEndSpec): WireEnd; diagram(): DiagramFile } {
+function landing(d: DiagramFile): {
+  on(spec: WireEndSpec): WireEnd;
+  split(wire: WireId, joint: JunctionId, at: [number, number]): void;
+  diagram(): DiagramFile;
+} {
   let working = d;
   const usedIds = new Set<string>([
     ...working.elements.map((e) => e.id),
@@ -91,27 +97,43 @@ function landing(d: DiagramFile): { on(spec: WireEndSpec): WireEnd; diagram(): D
   const resolve = (spec: WireEndSpec): WireEnd => {
     if ('end' in spec) return spec.end;
     if ('junctionAt' in spec) return addJunctionAt(spec.junctionAt);
-    // onWire: split the host wire at the tap point.
-    const host = (working.wires ?? []).find((w) => w.id === spec.onWire);
     const jid = addJunctionAt(spec.at);
-    if (!host) return jid;
-    const rest = (working.wires ?? []).filter((w) => w.id !== spec.onWire);
-    // Both halves stay the same conductor, so each keeps the host's label and colour.
-    const half = (a: WireEnd, b: WireEnd): Wire => ({
+    split(spec.onWire, jid, spec.at);
+    return jid;
+  };
+  const split = (wire: WireId, jid: JunctionId, at: [number, number]): void => {
+    const host = (working.wires ?? []).find((w) => w.id === wire);
+    if (!host) return;
+    const rest = (working.wires ?? []).filter((w) => w.id !== wire);
+    const parts = host.path && splitPath(host.path, at);
+    // Both halves stay the same conductor, so each keeps the host's label and
+    // colour, and its part of a route drawn by hand.
+    const half = (a: WireEnd, b: WireEnd, path?: [number, number][]): Wire => ({
       id: wireIdFromEnds(a, b),
       ends: [a, b],
       ...decoration(host),
+      ...(host.route ? { route: host.route } : {}),
+      ...(path && path.length > 2 ? { path } : {}),
     });
     working = {
       ...working,
       wires: mergeWires(rest, [
-        half(host.ends[0], jid),
-        half(jid, host.ends[1]),
+        half(host.ends[0], jid, parts?.[0]),
+        half(jid, host.ends[1], parts?.[1]),
       ]),
     };
-    return jid;
   };
-  return { on: resolve, diagram: () => working };
+  return { on: resolve, split, diagram: () => working };
+}
+
+/** `path` in two at `at`; undefined when `at` is not on it. */
+function splitPath(path: readonly [number, number][], at: [number, number]): [[number, number][], [number, number][]] | undefined {
+  for (let i = 1; i < path.length; i++) {
+    const [a, b] = [path[i - 1], path[i]];
+    const off = Math.hypot(at[0] - a[0], at[1] - a[1]) + Math.hypot(b[0] - at[0], b[1] - at[1]) - Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (off < 0.5) return [normalizePath([...path.slice(0, i), at]), normalizePath([at, ...path.slice(i)])];
+  }
+  return undefined;
 }
 
 /**

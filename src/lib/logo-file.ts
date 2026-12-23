@@ -10,9 +10,10 @@ import { LOGO_MAX_CHARS, type TitleBlockLogo } from '../model/sheet';
 const MAX_PX = 480;
 const MAX_FILE = 20 * 1024 * 1024;
 
-/** Null when the file is no picture the browser can read. */
-export async function logoFromFile(file: Blob): Promise<TitleBlockLogo | null> {
-  if (file.size > MAX_FILE) return null;
+/** Or why not: `large` is a file over 20 MB, `bad` one that is no picture the
+ *  browser can read. */
+export async function logoFromFile(file: Blob): Promise<TitleBlockLogo | 'large' | 'bad'> {
+  if (file.size > MAX_FILE) return 'large';
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
@@ -28,7 +29,7 @@ export async function logoFromFile(file: Blob): Promise<TitleBlockLogo | null> {
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext('2d');
-      if (!ctx) return null;
+      if (!ctx) return 'bad';
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, w, h);
       const png = canvas.toDataURL('image/png');
@@ -40,9 +41,9 @@ export async function logoFromFile(file: Blob): Promise<TitleBlockLogo | null> {
       const jpeg = canvas.toDataURL('image/jpeg', 0.88);
       if (jpeg.length <= LOGO_MAX_CHARS) return { src: jpeg, w, h };
     }
-    return null;
+    return 'bad';
   } catch {
-    return null;
+    return 'bad';
   } finally {
     URL.revokeObjectURL(url);
   }

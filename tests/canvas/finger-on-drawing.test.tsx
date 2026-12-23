@@ -161,6 +161,38 @@ it('a tap with the junction or the text tool puts one down on release, one undo 
   expect(S().editingAnnotation).not.toBeNull();
 });
 
+it('a tap beside a note ends the typing, the next one starts another; an empty one goes', async () => {
+  const tap = async (p: Pt, target: EventTarget = canvas()) => {
+    await finger(target, 'pointerdown', p);
+    await finger(canvas(), 'pointerup', p);
+  };
+  const notes = () => (S().diagram.annotations ?? []).map((a) => ('text' in a ? a.text : a.type));
+  const type = (text: string) =>
+    act(async () => {
+      const el = canvas().querySelector<HTMLElement>('[contenteditable]')!;
+      el.textContent = text;
+      el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    });
+  await act(async () => S().setActiveTool('text'));
+  const at = screen([0, 300]);
+  await tap(at);
+  await type('One');
+  await tap(by(at, 0, 100));
+  expect(S().editingAnnotation).toBeNull();
+  expect(notes()).toEqual(['One']);
+  expect(S().activeTool).toBe('text');
+  await tap(by(at, 0, 100));
+  expect(S().editingAnnotation).not.toBeNull();
+  expect(notes()).toHaveLength(2);
+  // Nothing written: a tap beside it, and it is gone.
+  await tap(by(at, 0, 200));
+  expect(S().editingAnnotation).toBeNull();
+  expect(notes()).toEqual(['One']);
+  // Onto a note: the caret goes into it.
+  await tap(at, canvas().querySelector('[data-annotation-id]')!);
+  expect(S().editingAnnotation).toBe(S().diagram.annotations![0].id);
+});
+
 it('a pan with a finger does not style the canvas anew', async () => {
   await act(async () => S().setActiveTool('pan'));
   const at = screen([0, 300]);

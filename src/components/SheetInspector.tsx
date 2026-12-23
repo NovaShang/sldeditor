@@ -340,7 +340,7 @@ function LastTime({ shared }: { shared: TitleBlockShared }) {
 function LogoRow({ shared }: { shared: TitleBlockShared }) {
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
-  const [bad, setBad] = useState(false);
+  const [refused, setRefused] = useState<'large' | 'bad' | null>(null);
   const logo = titleBlockLogo(shared);
   const set = (next: TitleBlockShared['logo']) => {
     useEditorStore.getState().updateTitleBlock({ logo: next });
@@ -371,13 +371,13 @@ function LogoRow({ shared }: { shared: TitleBlockShared }) {
             void logoFromFile(file).then((next) => {
               // Gone with the panel: another drawing may be open by now.
               if (!input.current) return;
-              setBad(!next);
-              if (next) set(next);
+              setRefused(typeof next === 'string' ? next : null);
+              if (typeof next !== 'string') set(next);
             });
           }}
         />
       </Field>
-      {bad && <Note tone="warn">{t('sheet.logoBad')}</Note>}
+      {refused && <Note tone="warn">{t(refused === 'large' ? 'sheet.logoLarge' : 'sheet.logoBad')}</Note>}
     </>
   );
 }

@@ -68,7 +68,7 @@ export function RightPanel() {
       }}
     >
       <div className="flex items-center gap-1.5 border-b border-border/40 px-3 py-2">
-        <span className="flex-1 truncate text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <span className="line-clamp-2 flex-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           {title}
         </span>
         {howMany != null && (

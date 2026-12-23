@@ -45,7 +45,8 @@ import {
 } from './annotation-geom';
 import { exportInk, PE_STRIPE } from './colors';
 import {
-  circuitSolderDots,
+  CONNECTION_DOT_R,
+  connectionDots,
   pinLabelFontSize,
   busNameBox,
   placeBusNames,
@@ -196,21 +197,9 @@ export function buildExportSvg(
     }
   }
 
-  // Junctions — a filled solder dot per point node, but only where 3+
-  // conductors meet (`degree >= 3`). Per the schematic convention a corner or
-  // pass-through (degree ≤ 2) gets no dot — one there would falsely imply a
-  // tap. Where a real tee/cross exists the dot disambiguates a connection from
-  // a crossover. Mirrors the on-canvas rule (JunctionLayer `data-solder`).
-  for (const { junction, world, degree } of model.junctions.values()) {
-    if (degree < 3) continue;
-    out.push(
-      `  <circle id="${escapeXml(junction.id)}" cx="${world[0]}" cy="${world[1]}" r="3.5" fill="black"/>`,
-    );
-  }
-  // Circuit diagrams also dot a T at a device pin and a tap off a bus (see
-  // `circuitSolderDots`); single-line documents get none of these.
-  for (const [cx, cy] of circuitSolderDots(model)) {
-    out.push(`  <circle cx="${cx}" cy="${cy}" r="3.5" fill="black"/>`);
+  // Connection dots: a dot tells a connection from a crossover.
+  for (const { id, at } of connectionDots(model)) {
+    out.push(`  <circle${id ? ` id="${escapeXml(id)}"` : ''} cx="${at[0]}" cy="${at[1]}" r="${CONNECTION_DOT_R}" fill="black"/>`);
   }
 
   // Devices.

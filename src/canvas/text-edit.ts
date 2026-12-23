@@ -35,7 +35,7 @@ export function finishTextEdit(): boolean {
 let endedBy: Event | null = null;
 
 /** `finishTextEdit` for a press elsewhere: the tool that gets the same press
- *  can tell (`endedAnEdit`) that it was spent on ending the text. */
+ *  can tell (`endedAnEdit`) that it has ended a text. */
 export function finishTextEditBy(press: Event): void {
   if (finishTextEdit()) endedBy = press;
 }

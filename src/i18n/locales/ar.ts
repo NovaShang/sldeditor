@@ -194,6 +194,7 @@ export const ui: UiTable = {
   'sheet.logoReplace': "استبدال",
   'sheet.logoRemove': "إزالة",
   'sheet.logoBad': "تعذّرت قراءة هذه الصورة. جرّب PNG أو JPG أو SVG.",
+  'sheet.logoLarge': "حجم هذه الصورة أكبر من 20 ميغابايت. اختر صورة أصغر.",
   'sheet.fillLast': "كالمرة السابقة: {text}",
   'sheet.forget': "عدم اقتراح «{text}» مجددًا",
   'sheet.rememberHint': "يُحفظ اسم الشركة والأشخاص في هذا المتصفح للمشروع التالي.",

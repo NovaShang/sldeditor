@@ -12,6 +12,8 @@
  *  - Place: a duplicate goes on where its row goes on, with the gap the row
  *    has; duplicated again after it was moved, it repeats that move. A paste
  *    goes to the point it is given, or beside it when that is taken.
+ *  - An enclosure brings what is in it, and its frame needs room like a device:
+ *    set down over others it would take them for its own.
  */
 
 import type { InternalModel } from '../compiler/internal-model';
@@ -284,6 +286,16 @@ function wireTextsOf(m: InternalModel, d: DiagramFile): Box[] {
   ];
 }
 
+/** The frames of enclosures. */
+const framesOf = (list: readonly Annotation[] | undefined): Box[] =>
+  (list ?? []).flatMap((a) =>
+    a.type === 'enclosure' ? [{ minX: a.at[0], minY: a.at[1], maxX: a.at[0] + a.size[0], maxY: a.at[1] + a.size[1] }] : [],
+  );
+const within = (a: Box, b: Box, by: Pt) =>
+  a.minX + by[0] >= b.minX && a.maxX + by[0] <= b.maxX && a.minY + by[1] >= b.minY && a.maxY + by[1] <= b.maxY;
+/** Whether frame `a` runs into frame `b`; standing in it is fine. */
+const crossesFrame = (a: Box, b: Box, by: Pt) => meet(a, b, by) && !within(a, b, by);
+
 /** The model of a clipboard on its own. */
 const modelOf = (clip: ClipboardData, into: DiagramFile): InternalModel => {
   const like = withKinds(into, clip);
@@ -310,7 +322,11 @@ const SEARCH = 600;
  */
 export function pasteOffset(clip: ClipboardData, d: DiagramFile, m: InternalModel, at: Pt, grid: number, pointed = true): Pt {
   const own = modelOf(clip, d);
-  const mine = boxesOf(own);
+  const devices = boxesOf(own);
+  // An empty frame may be put around what is there: that is what it is for.
+  const frames = devices.length ? framesOf(clip.annotations) : [];
+  const mine = [...devices, ...frames];
+  const theirFrames = framesOf(d.annotations);
   const notes = clip.annotations.map(annotationBBox);
   const all = union([...mine, ...notes]);
   if (!all) return [0, 0];
@@ -320,15 +336,18 @@ export function pasteOffset(clip: ClipboardData, d: DiagramFile, m: InternalMode
   const theirs = mine.length ? boxesOf(m) : [];
   const spots = new Set((d.annotations ?? []).map((a) => String(a.at)));
   const free = (o: Pt) =>
-    !mine.some((b) => theirs.some((t) => meet(b, t, o))) && !clip.annotations.some((a) => spots.has(String(moved(a.at, o))));
+    !mine.some((b) => theirs.some((t) => meet(b, t, o))) &&
+    !frames.some((b) => theirFrames.some((t) => crossesFrame(b, t, o))) &&
+    !clip.annotations.some((a) => spots.has(String(moved(a.at, o))));
   if (pointed && free(by)) return by;
   // Moving aside anyway, it also keeps clear of wires and names, where there is
   // room.
   const mineAll = [...mine, ...textsOf(own, d)];
   const theirsAll = mine.length ? [...theirs, ...textsOf(m, d), ...linesOf(m), ...wireTextsOf(m, d)] : [];
   const clear = (o: Pt) => free(o) && !mineAll.some((b) => theirsAll.some((t) => meet(b, t, o)));
+  const far = SEARCH + (frames.length ? Math.max(all.maxX - all.minX, all.maxY - all.minY) : 0);
   for (const fits of [clear, free]) {
-    for (let r = 0; r <= SEARCH; r += STEP) {
+    for (let r = 0; r <= far; r += STEP) {
       for (const [x, y] of [[r, 0], [0, r], [-r, 0], [0, -r]]) {
         const o: Pt = [by[0] + x, by[1] + y];
         if (fits(o)) return o;
@@ -336,6 +355,13 @@ export function pasteOffset(clip: ClipboardData, d: DiagramFile, m: InternalMode
     }
   }
   return by;
+}
+
+/** `by`, or as near to it as an enclosure in `clip` has room for its frame. */
+export function beside(clip: ClipboardData, d: DiagramFile, m: InternalModel, by: Pt): Pt {
+  if (!framesOf(clip.annotations).length) return by;
+  const all = union([...boxesOf(modelOf(clip, d)), ...clip.annotations.map(annotationBBox)])!;
+  return pasteOffset(clip, d, m, [(all.minX + all.maxX) / 2 + by[0], (all.minY + all.maxY) / 2 + by[1]], STEP);
 }
 
 /** The pin a part hangs from: at the top, or at the left for one that lies. */
@@ -456,8 +482,10 @@ function spacingOf(slots: readonly number[], dir: 1 | -1): number | null {
  * taken when it is nearer. `clip` is the same part as a clipboard.
  */
 export function duplicateOffset(clip: ClipboardData, d: DiagramFile, m: InternalModel, ids: readonly string[]): Pt {
-  const boxes = ids.flatMap((id) => targetBox(m, id) ?? []);
+  const frames = framesOf(clip.annotations);
+  const boxes = [...ids.flatMap((id) => targetBox(m, id) ?? []), ...frames];
   if (!boxes.length) return [2 * STEP, 2 * STEP];
+  const theirFrames = framesOf(d.annotations);
   const mineAll = [...boxes, ...textsOf(m, d, ids)];
   // A symbol on a wire looks as if it were in it.
   const symbols = [...[...m.elements.keys(), ...m.junctions.keys()].flatMap((id) => targetBox(m, id) ?? []), ...linesOf(m)];
@@ -465,7 +493,8 @@ export function duplicateOffset(clip: ClipboardData, d: DiagramFile, m: Internal
   const theirsAll = [...symbols, ...textsOf(m, d), ...wireTextsOf(m, d)];
   // The room the group takes, gaps included. Only a bus may run through it.
   const [area, areaAll] = [union(boxes)!, union(mineAll)!];
-  const free = (by: Pt) => !symbols.some((t) => meet(area, t, by)) && !boxes.some((b) => bars.some((t) => meet(b, t, by)));
+  const free = (by: Pt) => !symbols.some((t) => meet(area, t, by)) && !boxes.some((b) => bars.some((t) => meet(b, t, by))) &&
+    !frames.some((b) => theirFrames.some((t) => crossesFrame(b, t, by)));
   const clear = (by: Pt) => free(by) && !theirsAll.some((t) => meet(areaAll, t, by));
 
   const links = (d.wires ?? []).map((w) => w.ends.map(endOwner));
@@ -506,7 +535,7 @@ export function duplicateOffset(clip: ClipboardData, d: DiagramFile, m: Internal
   }
   // Nothing to go by: beside it, clear of its text.
   // A bus alone: another level.
-  const down = row?.k === 1 || (clip.elements.length === 0 && ids.every((id) => m.buses.get(id)?.geometry.axis === 'x'));
+  const down = row?.k === 1 || (clip.elements.length === 0 && ids.length > 0 && !frames.length && ids.every((id) => m.buses.get(id)?.geometry.axis === 'x'));
   const size = down ? areaAll.maxY - areaAll.minY : areaAll.maxX - areaAll.minX;
   const gap = Math.max(40, Math.ceil((size + 20) / STEP) * STEP);
   for (let n = 1; n <= 200; n++) {

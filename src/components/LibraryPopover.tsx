@@ -5,7 +5,7 @@
  * the place state and the popover stay in lockstep.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import {
   CATEGORY_ORDER,
@@ -24,6 +24,7 @@ import { isCustomKind } from '../compiler';
 import { useHostActions } from '../hooks/use-host-actions';
 import { OtherTypeMatches } from './OtherTypeMatches';
 import { SymbolThumb } from './SymbolThumb';
+import { isImeKey } from '../canvas/text-edit';
 import type { LibraryEntry } from '../model/library';
 import { entryFitsDiagramType } from '../model/diagram-type';
 import type { DiagramType } from '../model';
@@ -215,13 +216,13 @@ export function LibraryPopover() {
             <X className="size-3.5 pointer-coarse:size-5" />
           </button>
         </div>
-        <LibraryBody sheet={sheet} />
+        <LibraryBody sheet={sheet} close={() => setTool(closeTo)} />
       </aside>
     </div>
   );
 }
 
-function LibraryBody({ sheet }: { sheet: boolean }) {
+function LibraryBody({ sheet, close }: { sheet: boolean; close: () => void }) {
   const t = useT();
   const locale = useLocale((s) => s.locale);
   const [query, setQuery] = useState('');
@@ -283,10 +284,53 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
     });
   }, []);
 
+  // The row Enter takes: the first result, until the arrows move on. The rows
+  // are read off the list, folded groups and other types' matches as they are.
+  const list = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  const [moved, setMoved] = useState(false);
+  const marking = isSearching || moved;
+  const rows = () => [...(list.current?.querySelectorAll<HTMLElement>('details[open] li[data-kind], section li[data-kind]') ?? [])];
+  useEffect(() => {
+    const all = marking ? rows() : [];
+    all.forEach((row, i) => row.toggleAttribute('data-marked', i === at));
+    if (moved) all[at]?.scrollIntoView({ block: 'nearest' });
+    return () => all.forEach((row) => row.removeAttribute('data-marked'));
+  });
+  const setSearch = (q: string) => {
+    setQuery(q);
+    setAt(0);
+    setMoved(false);
+  };
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isImeKey(e.nativeEvent)) return;
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      if (query) setSearch('');
+      else {
+        e.currentTarget.blur();
+        close();
+      }
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const last = rows().length - 1;
+      const next = marking ? at + (e.key === 'ArrowDown' ? 1 : -1) : 0;
+      setAt(Math.max(0, Math.min(last, next)));
+      setMoved(true);
+    } else if (e.key === 'Enter' && marking) {
+      e.preventDefault();
+      const row = rows()[at];
+      if (!row) return;
+      // The keys are the drawing's again: R turns what is in hand.
+      e.currentTarget.blur();
+      row.click();
+    }
+  };
+
   return (
     <>
       <div className="space-y-1.5 px-2 pb-1.5 pt-2">
-        <SearchBox value={query} onChange={setQuery} />
+        <SearchBox value={query} onChange={setSearch} onKeyDown={onKeyDown} />
         {onCreateComponent && (
           /* Offered here rather than in a menu because the moment you need it
              is the moment you have searched the palette and come up empty. */
@@ -300,7 +344,7 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
           </button>
         )}
       </div>
-      <div className="flex-1 overflow-y-auto px-2 pb-2">
+      <div ref={list} className="flex-1 overflow-y-auto px-2 pb-2">
         {search && !noMatch && <OtherTypeMatches query={query} here={search.all} />}
         {!isSearching && recentEntries.length > 0 && (
           <section className="mb-2">
@@ -370,9 +414,11 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
 function SearchBox({
   value,
   onChange,
+  onKeyDown,
 }: {
   value: string;
   onChange: (v: string) => void;
+  onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
 }) {
   const t = useT();
   return (
@@ -382,6 +428,7 @@ function SearchBox({
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={onKeyDown}
         placeholder={t('library.searchPlaceholder')}
         className="h-7 w-full rounded-md border border-border/60 bg-background/50 ps-7 pe-7 pointer-coarse:h-11 pointer-coarse:pe-11 text-xs placeholder:text-muted-foreground focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
         aria-label={t('library.searchAria')}
@@ -439,7 +486,7 @@ function ElementRow({ entry }: { entry: LibraryEntry }) {
 
   return (
     <li
-      className={`group flex cursor-grab items-center gap-2.5 rounded-md px-2 py-1 transition-colors pointer-coarse:min-h-11 hover:bg-accent active:cursor-grabbing ${
+      className={`group flex cursor-grab items-center gap-2.5 rounded-md px-2 py-1 transition-colors pointer-coarse:min-h-11 hover:bg-accent data-marked:bg-accent active:cursor-grabbing ${
         armed ? 'bg-accent ring-1 ring-[var(--selection)]/60' : ''
       }`}
       draggable

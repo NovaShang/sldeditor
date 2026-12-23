@@ -72,7 +72,7 @@ describe('which paper comes first', () => {
     // Browsers all over the world say en-US.
     expect(usesLetterPaper(['en-US'], 'Asia/Kolkata')).toBe(false);
     expect(usesLetterPaper(['pt-BR', 'en-US'], 'America/Sao_Paulo')).toBe(false);
-    expect(usesLetterPaper(['zh'], 'America/New_York')).toBe(false);
+    expect(usesLetterPaper(['zh'], 'America/New_York')).toBe(true);
   });
 
   it('follows the sheets there are, then the symbols, then the region', () => {
@@ -133,6 +133,37 @@ describe('title block content', () => {
     for (const l of layoutCellText(long.repeat(4), 60, 7, 3)) expect(l.size).toBeGreaterThanOrEqual(1.8 - 1e-9);
     // Chinese breaks between any two signs.
     expect(layoutCellText('北部泵站中压配电系统单线图及继电保护配置图第一部分', 40, 10.16, 3)).toHaveLength(2);
+  });
+
+  it.each([
+    ['a sentence', '10 kV Distribution Substation with a really very long name that will not go on one line, because some people like long titles for drawings a lot'],
+    ['one word', 'Mittelspannungsschaltanlagenhauptverteilungsuebersichtsplan'.repeat(4)],
+    ['Chinese', '北部泵站中压配电系统单线图及继电保护配置图'.repeat(8)],
+    ['wide letters', 'W'.repeat(140)],
+    ['short', 'Main board'],
+  ])('never leaves its cell: %s', (_name, title) => {
+    for (const paper of PAPER_ORDER) {
+      for (const orientation of ['landscape', 'portrait'] as const) {
+        const p = sheetPrimitives(sheet({ paper, orientation, title }), { fit: true, company: title, labels: { title } }, LABELS, '1 / 1');
+        const { value } = titleBlockSize(paper);
+        for (const c of p.cells.filter((x) => x.field === 'title' || x.field === 'company')) {
+          const inside = p.texts.filter((t) => t.role === 'value' && t.x >= c.x && t.x < c.x + c.w && t.y > c.y && t.y < c.y + c.h);
+          expect(inside.length, `${paper} ${c.field}`).toBeGreaterThan(0);
+          for (const t of inside) {
+            const w = textEms(t.text) * t.size;
+            const left = t.anchor === 'middle' ? t.x - w / 2 : t.x;
+            expect(left).toBeGreaterThanOrEqual(c.x);
+            expect(left + w).toBeLessThanOrEqual(c.x + c.w);
+            expect(t.y - 0.75 * t.size).toBeGreaterThanOrEqual(c.y);
+            expect(t.y + 0.22 * t.size).toBeLessThanOrEqual(c.y + c.h);
+            expect(t.size / UNITS_PER_MM).toBeGreaterThanOrEqual(0.6 * value - 1e-6);
+          }
+          const drawn = inside.map((t) => t.text).join('').replace(/\s/g, '');
+          const all = title.replace(/\s/g, '');
+          expect(drawn === all || (drawn.endsWith('…') && all.startsWith(drawn.slice(0, -1)))).toBe(true);
+        }
+      }
+    }
   });
 
   it('leaves the text of a title block nobody has touched as it was', () => {

@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { compile, LIBRARY } from '../../src/compiler';
 import { buildExportDxf } from '../../src/lib/export-dxf';
+import { buildExportSvg } from '../../src/lib/export-image';
 import type { DiagramFile } from '../../src/model';
 
 type Entity = { type: string; codes: [number, string][] };
@@ -33,6 +34,9 @@ function points(dxf: string): string[] {
   let current: [number, number][] = [];
   const own = (e: Entity): [number, number][] => {
     if (e.type === 'LINE') return [[num(e, 10), num(e, 20)], [num(e, 11), num(e, 21)]];
+    // A dot is two half circles: which way it is cut does not matter.
+    if (get(e, 42) !== undefined) return [];
+    if (e.type === 'SOLID') return [10, 11, 12].map((c) => [num(e, c), num(e, c + 10)]);
     if (e.type === 'VERTEX' || e.type === 'CIRCLE') return [[num(e, 10), num(e, 20)]];
     return [];
   };
@@ -136,5 +140,70 @@ describe('DXF blocks', () => {
   it('draws the inverter, whose symbol stands in a transformed group', () => {
     const d: DiagramFile = { version: '1', elements: [{ id: 'U1', kind: 'inverter' }], layout: { U1: { at: [0, 0] } } };
     expect(section(buildExportDxf(compile(d)), 'ENTITIES').filter((e) => e.type === 'POLYLINE').length).toBeGreaterThan(1);
+  });
+
+  it('writes text as high as its capitals, everywhere', () => {
+    const d: DiagramFile = {
+      version: '1',
+      elements: [{ id: 'V1', kind: 'voltmeter', name: 'V1' }, { id: 'V2', kind: 'voltmeter', name: '进线' }],
+      layout: { V1: { at: [0, 0] }, V2: { at: [100, 0] } },
+    };
+    const dxf = buildExportDxf(compile(d), {
+      blocks: true,
+      labelFontSize: 10,
+      annotations: [
+        { id: 'n', type: 'text', at: [0, 100], text: 'Note', fontSize: 20 },
+        { id: 't', type: 'table', at: [0, 200], colWidths: [80], rowHeights: [30], cells: [['Cell']], fontSize: 12 } as never,
+      ],
+    });
+    const heights = Object.fromEntries(
+      section(dxf, 'ENTITIES').filter((e) => e.type === 'TEXT' || e.type === 'ATTRIB').map((e) => [get(e, 1), num(e, 40)]),
+    );
+    expect(heights.V1).toBeCloseTo(7.16, 3);
+    // SimSun, whose capitals are lower.
+    expect(heights['\\U+8FDB\\U+7EBF']).toBeCloseTo(6.84, 3);
+    expect(heights.Note).toBeCloseTo(14.32, 3);
+    expect(heights.Cell).toBeCloseTo(8.592, 3);
+    const note = section(dxf, 'ENTITIES').find((e) => get(e, 1) === 'Note')!;
+    expect(num(note, 20)).toBeCloseTo(-117, 3);
+  });
+
+  it('fills what the drawing fills', () => {
+    const d: DiagramFile = { version: '1', elements: [{ id: 'L1', kind: 'load' }], layout: { L1: { at: [0, 0] } } };
+    const line = { id: 'a', type: 'line', at: [0, 100], points: [[0, 0], [50, 0]], arrow: 'both' } as never;
+    const dxf = blocksOf(d, { annotations: [line] });
+    expect(section(dxf, 'BLOCKS').filter((e) => e.type === 'SOLID')).toHaveLength(1);
+    expect(section(dxf, 'ENTITIES').filter((e) => e.type === 'SOLID')).toHaveLength(2);
+    const open: DiagramFile = { version: '1', elements: [{ id: 'D1', kind: 'pv' }], layout: { D1: { at: [0, 0] } } };
+    expect(section(blocksOf(open), 'BLOCKS').some((e) => e.type === 'SOLID' && num(e, 10) > 1000)).toBe(false);
+  });
+
+  it.each(['sld', 'circuit'] as const)('has the connection dots of the SVG, no more and no fewer: %s', (diagramType) => {
+    // J1 joins three wires; at J2 one passes through; w5 crosses w1 unconnected.
+    const d = {
+      version: '1',
+      meta: { diagramType },
+      elements: ['A', 'B', 'C', 'D', 'E', 'F'].map((id) => ({ id, kind: 'breaker' })),
+      layout: { A: { at: [0, 0] }, B: { at: [0, 300] }, C: { at: [200, 300] }, D: { at: [400, 300] }, E: { at: [100, 0] }, F: { at: [100, 300] } },
+      junctions: [{ id: 'J1', layout: { at: [0, 150] } }, { id: 'J2', layout: { at: [300, 150] } }],
+      wires: [
+        { id: 'w1', ends: ['A.t2', 'J1'] }, { id: 'w2', ends: ['J1', 'B.t1'] }, { id: 'w3', ends: ['J1', 'C.t1'] },
+        { id: 'w4', ends: ['J2', 'D.t1'] }, { id: 'w5', ends: ['E.t2', 'F.t1'] }, { id: 'w6', ends: ['C.t1', 'J2'] },
+      ],
+    } as unknown as DiagramFile;
+    const m = compile(d);
+    const svg = [...buildExportSvg(m).matchAll(/<circle(?: id="[^"]*")? cx="([^"]+)" cy="([^"]+)" r="3.5" fill="black"/g)].map((x) => `${Number(x[1])} ${Number(x[2])}`);
+    const list = section(buildExportDxf(m, { blocks: true }), 'ENTITIES');
+    const dxf = list.flatMap((e, i) => {
+      if (e.type !== 'POLYLINE' || get(e, 40) === undefined) return [];
+      expect(get(e, 8)).toBe('WIRES');
+      const [a, b] = [list[i + 1], list[i + 2]];
+      // Two half circles as wide as they are far apart: filled, 3.5 in radius.
+      expect(num(b, 10) - num(a, 10) + num(e, 40)).toBeCloseTo(7, 6);
+      return `${(num(a, 10) + num(b, 10)) / 2} ${-num(a, 20) || 0}`;
+    });
+    expect(svg).toContain('0 150');
+    expect(svg).not.toContain('300 150');
+    expect(dxf.sort()).toEqual(svg.sort());
   });
 });

@@ -70,7 +70,7 @@ import {
 import { normalizePath } from '../model/wire-path';
 import { arrange, type ArrangeOp } from './arrange';
 import { autoArranged } from './auto-arrange';
-import { busReaching, duplicateOffset, pasteOffset, withCopies, type ClipboardData, type Copied } from './copies';
+import { beside, busReaching, duplicateOffset, pasteOffset, withCopies, type ClipboardData, type Copied } from './copies';
 import { keepPlaces } from './keep-places';
 import { withKind, type KindChange } from './replace-kind';
 import { showEditedBus } from './bus-label';
@@ -104,6 +104,7 @@ import { familyOf } from '../lib/kind-families';
 import { endOwner, translateManualWirePaths } from './group-move';
 import { planSheetFit, sheetContentBox, type PrintPlan } from '../lib/print-check';
 import { withJunction, withMergedJunction, withNewWire, withWireEnd, type WireEndSpec } from './connect-wire';
+import { crossingAt } from './crossing';
 import { connectTouchingPins } from './touching-pins';
 import { pruneOrphanedJunctions } from './prune-junctions';
 import { pruneStaleLayout } from '../model/stale-layout';
@@ -828,6 +829,13 @@ function withSheetMoved(d: DiagramFile, internal: InternalModel, id: string, [dx
   };
 }
 
+/** What a copy of the selection takes: with an enclosure, what is in it, as
+ *  when it is moved. */
+const toCopy = (s: Pick<EditorState, 'diagram' | 'internal' | 'selection' | 'selectedAnnotations'>) =>
+  ENCLOSURE_CARRIES
+    ? withCarried(s.diagram, s.internal, s.selection, s.selectedAnnotations)
+    : { elements: s.selection, annotations: s.selectedAnnotations };
+
 /** The selection as a clipboard; null when nothing that can be copied is
  *  selected. */
 function snapshot(
@@ -1254,8 +1262,16 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   setEditingAnnotation: (id) =>
     set({
       editingAnnotation: id,
-      selectedAnnotations: id ? [id] : get().selectedAnnotations,
-      editingElement: id ? null : get().editingElement,
+      ...(id
+        ? {
+            selectedAnnotations: [id],
+            selection: [],
+            selectedWire: null,
+            selectedNode: null,
+            selectedSheet: null,
+            editingElement: null,
+          }
+        : {}),
       // Cell targeting is per-edit-session; the caller re-sets it when
       // entering a table cell right after this.
       editingCell: null,
@@ -1274,8 +1290,9 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     }),
 
   copySelection: () => {
-    const { selection, selectedAnnotations, diagram, internal } = get();
-    const clipboard = snapshot(diagram, internal, selection, selectedAnnotations);
+    const { diagram, internal } = get();
+    const { elements, annotations } = toCopy(get());
+    const clipboard = snapshot(diagram, internal, elements, annotations);
     if (clipboard) set({ clipboard, clipboardPasteIndex: 0 });
   },
 
@@ -1283,6 +1300,10 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     const { selection, selectedAnnotations } = get();
     if (selection.length === 0 && selectedAnnotations.length === 0) return false;
     get().copySelection();
+    // All that went on the clipboard goes: left behind, the devices of an
+    // enclosure would be there twice after a paste.
+    const { elements, annotations } = toCopy(get());
+    get().setSelection(elements, annotations);
     return get().deleteSelection();
   },
 
@@ -1293,13 +1314,14 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     const step = clipboardPasteIndex + 1;
     const by: [number, number] = opts?.at
       ? pasteOffset(clipboard, diagram, internal, opts.at, opts.grid ?? 10, opts.pointed)
-      : [PASTE_OFFSET * step, PASTE_OFFSET * step];
+      : beside(clipboard, diagram, internal, [PASTE_OFFSET * step, PASTE_OFFSET * step]);
     put(clipboard, by);
     set({ clipboardPasteIndex: step });
   },
 
   duplicateSelection: () => {
-    const { selection, selectedAnnotations, diagram, internal } = get();
+    const { diagram, internal } = get();
+    const { elements: selection, annotations: selectedAnnotations } = toCopy(get());
     const clip = snapshot(diagram, internal, selection, selectedAnnotations);
     if (!clip) return;
     // The copy the last duplicate made, still selected. If it was moved since,
@@ -1717,7 +1739,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         layout: { ...(d.layout ?? {}), [id]: { at } },
       };
     });
-    set({ selection: [id] });
+    get().setSelection([id]);
     return id;
   },
 
@@ -1735,12 +1757,18 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         buses: [...(d.buses ?? []), bus],
       };
     });
-    set({ selection: [id] });
+    get().setSelection([id]);
     return id;
   },
 
   addJunction: (at, onWire) => {
-    const { diagram, id } = withJunction(get().diagram, onWire ? { onWire, at } : { junctionAt: at });
+    // On a crossing it joins every wire there: that is what a dot on it says.
+    const cross = onWire ? crossingAt(get().internal, onWire, at) : null;
+    const { diagram, id } = withJunction(
+      get().diagram,
+      onWire ? { onWire, at: cross?.at ?? at } : { junctionAt: at },
+      cross?.others,
+    );
     get().dispatch(() => diagram);
     get().setSelection([id]);
     return id;
@@ -2004,7 +2032,15 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   },
 
   connectWire: (from, to, opts) => {
-    get().dispatch((d) => withNewWire(d, from, to, opts).diagram);
+    let made: WireId | null = null;
+    get().dispatch((d) => {
+      const next = withNewWire(d, from, to, opts);
+      made = next.wireId;
+      return next.diagram;
+    });
+    // Like anything else a tool has drawn. A wire pulled from what is selected
+    // leaves that selected, for the next one.
+    if (made && get().activeTool === 'wire') get().setSelectedWire(made);
   },
 
   reconnectWire: (id, k, to) => {

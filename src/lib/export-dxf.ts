@@ -16,11 +16,11 @@
  *   free annotation → TEXT (one per line)
  *   element label   → TEXT (one per line, ID + showOnCanvas params)
  *   wire label      → TEXT (mid-wire, phase designation etc.)
+ *   connection dot  → filled donut POLYLINE (layer WIRES)
  *
  * Circuit diagrams only (`diagramType: 'circuit'`):
  *   pin designation → TEXT (layer LABELS, beside each terminal)
  *   rail (bus) name → TEXT (layer LABELS, at the start of the rail)
- *   solder dot      → filled donut POLYLINE (layer WIRES)
  *
  *   PE (green-yellow) wire → green POLYLINE + yellow (ACI 2) dash LINEs
  *
@@ -35,6 +35,13 @@
  * Y is flipped to CAD convention (Y up). 4 layers: WIRES, ELEMENTS, LABELS,
  * ANNOTATIONS — plus SHEETS, declared only when the drawing has sheets, so a
  * sheet-less file is byte-for-byte what it was before sheets existed.
+ *
+ * Text heights: a font size counts the whole letter with its white space, a DXF
+ * text height only its capitals. `capHeight` converts, so text is as tall and as
+ * long as in the other exports.
+ *
+ * What the drawing fills with ink is filled here as well, with SOLIDs under the
+ * outline.
  *
  * `region` exports one sheet: whole objects (a wire, a symbol with its
  * labels, an annotation, a frame) are kept when their bounds touch the region
@@ -78,7 +85,8 @@ import {
 } from './annotation-geom';
 import { dxfColor } from './colors';
 import {
-  circuitSolderDots,
+  CONNECTION_DOT_R,
+  connectionDots,
   pinLabelFontSize,
   placeBusNames,
   placePinLabels,
@@ -147,8 +155,6 @@ const ANNOTATION_LINE_HEIGHT = 1.25;
 const TEXT_FONT_SIZE_DEFAULT = 6;
 /** ACI 2 — the yellow of a PE conductor's stripes. */
 const ACI_YELLOW = 2;
-/** Solder-dot radius, as in the SVG export. */
-const DOT_RADIUS = 3.5;
 
 export function buildExportDxf(
   model: InternalModel,
@@ -238,15 +244,10 @@ export function buildExportDxf(
   }
   w.setColor(undefined);
 
-  // Solder dots — circuit diagrams only. (Single-line DXF has never carried
-  // junction dots, and keeps not doing so.)
-  if (model.diagramType === 'circuit') {
-    const dots: [number, number][] = [];
-    for (const rj of model.junctions.values()) if (rj.degree >= 3) dots.push(rj.world);
-    dots.push(...circuitSolderDots(model));
-    for (const d of dots) {
-      if (keep(pointsBox([d]))) w.dot(LAYER_WIRES, worldToDxf(d), DOT_RADIUS);
-    }
+  // Connection dots, those of the SVG export: without one, a connection reads
+  // as a crossover.
+  for (const { at } of connectionDots(model)) {
+    if (keep(pointsBox([at]))) w.dot(LAYER_WIRES, worldToDxf(at), CONNECTION_DOT_R);
   }
 
   // Buses (drawn after wires so a busbar sits on top of its taps).
@@ -348,7 +349,7 @@ export function buildExportDxf(
         if (e.label) {
           const p = worldToDxf([
             e.at[0] + RECT_LABEL_PAD,
-            e.at[1] + RECT_LABEL_PAD + ANN_FONT_SIZE,
+            e.at[1] + RECT_LABEL_PAD + ANN_FONT_SIZE * 0.85,
           ]);
           w.text(LAYER_ANNOTATIONS, p, e.label, ANN_FONT_SIZE, 0, false);
         }
@@ -402,7 +403,7 @@ export function buildExportDxf(
         if (r.label) {
           const p = worldToDxf([
             x + RECT_LABEL_PAD,
-            y + RECT_LABEL_PAD + ANN_FONT_SIZE,
+            y + RECT_LABEL_PAD + ANN_FONT_SIZE * 0.85,
           ]);
           w.text(LAYER_ANNOTATIONS, p, r.label, ANN_FONT_SIZE, 0, false);
         }
@@ -415,6 +416,7 @@ export function buildExportDxf(
         w.polyline(LAYER_ANNOTATIONS, pts.map(worldToDxf), false);
         for (const tri of lineArrowHeads(pts, l.arrow)) {
           w.polyline(LAYER_ANNOTATIONS, tri.map(worldToDxf), true);
+          w.fill(LAYER_ANNOTATIONS, tri.map(worldToDxf));
         }
         break;
       }
@@ -472,11 +474,9 @@ export function buildExportDxf(
         for (let i = 0; i < lines.length; i++) {
           const [x, y] = worldToDxf([
             tx.at[0],
-            tx.at[1] + (i + 1) * fs * ANNOTATION_LINE_HEIGHT,
+            tx.at[1] + fs * 0.85 + i * fs * ANNOTATION_LINE_HEIGHT,
           ]);
-          // SVG `<text y>` is the baseline; the canvas annotation layer
-          // paints the first line at `at.y + fs` and steps by fs*1.25. We
-          // mimic that so DXF placement matches what users see on canvas.
+          // The baseline of each line, as in the SVG export.
           w.text(LAYER_ANNOTATIONS, [x, y], lines[i], fs, 0, false);
         }
         break;
@@ -769,6 +769,7 @@ function emitPoly(
   if (pts.length < 2) return;
   const out = pts.map((p) => worldToDxf(localToWorld(p, place)));
   w.polyline(w.symbolLayer, out, closed);
+  if (isInked(el)) w.fill(w.symbolLayer, out);
 }
 
 function emitRect(
@@ -788,6 +789,7 @@ function emitRect(
   ];
   const out = corners.map((p) => worldToDxf(localToWorld(p, place)));
   w.polyline(w.symbolLayer, out, true);
+  if (isInked(el)) w.fill(w.symbolLayer, out);
 }
 
 function emitCircle(
@@ -800,6 +802,7 @@ function emitCircle(
   const r = numAttr(el, 'r');
   const center = worldToDxf(localToWorld([cx, cy], place));
   w.circle(w.symbolLayer, center, r * frameScale(place));
+  if (isInked(el)) w.dot(w.symbolLayer, center, r * frameScale(place));
 }
 
 function emitEllipse(
@@ -813,9 +816,10 @@ function emitEllipse(
   const ry = numAttr(el, 'ry');
   if (Math.abs(rx - ry) < 1e-6) {
     emitCircleRaw(w, cx, cy, rx, place);
+    if (isInked(el)) w.dot(w.symbolLayer, worldToDxf(localToWorld([cx, cy], place)), rx * frameScale(place));
     return;
   }
-  sampleEllipse(w, cx, cy, rx, ry, place);
+  sampleEllipse(w, cx, cy, rx, ry, place, isInked(el));
 }
 
 function emitCircleRaw(
@@ -836,6 +840,7 @@ function sampleEllipse(
   rx: number,
   ry: number,
   place: Frame,
+  inked: boolean,
 ): void {
   const pts: [number, number][] = [];
   for (let i = 0; i < ELLIPSE_SAMPLES; i++) {
@@ -847,6 +852,7 @@ function sampleEllipse(
     );
   }
   w.polyline(w.symbolLayer, pts, true);
+  if (inked) w.fill(w.symbolLayer, pts);
 }
 
 function emitText(
@@ -855,13 +861,18 @@ function emitText(
   place: Frame,
 ): void {
   const x = numAttr(el, 'x');
-  const y = numAttr(el, 'y');
   // Size and anchor inherit, as in SVG (a symbol may set them on a group).
   const fs =
     parseFloat(el.closest('[font-size]')?.getAttribute('font-size') ?? '') ||
     TEXT_FONT_SIZE_DEFAULT;
   const txt = (el.textContent ?? '').trim();
   if (!txt) return;
+  // The baseline, also of text that is given by its middle or top.
+  const by = /^(middle|central)$/.exec(el.closest('[dominant-baseline]')?.getAttribute('dominant-baseline') ?? '')
+    ? (capHeight(txt) * fs) / 2
+    : 0;
+  const dy = el.getAttribute('dy') ?? '';
+  const y = numAttr(el, 'y') + (parseFloat(dy) || 0) * (/em\s*$/.test(dy) ? fs : 1) + by;
   const p = worldToDxf(localToWorld([x, y], place));
   const authored = el.closest('[text-anchor]')?.getAttribute('text-anchor');
   const anchor: 'start' | 'middle' | 'end' =
@@ -888,6 +899,18 @@ function emitText(
   w.text(w.symbolLayer, p, txt, fs * frameScale(place), place.rot, false, halign);
 }
 
+/** Whether the drawing fills this shape with ink. A pale fill is background:
+ *  a solid of it would hide what lies on it. */
+function isInked(el: Element): boolean {
+  const own = (name: string) => el.closest(`[${name}]`)?.getAttribute(name)?.trim().toLowerCase();
+  if (Number(own('fill-opacity') ?? 1) < 0.5) return false;
+  const fill = own('fill') ?? 'black';
+  const hex = /^#([\da-f]{3}|[\da-f]{6})$/.exec(fill)?.[1];
+  if (!hex) return !/^(none|transparent|white|url|rgba?)/.test(fill);
+  const [r, g, b] = (hex.length === 3 ? [...hex].map((c) => c + c) : hex.match(/../g)!).map((c) => parseInt(c, 16));
+  return 0.3 * r + 0.59 * g + 0.11 * b < 128;
+}
+
 // -----------------------------------------------------------------------------
 // SVG path (M / A subset) → sampled POLYLINE
 // -----------------------------------------------------------------------------
@@ -905,11 +928,9 @@ function emitPath(
   let buffer: [number, number][] = [];
   const flush = () => {
     if (buffer.length >= 2) {
-      w.polyline(
-        w.symbolLayer,
-        buffer.map((p) => worldToDxf(localToWorld(p, place))),
-        false,
-      );
+      const out = buffer.map((p) => worldToDxf(localToWorld(p, place)));
+      w.polyline(w.symbolLayer, out, false);
+      if (isInked(el)) w.fill(w.symbolLayer, out);
     }
     buffer = [];
   };
@@ -1082,7 +1103,38 @@ function symbolBox(viewBox: string, place: ResolvedPlacement): Box {
   );
 }
 
-function worldToDxf(p: [number, number]): [number, number] {
+/** A filled outline as triangles. */
+function triangles(points: [number, number][]): [number, number][][] {
+  const same = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9;
+  const pts = points.filter((p, i) => !same(p, points[(i + 1) % points.length]));
+  // An outline that comes back to a corner is two outlines.
+  for (let i = 0; i < pts.length; i++) {
+    const j = pts.findIndex((p, n) => n > i && same(p, pts[i]));
+    if (j > 0) return [...triangles(pts.slice(i, j)), ...triangles([...pts.slice(0, i), ...pts.slice(j)])];
+  }
+  const cross = (a: [number, number], b: [number, number], c: [number, number]) =>
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const area = pts.reduce((s, p, i) => s + p[0] * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * p[1], 0);
+  if (pts.length < 3 || Math.abs(area) < 1e-9) return [];
+  const rest = area > 0 ? pts : [...pts].reverse();
+  const out: [number, number][][] = [];
+  while (rest.length > 2) {
+    const ear = rest.findIndex((b, i) => {
+      const [a, c] = [rest[(i + rest.length - 1) % rest.length], rest[(i + 1) % rest.length]];
+      return (
+        cross(a, b, c) >= 0 &&
+        !rest.some((p) => p !== a && p !== b && p !== c && cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0)
+      );
+    });
+    if (ear < 0) break; // it crosses itself: the outline has to do
+    const t = [rest[(ear + rest.length - 1) % rest.length], rest[ear], rest[(ear + 1) % rest.length]];
+    if (cross(t[0], t[1], t[2]) > 1e-9) out.push(t);
+    rest.splice(ear, 1);
+  }
+  return out;
+}
+
+function worldToDxf(p: readonly [number, number]): [number, number] {
   return [p[0], -p[1]];
 }
 
@@ -1339,16 +1391,16 @@ class DxfWriter {
     this.g(8, layer);
   }
 
-  attdef(layer: string, p: [number, number], tag: string, height: number, halign: HAlign, hidden: boolean): void {
+  attdef(layer: string, p: [number, number], tag: string, fontSize: number, halign: HAlign, hidden: boolean): void {
     const ink = this.setColor(undefined);
-    this.attribute('ATTDEF', layer, p, tag, '', height, halign, hidden);
+    this.attribute('ATTDEF', layer, p, tag, '', fontSize, halign, hidden);
     this.setColor(ink);
   }
-  attrib(layer: string, p: [number, number], tag: string, value: string, height: number, halign: HAlign, hidden: boolean): void {
-    this.attribute('ATTRIB', layer, p, tag, value, height, halign, hidden);
+  attrib(layer: string, p: [number, number], tag: string, value: string, fontSize: number, halign: HAlign, hidden: boolean): void {
+    this.attribute('ATTRIB', layer, p, tag, value, fontSize, halign, hidden);
     if (hidden) return;
     this.track(p[0], p[1]);
-    this.track(p[0], p[1] + height);
+    this.track(p[0], p[1] + fontSize * capHeight(value));
   }
   private attribute(
     type: 'ATTDEF' | 'ATTRIB',
@@ -1356,7 +1408,7 @@ class DxfWriter {
     p: [number, number],
     tag: string,
     value: string,
-    height: number,
+    fontSize: number,
     halign: HAlign,
     hidden: boolean,
   ): void {
@@ -1366,7 +1418,7 @@ class DxfWriter {
     this.g(10, p[0]);
     this.g(20, p[1]);
     this.g(30, 0);
-    this.g(40, height);
+    this.g(40, fontSize * capHeight(value));
     this.g(1, sanitizeText(value));
     if (type === 'ATTDEF') this.g(3, tag);
     this.g(2, tag);
@@ -1448,6 +1500,21 @@ class DxfWriter {
     this.track(center[0] + radius, center[1] + radius);
   }
 
+  /** A filled outline. R12 fills triangles. */
+  fill(layer: string, outline: [number, number][]): void {
+    for (const [a, b, c] of triangles(outline)) {
+      this.g(0, 'SOLID');
+      this.g(8, layer);
+      this.color();
+      // Three corners: the fourth repeats the third.
+      [a, b, c, c].forEach(([x, y], i) => {
+        this.g(10 + i, x);
+        this.g(20 + i, y);
+        this.g(30 + i, 0);
+      });
+    }
+  }
+
   /**
    * A filled dot, written the way AutoCAD's own DONUT command writes one: a
    * closed two-vertex POLYLINE of half-circle bulges whose width equals its
@@ -1484,13 +1551,14 @@ class DxfWriter {
     layer: string,
     p: [number, number],
     text: string,
-    height: number,
+    fontSize: number,
     rotationDeg: number,
     mirrorX: boolean,
     halign: 'start' | 'middle' | 'end' = 'start',
     /** `top`: the text hangs below `p` (group 73 = 3) instead of standing on it. */
     valign: 'baseline' | 'top' = 'baseline',
   ): void {
+    const height = fontSize * capHeight(text);
     this.g(0, 'TEXT');
     this.g(8, layer);
     this.color();
@@ -1526,6 +1594,10 @@ const TEXT_STYLES = [
 ] as const;
 /** Han, kana, Hangul, CJK punctuation and full-width forms. */
 const CJK = /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/;
+
+/** Height of a capital, in font sizes, of the font its text is set in: Arial, or
+ *  SimSun. A DXF text height is that of the capitals. */
+const capHeight = (text: string): number => (CJK.test(text) ? 0.684 : 0.716);
 
 function sanitizeText(s: string): string {
   // DXF group code 1 fields are line-delimited; strip newlines so a multi-line

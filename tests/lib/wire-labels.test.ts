@@ -222,10 +222,11 @@ describe('export DXF', () => {
     // canvas would be the same class of bug the shared placement modules exist
     // to prevent. Out-of-range values clamp here too.
     const model = compile(wireBetween([0, 100], [200, 100], 'L1'));
-    expect(dxfTextHeight(buildExportDxf(model), 'L1')).toBe(LABEL_FONT_SIZE);
-    expect(dxfTextHeight(buildExportDxf(model, { labelFontSize: 14 }), 'L1')).toBe(14);
-    expect(dxfTextHeight(buildExportDxf(model, { labelFontSize: 900 }), 'L1')).toBe(
-      LABEL_FONT_SIZE_MAX,
+    expect(dxfTextHeight(buildExportDxf(model), 'L1')).toBeCloseTo(LABEL_FONT_SIZE * 0.716, 6);
+    expect(dxfTextHeight(buildExportDxf(model, { labelFontSize: 14 }), 'L1')).toBeCloseTo(14 * 0.716, 6);
+    expect(dxfTextHeight(buildExportDxf(model, { labelFontSize: 900 }), 'L1')).toBeCloseTo(
+      LABEL_FONT_SIZE_MAX * 0.716,
+      6,
     );
   });
 });

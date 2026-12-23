@@ -399,3 +399,26 @@ export function stripeSegments(path: readonly (readonly [number, number])[], das
 function round(n: number): number {
   return Math.round(n * 100) / 100;
 }
+
+/** Radius of a connection dot in the exports. */
+export const CONNECTION_DOT_R = 3.5;
+
+/**
+ * Whether a junction with this many conductors on it is drawn as a dot, on the
+ * canvas and in every export: where 3+ meet, and where there is none at all
+ * (somebody put it there, and no line says so). A corner, a pass-through or
+ * the loose end of a wire gets none.
+ */
+export const showsDot = (degree: number): boolean => degree >= 3 || degree === 0;
+
+/**
+ * Every connection dot an export draws, for all formats: the junctions that
+ * show one, and on circuit diagrams the T at a pin and the tap off a bus.
+ */
+export function connectionDots(model: InternalModel): { id?: string; at: readonly [number, number] }[] {
+  const junctions = [...model.junctions.values()].filter((j) => showsDot(j.degree));
+  return [
+    ...junctions.map((j) => ({ id: j.junction.id, at: j.world })),
+    ...circuitSolderDots(model).map((at) => ({ at })),
+  ];
+}
