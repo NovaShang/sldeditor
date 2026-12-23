@@ -27,6 +27,7 @@ import { OneLineEditor, type OneLineEditorProps } from 'sldeditor';
 | `diagram` | `DiagramFile?` | Initial state. **Only seeded if the store is empty** — preserves in-progress work across remounts. Use the store directly to force-replace. |
 | `locale` | `'en' \| 'zh'?` | Force UI language. Falls back to localStorage / `navigator.language`. |
 | `theme` | `'light' \| 'dark'?` | Force color mode. Falls back to localStorage / `prefers-color-scheme`. Applied via the `dark` class on `<html>`. |
+| `projectName` | `string?` | What the host calls the project. A new first sheet starts with it in the title block; never written over a project name that is there. |
 | `printDrawing` | `boolean?` | Default `true`: the browser's Print (Ctrl/Cmd+P) prints the drawing, one page per sheet at its paper size, or fitted to one page when it has no sheets. Applies only while the editor fills at least 60 % of the window, so an editor inside an article does not take over printing that article. `false` leaves printing to you. |
 
 ---
@@ -327,9 +328,9 @@ const mmPerUnit = Math.min(pageWidthMm / drawingWidth, pageHeightMm / drawingHei
 const { small, labelMm, overlaps } = checkPrint(diagram, internal, mmPerUnit);
 
 if (small || overlaps.length > 0) {
-  const plan = advisePrint(diagram, internal);           // smallest paper that reads, A4 upwards
+  const plan = advisePrint(diagram, internal);           // smallest paper that reads, A4 upwards ('letter' as third argument: US sizes)
   if (plan) applyPrintPlan(plan);                        // when the user accepts; one undo step
-  // null: no paper up to A1 is large enough, the drawing needs several sheets
+  // null: not even the largest paper of the series is enough, the drawing needs several sheets
 }
 ```
 
@@ -340,6 +341,10 @@ if (small || overlaps.length > 0) {
 | `useEditorStore.getState().applyPrintPlan(plan, sheetId?)` | Changes that sheet, or adds one, and sets the label size. Returns the sheet's id. |
 
 For a drawing that has sheets, pass the sheet as the last argument and `MM_PER_UNIT / (sheet.scale ?? 1)` as `mmPerUnit`.
+
+### DXF with blocks
+
+`buildExportDxf(model, { blocks: true })` writes one block per symbol kind and one insert per device. The label lines are attributes (`NAME`, then a tag per rating such as `IN`); values the label leaves out are invisible attributes. Block content is on layer 0, colour BYBLOCK, so it follows the insert. Without `blocks` symbols are loose lines and texts.
 
 ---
 

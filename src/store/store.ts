@@ -78,7 +78,9 @@ import { showEditedBus } from './bus-label';
 import { DELETE_CLOSES_WIRE, healSeries } from './series';
 import { annotationKind, clampSymbolScale } from '../model';
 import { numberWiresByPotential } from '../model/wire-numbers';
-import { isCircuitDiagram } from '../model/diagram-type';
+import { diagramTypeOf, isCircuitDiagram } from '../model/diagram-type';
+import { useHostActions } from '../hooks/use-host-actions';
+import { t } from '../i18n';
 import {
   SHEET_GAP_MM,
   UNITS_PER_MM,
@@ -745,17 +747,38 @@ function drawingBox(
   return Number.isFinite(b.minX) && b.maxX > b.minX ? b : null;
 }
 
-/** What a new sheet's title block starts with: the drawing's own title and
- *  today's date. Both are ordinary text, there to be changed. */
-function newSheetFields(d: DiagramFile): Pick<Sheet, 'title' | 'date'> {
-  const title = d.meta?.title?.trim();
+/** The text fields of a sheet: empty text clears them. */
+const SHEET_TEXT = ['title', 'number', 'date', 'scaleText', 'sheetNo'] as const;
+
+/** Today as the title block writes it. */
+export function today(): string {
   const now = new Date();
   const two = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+/** The document with a new sheet, its title block filled with what is certain:
+ *  the project (the host knows its name), what the drawing is called or is,
+ *  today's date and that a schematic has no scale. All of it is ordinary text,
+ *  there to be changed. */
+function withNewSheet(d: DiagramFile, sheet: Sheet): DiagramFile {
+  const tb = d.meta?.titleBlock;
+  const project = tb?.project ?? useHostActions.getState().projectName?.trim();
+  const named = d.meta?.title?.trim();
+  const title =
+    named && named !== project ? named : t(diagramTypeOf(d) === 'circuit' ? 'sheet.titleCircuit' : 'sheet.titleSld');
+  const filled: Sheet = { ...sheet, title, date: today(), scaleText: t('sheet.scaleNone') };
   return {
-    ...(title ? { title } : {}),
-    date: `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`,
+    ...d,
+    sheets: [...(d.sheets ?? []), filled],
+    // The look of sheets that are there already is not this one's business.
+    ...(d.sheets?.length ? {} : { meta: { ...d.meta, titleBlock: { ...tb, ...(project ? { project } : {}), fit: true } } }),
   };
 }
+
+/** From its first edit on, a title block sets long text to fit its cell. */
+const withFittedTitleBlock = (d: DiagramFile): DiagramFile =>
+  d.meta?.titleBlock?.fit ? d : { ...d, meta: { ...d.meta, titleBlock: { ...d.meta?.titleBlock, fit: true } } };
 
 /** The wires on one electrical node: what `deleteSelectedNode` takes away,
  *  and the count the right-click menu announces before it does. */
@@ -1770,7 +1793,6 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         orientation,
         at: [Math.round(r.x + r.w + SHEET_GAP_MM * UNITS_PER_MM * scale), Math.round(r.y)],
         ...(scale !== 1 ? { scale } : {}),
-        ...newSheetFields(diagram),
       };
     } else {
       // First page: frame what is already drawn, enlarging the frame (never
@@ -1778,21 +1800,24 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
       const box = drawingBox(diagram, internal);
       const scale = box ? fitScale(box.maxX - box.minX, box.maxY - box.minY, paper, orientation) : 1;
       const at = sheetAroundBox(box ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 }, paper, orientation, scale);
-      sheet = { id, paper, orientation, at, ...(scale !== 1 ? { scale } : {}), ...newSheetFields(diagram) };
+      sheet = { id, paper, orientation, at, ...(scale !== 1 ? { scale } : {}) };
     }
-    get().dispatch((d) => ({ ...d, sheets: [...(d.sheets ?? []), sheet] }));
+    get().dispatch((d) => withNewSheet(d, sheet));
     get().setSelectedSheet(id);
     return id;
   },
 
   updateSheet: (id, patch) => {
-    get().dispatch((d) => ({
+    const text = SHEET_TEXT.some((k) => k in patch);
+    get().dispatch((old) => {
+      const d = text ? withFittedTitleBlock(old) : old;
+      return {
       ...d,
       sheets: (d.sheets ?? []).map((sh) => {
         if (sh.id !== id) return sh;
         const next: Sheet = { ...sh, ...patch, id };
         // Empty text clears the field rather than storing "".
-        for (const k of ['title', 'number', 'date', 'scaleText'] as const) {
+        for (const k of SHEET_TEXT) {
           if (next[k] === '' || next[k] === undefined) delete next[k];
         }
         if (next.scale !== undefined) {
@@ -1802,7 +1827,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         }
         return next;
       }),
-    }));
+      };
+    });
   },
 
   removeSheet: (id, contents = 'keep') => {
@@ -1860,15 +1886,30 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     const scope = sheets.length === 1 ? null : sheet;
     const paper = opts?.paper ?? sheet.paper;
     const current = diagram.meta?.labelFontSize ?? DEFAULT_LABEL_FONT;
-    const fit = planSheetFit(diagram, internal, scope, {
+    const planned = planSheetFit(diagram, internal, scope, {
       paper,
       orientation: opts?.orientation ?? sheet.orientation,
       prefer: sheet.orientation,
       labelFontSize: current,
       labels: opts?.labels,
     });
-    if (!fit) return null;
-    const labelFontSize = fit.labelFontSize;
+    if (!planned) return null;
+    const { labelFontSize } = planned;
+    // Larger labels may step aside for each other: the frame goes round them
+    // where they will be.
+    const grown =
+      labelFontSize === undefined
+        ? null
+        : edited(diagram, internal, (d) => ({ ...d, meta: { ...d.meta, labelFontSize } }));
+    const fit = {
+      ...planned,
+      ...(grown &&
+        planSheetFit(grown.diagram, grown.internal, scope, {
+          paper,
+          orientation: planned.orientation,
+          labelFontSize: labelFontSize!,
+        })),
+    };
     get().dispatch((d) => {
       const next: DiagramFile = {
         ...d,
@@ -1898,7 +1939,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     const id = old?.id ?? nextSheetId(sheets);
     get().dispatch((d) => {
       const next: Sheet = {
-        ...(old ?? { id, ...newSheetFields(d) }),
+        ...(old ?? { id }),
         paper: plan.paper,
         orientation: plan.orientation,
         at: plan.at,
@@ -1907,11 +1948,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
       if (next.scale === 1) delete next.scale;
       const meta: DiagramMeta = { ...d.meta, labelFontSize: plan.labelFontSize };
       if (plan.labelFontSize === DEFAULT_LABEL_FONT) delete meta.labelFontSize;
-      return {
-        ...d,
-        sheets: old ? (d.sheets ?? []).map((sh) => (sh.id === id ? next : sh)) : [...(d.sheets ?? []), next],
-        meta,
-      };
+      if (!old) return withNewSheet({ ...d, meta }, next);
+      return { ...d, sheets: (d.sheets ?? []).map((sh) => (sh.id === id ? next : sh)), meta };
     });
     get().setSelectedSheet(id);
     return id;
@@ -1920,7 +1958,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   updateTitleBlock: (patch) => {
     get().dispatch((d) => {
       // `labels` / `hidden` in a patch replace the whole setting, not merge.
-      const tb: TitleBlockShared = normalizeTitleBlockFields({ ...d.meta?.titleBlock, ...patch });
+      const text = Object.keys(patch).some((k) => k !== 'labels' && k !== 'hidden');
+      const tb: TitleBlockShared = normalizeTitleBlockFields({ ...d.meta?.titleBlock, ...patch, ...(text ? { fit: true } : {}) });
       for (const k of Object.keys(tb) as (keyof TitleBlockShared)[]) {
         if (!tb[k]) delete tb[k];
       }

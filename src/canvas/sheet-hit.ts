@@ -18,7 +18,7 @@ import type {
   ElementId,
   EnclosureAnnotation,
 } from '../model';
-import { sheetRect, type Sheet } from '../model/sheet';
+import { sheetRect, type Sheet, type TitleBlockCell } from '../model/sheet';
 
 /** The sheet whose border / title-block hit area is under the pointer. */
 export function hitSheet(target: EventTarget | null): string | null {
@@ -29,6 +29,12 @@ export function hitSheet(target: EventTarget | null): string | null {
   // into pointer events must not turn the paper into a click target.
   if (!target.closest('.ole-sheet-hit, .ole-sheet-title-hit')) return null;
   return target.closest('[data-sheet-id]')?.getAttribute('data-sheet-id') ?? null;
+}
+
+/** The value of the title block under the pointer. */
+export function hitTitleCell(target: EventTarget | null): TitleBlockCell | null {
+  if (!(target instanceof Element)) return null;
+  return (target.closest('.ole-sheet-cell')?.getAttribute('data-cell') as TitleBlockCell | null | undefined) ?? null;
 }
 
 /**

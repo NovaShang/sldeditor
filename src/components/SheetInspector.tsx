@@ -2,19 +2,20 @@
  * Right-panel inspector for a drawing sheet (图纸页): paper, frame scale,
  * how big the labels come out on paper, the title block, and page actions.
  *
- * The title block is filled in here, not on the canvas, because the old
- * annotation frame made users edit it cell by cell — and because half of it
- * (project, client, designer, checker) is the same on every sheet, which a
- * per-sheet table cannot express.
+ * The values of the title block can be typed on the sheet itself as well
+ * (`TitleCellEditor`); both save through `saveTitleValue`. Half of them
+ * (project, client, designer, checker, company) are the same on every sheet.
  */
 
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { InternalModel } from '../compiler/internal-model';
 import { targetBox } from '../health/present';
 import { useHostActions } from '../hooks/use-host-actions';
 import { useLocale, useT } from '../i18n';
 import { annotationBBox } from '../lib/annotation-geom';
 import { advisePrint, checkPrint } from '../lib/print-check';
+import { logoFromFile } from '../lib/logo-file';
+import { isRemembered, lastTime, recall, rememberLogo } from '../lib/title-memory';
 import { cn } from '../lib/utils';
 import {
   clampSheetScale,
@@ -25,21 +26,29 @@ import {
   NICE_SCALES,
   PAPER_LABEL,
   PAPER_ORDER,
+  paperSeries,
+  paperSeriesOrder,
+  paperSizeText,
+  printedSizeText,
   PRINT_TEXT_TARGET_MM,
   SHEET_OWN_FIELDS,
   SHEET_SHARED_FIELDS,
   sheetContentArea,
   sheetRect,
+  titleBlockLogo,
   TITLE_BLOCK_FIELDS,
   type DiagramFile,
   type PaperId,
   type Sheet,
   type SheetOrientation,
   type TitleBlockField,
+  type TitleBlockShared,
 } from '../model';
+import { sheetOfText } from '../i18n/sheet-labels';
 import { useEditorStore } from '../store';
 import { Field, SegRow, TextRow } from './property-fields';
 import { requestSheetDelete } from './sheet-delete';
+import { saveTitleValue } from './TitleCellEditor';
 
 type Box = { minX: number; minY: number; maxX: number; maxY: number };
 
@@ -125,9 +134,7 @@ export function SheetInspector({ sheetId }: { sheetId: string }) {
   const labelFont = diagram.meta?.labelFontSize ?? DEFAULT_LABEL_FONT;
   const mm = print.labelMm;
   const small = print.small;
-  // "1,2 mm" in German: a millimetre figure is read, not parsed.
-  const fmtMm = (v: number) =>
-    new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
+  const printed = (v: number) => printedSizeText(v, sheet.paper, locale);
   // At large enlargements even the biggest label size the editor allows is
   // too small on paper; then the button would do nothing, so don't offer it.
   const canEnlarge =
@@ -140,12 +147,24 @@ export function SheetInspector({ sheetId }: { sheetId: string }) {
 
   return (
     <div className="flex flex-col gap-2.5 overflow-y-auto px-3 py-3 text-xs">
-      <SegRow<PaperId>
-        label={t('sheet.paper')}
-        value={sheet.paper}
-        options={PAPER_ORDER.map((p) => ({ value: p, label: PAPER_LABEL[p] }))}
-        onChange={(paper) => st().updateSheet(sheet.id, { paper })}
-      />
+      <Field label={t('sheet.paper')}>
+        <select
+          aria-label={t('sheet.paper')}
+          value={sheet.paper}
+          onChange={(e) => st().updateSheet(sheet.id, { paper: e.target.value as PaperId })}
+          className="h-7 w-full min-w-0 rounded-md border border-border/60 bg-transparent px-1.5 text-[11px]"
+        >
+          {paperSeriesOrder(diagram).map((series) => (
+            <optgroup key={series} label={series.toUpperCase()}>
+              {PAPER_ORDER.filter((p) => paperSeries(p) === series).map((p) => (
+                <option key={p} value={p}>
+                  {PAPER_LABEL[p]} · {paperSizeText(p)}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </Field>
       <SegRow<SheetOrientation>
         label={t('sheet.orientation')}
         value={sheet.orientation}
@@ -178,10 +197,10 @@ export function SheetInspector({ sheetId }: { sheetId: string }) {
           the number is familiar before it ever turns amber. */}
       <div className="flex flex-col gap-1.5">
         <Note tone={small || collide ? 'warn' : 'quiet'}>
-          {t('sheet.textHeight', { mm: fmtMm(mm) })}
+          {t('sheet.textHeight', { size: printed(mm) })}
           {small && (
             <span className="mt-0.5 block">
-              {t('sheet.textSmall', { target: fmtMm(PRINT_TEXT_TARGET_MM) })}
+              {t('sheet.textSmall', { size: printed(PRINT_TEXT_TARGET_MM) })}
             </span>
           )}
           {collide && <span className="mt-0.5 block">{t('sheet.labelsOverlap')}</span>}
@@ -207,19 +226,37 @@ export function SheetInspector({ sheetId }: { sheetId: string }) {
             key={k}
             label={caption(k)}
             value={sheet[k] ?? ''}
-            onCommit={(v) => st().updateSheet(sheet.id, { [k]: v.trim() })}
+            onCommit={(v) => saveTitleValue(sheet.id, k, v)}
           />
         ))}
+        {shown('sheetNo') && (
+          <TextRow
+            label={caption('sheetNo')}
+            value={sheet.sheetNo ?? ''}
+            placeholder={sheetOfText(index + 1, count)}
+            onCommit={(v) => saveTitleValue(sheet.id, 'sheetNo', v)}
+          />
+        )}
       </Section>
       <Section title={t('sheet.shared')}>
+        <LastTime shared={shared} />
+        <TextRow
+          label={t('sheet.field.company')}
+          value={shared.company ?? ''}
+          suggestions={recall('company')}
+          onCommit={(v) => saveTitleValue(sheet.id, 'company', v)}
+        />
+        <LogoRow shared={shared} />
         {SHEET_SHARED_FIELDS.filter(shown).map((k) => (
           <TextRow
             key={k}
             label={caption(k)}
             value={shared[k] ?? ''}
-            onCommit={(v) => st().updateTitleBlock({ [k]: v.trim() })}
+            suggestions={isRemembered(k) ? recall(k) : undefined}
+            onCommit={(v) => saveTitleValue(sheet.id, k, v)}
           />
         ))}
+        <Note tone="quiet">{t('sheet.rememberHint')}</Note>
       </Section>
       {/* What the title block calls each field, and which ones it prints —
           for every sheet at once (users asked to drop "Designed" and to word
@@ -282,6 +319,65 @@ export function SheetInspector({ sheetId }: { sheetId: string }) {
         </ActionButton>
       </div>
     </div>
+  );
+}
+
+/** Company, people and logo of the drawing before, in one press, while this one
+ *  has none of its own. */
+function LastTime({ shared }: { shared: TitleBlockShared }) {
+  const t = useT();
+  const last = lastTime(shared);
+  if (!last || shared.company || shared.designer || shared.checker) return null;
+  const names = [last.company, last.designer, last.checker].filter(Boolean).join(', ') || t('sheet.logo');
+  return (
+    <ActionButton onClick={() => useEditorStore.getState().updateTitleBlock(last)}>
+      <span dir="auto">{t('sheet.fillLast', { text: names })}</span>
+    </ActionButton>
+  );
+}
+
+function LogoRow({ shared }: { shared: TitleBlockShared }) {
+  const t = useT();
+  const input = useRef<HTMLInputElement>(null);
+  const [bad, setBad] = useState(false);
+  const logo = titleBlockLogo(shared);
+  const set = (next: TitleBlockShared['logo']) => {
+    useEditorStore.getState().updateTitleBlock({ logo: next });
+    rememberLogo(next);
+  };
+  return (
+    <>
+      <Field label={t('sheet.logo')}>
+        <div className="flex items-center gap-1.5">
+          {logo && (
+            <img src={logo.src} alt="" className="h-7 max-w-14 shrink-0 rounded border border-border/60 bg-white object-contain p-0.5" />
+          )}
+          <ActionButton onClick={() => input.current?.click()}>
+            {t(logo ? 'sheet.logoReplace' : 'sheet.logoAdd')}
+          </ActionButton>
+          {logo && <ActionButton onClick={() => set(undefined)}>{t('sheet.logoRemove')}</ActionButton>}
+        </div>
+        <input
+          ref={input}
+          type="file"
+          accept="image/png,image/jpeg,image/svg+xml,image/webp"
+          aria-label={t('sheet.logo')}
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            void logoFromFile(file).then((next) => {
+              // Gone with the panel: another drawing may be open by now.
+              if (!input.current) return;
+              setBad(!next);
+              if (next) set(next);
+            });
+          }}
+        />
+      </Field>
+      {bad && <Note tone="warn">{t('sheet.logoBad')}</Note>}
+    </>
   );
 }
 

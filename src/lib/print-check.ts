@@ -20,9 +20,9 @@ import {
   DEFAULT_LABEL_FONT,
   fitBoxToSheet,
   labelFontForPrint,
+  largerPapers,
   legibleLabelFont,
   MM_PER_UNIT,
-  PAPER_ORDER,
   PRINT_TEXT_MIN_MM,
   printedMm,
   sheetRect,
@@ -248,7 +248,14 @@ export function checkPrint(
 ): PrintCheck {
   const font = resolveLabelFontSize(d.meta?.labelFontSize);
   const labelMm = font * mmPerUnit;
-  const labelled = d.meta?.labelMode !== 'off' && internal.elements.size > 0;
+  // An empty sheet has nothing on it that could be too small.
+  const r = sheet ? sheetRect(sheet) : null;
+  const labelled =
+    d.meta?.labelMode !== 'off' &&
+    [...internal.elements.keys()].some((id) => {
+      const b = targetBox(internal, id);
+      return !r || (!!b && b.maxX >= r.x && b.minX <= r.x + r.w && b.maxY >= r.y && b.minY <= r.y + r.h);
+    });
   return {
     labelMm,
     small: labelled && labelMm < PRINT_TEXT_MIN_MM - 1e-9,
@@ -274,7 +281,8 @@ export interface PrintPlan extends SheetFit {
  * The smallest paper from `from` upwards on which the drawing prints with
  * labels that are tall enough and clear of each other. On each paper it tries
  * the recommended height first, then the least that still reads. `sheet`
- * limits it to what stands on that sheet. Null: no paper up to A1 does it.
+ * limits it to what stands on that sheet. The papers are those of the series of
+ * `from`. Null: not even its largest does it.
  */
 export function advisePrint(
   d: DiagramFile,
@@ -282,7 +290,7 @@ export function advisePrint(
   from: PaperId = 'a4',
   sheet: Sheet | null = null,
 ): PrintPlan | null {
-  for (const paper of PAPER_ORDER.slice(Math.max(0, PAPER_ORDER.indexOf(from)))) {
+  for (const paper of largerPapers(from)) {
     const fit = planSheetFit(d, internal, sheet, {
       paper,
       orientation: 'auto',

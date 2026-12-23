@@ -172,3 +172,19 @@ describe('off-page connector references in exports', () => {
     expect(buildExportDxf(compile(d), {})).not.toContain('→');
   });
 });
+
+describe('company and logo in the exports', () => {
+  const src = 'data:image/png;base64,iVBORw0KGgo=';
+  const titleBlock = { company: 'ACME & Sons', logo: { src, w: 200, h: 100 } };
+  it('are in the SVG that PNG, PDF and print are made of', () => {
+    const svg = buildExportSvg(compile(diagram), { sheets: [S1], titleBlock });
+    const image = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('image')!;
+    expect(image.getAttributeNS('http://www.w3.org/1999/xlink', 'href')).toBe(src);
+    expect(svg).toContain('ACME &amp; Sons');
+  });
+  it('leave the picture, not the name, out of the DXF', () => {
+    const dxf = buildExportDxf(compile(diagram), { sheets: [S1], titleBlock });
+    expect(dxf).toContain('ACME & Sons');
+    expect(dxf).not.toContain('base64');
+  });
+});

@@ -443,11 +443,17 @@ function exportSheets(
       );
     }
     out.push('  </g>');
+    for (const i of p.images) {
+      // `xlink:href`: what every reader of a standalone file knows.
+      out.push(
+        `  <image xmlns:xlink="http://www.w3.org/1999/xlink" x="${num(i.x)}" y="${num(i.y)}" width="${num(i.w)}" height="${num(i.h)}" xlink:href="${i.src}"/>`,
+      );
+    }
     if (p.texts.length > 0) {
       out.push('  <g fill="black" font-family="ui-sans-serif, system-ui, sans-serif">');
       for (const t of p.texts) {
         out.push(
-          `    <text x="${num(t.x)}" y="${num(t.y)}" font-size="${num(t.size)}">${escapeXml(t.text)}</text>`,
+          `    <text x="${num(t.x)}" y="${num(t.y)}" font-size="${num(t.size)}"${t.anchor ? ` text-anchor="${t.anchor}"` : ''}>${escapeXml(t.text)}</text>`,
         );
       }
       out.push('  </g>');

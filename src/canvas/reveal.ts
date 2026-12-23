@@ -78,27 +78,49 @@ function freeOf(area: Box, covers: readonly Box[]): Box {
 export function reveal(ids: readonly string[]): void {
   const { internal } = useEditorStore.getState();
   const boxes = ids.flatMap((id) => targetBox(internal, id) ?? []);
+  if (!boxes.length) return;
+  revealBox({
+    minX: Math.min(...boxes.map((b) => b.minX)),
+    minY: Math.min(...boxes.map((b) => b.minY)),
+    maxX: Math.max(...boxes.map((b) => b.maxX)),
+    maxY: Math.max(...boxes.map((b) => b.maxY)),
+  });
+}
+
+/** Bring a part of the drawing into view, clear of panels: to the middle of what
+ *  is free of them, or with `nearest` no further than it takes. `except` lies
+ *  over it on purpose. */
+export function revealBox(
+  world: { minX: number; minY: number; maxX: number; maxY: number },
+  { except = document.querySelector('.ole-selection-toolbar'), nearest = false }: { except?: Element | null; nearest?: boolean } = {},
+): void {
   const api = getViewportApi();
   const root = document.querySelector('.ole-canvas-root');
-  if (!boxes.length || !api || !root) return;
+  if (!api || !root) return;
   // A plain object: a DOMRect cannot be spread.
   const { left, top, right, bottom } = root.getBoundingClientRect();
   const r: Box = { left, top, right, bottom };
   const { tx, ty, scale } = api.getViewport();
   const box: Box = {
-    left: r.left + tx + scale * Math.min(...boxes.map((b) => b.minX)),
-    right: r.left + tx + scale * Math.max(...boxes.map((b) => b.maxX)),
-    top: r.top + ty + scale * Math.min(...boxes.map((b) => b.minY)),
-    bottom: r.top + ty + scale * Math.max(...boxes.map((b) => b.maxY)),
+    left: r.left + tx + scale * world.minX,
+    right: r.left + tx + scale * world.maxX,
+    top: r.top + ty + scale * world.minY,
+    bottom: r.top + ty + scale * world.maxY,
   };
   // The bar beside the selection finds its place once the view has come to rest.
-  const { covers } = scanCanvasCover(root, document.querySelector('.ole-selection-toolbar'));
+  const { covers } = scanCanvasCover(root, except);
   const near = (c: Box) =>
     box.left < c.right + AIR_PX && box.right > c.left - AIR_PX && box.top < c.bottom + AIR_PX && box.bottom > c.top - AIR_PX;
   const inside =
     box.left >= r.left + AIR_PX && box.right <= r.right - AIR_PX && box.top >= r.top + AIR_PX && box.bottom <= r.bottom - AIR_PX;
   if (inside && !covers.some(near)) return;
   const free = freeOf(r, covers);
+  if (nearest) {
+    const into = (lo: number, hi: number, min: number, max: number) =>
+      lo < min + AIR_PX ? min + AIR_PX - lo : hi > max - AIR_PX ? max - AIR_PX - hi : 0;
+    slideTo(tx + into(box.left, box.right, free.left, free.right), ty + into(box.top, box.bottom, free.top, free.bottom));
+    return;
+  }
   slideTo(
     tx + (free.left + free.right - box.left - box.right) / 2,
     ty + (free.top + free.bottom - box.top - box.bottom) / 2,

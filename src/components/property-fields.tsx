@@ -245,11 +245,14 @@ export function TextRow({
   unit,
   multiline,
   replaceable,
+  suggestions,
   onCommit,
 }: {
   label: string;
   value: string;
   placeholder?: string;
+  /** Offered while typing (single line only). */
+  suggestions?: readonly string[];
   unit?: string;
   /**
    * The value may hold line breaks and the box grows with the content.
@@ -268,6 +271,7 @@ export function TextRow({
 }) {
   const draft = useDraft(value, onCommit);
   const local = draft.text;
+  const listId = useId();
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const entered = useRef(false);
   const commonProps = {
@@ -322,12 +326,20 @@ export function TextRow({
           <input
             ref={ref}
             type="text"
+            list={suggestions?.length ? listId : undefined}
             onKeyDown={(e) => {
               if (isImeKey(e.nativeEvent)) return;
               if (e.key === 'Enter' || e.key === 'Escape') endFieldEdit(e.key, draft, ref.current);
             }}
             {...commonProps}
           />
+        )}
+        {!multiline && !!suggestions?.length && (
+          <datalist id={listId}>
+            {suggestions.map((v) => (
+              <option key={v} value={v} />
+            ))}
+          </datalist>
         )}
         {unit && (
           <span className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">

@@ -44,7 +44,8 @@ import {
   hitWire,
 } from '../hit-test';
 import { hitsInRect } from '../marquee-hit';
-import { enclosureContentIds, hitSheet, sheetContentIds } from '../sheet-hit';
+import { enclosureContentIds, hitSheet, hitTitleCell, sheetContentIds } from '../sheet-hit';
+import { editTitleCell } from '../title-edit';
 import { publishMarquee, type MarqueeRect } from '../marquee-bus';
 import {
   wireLanding,
@@ -75,6 +76,7 @@ import type { InternalModel } from '../../compiler';
 import { withMergedJunction } from '../../store/connect-wire';
 import { endOwner } from '../../store/group-move';
 import { isCircuitDiagram } from '../../model/diagram-type';
+import type { TitleBlockCell } from '../../model/sheet';
 import type { Tool, ToolContext } from './types';
 import { getScale } from '../zoom-bus';
 import { armEditCaret } from '../text-caret';
@@ -258,6 +260,9 @@ interface DragState {
   /** Set when the drag is a whole sheet: the lists above then hold what is
    *  drawn on it (preview only) and the release commits `moveSheet`. */
   sheetId?: string;
+  /** Pressed on a value of the title block: a click edits it, and only a drag
+   *  picks the sheet up. */
+  cell?: TitleBlockCell;
   moved: boolean;
   /** The one device this drag carries when it is alone and unconnected —
    *  dropped on a wire, it goes in line. Undefined until first asked. */
@@ -476,9 +481,13 @@ export const SelectTool: Tool = {
       e.stopPropagation();
       const sheet = store.diagram.sheets?.find((sh) => sh.id === sheetId);
       if (!sheet) return;
-      store.setSelectedSheet(sheetId);
+      // A first tap picks the sheet: on a phone its title block is small, and
+      // the keyboard would cover half the drawing.
+      const cell = e.pointerType !== 'touch' || store.selectedSheet === sheetId ? hitTitleCell(e.target) : null;
+      if (!cell) store.setSelectedSheet(sheetId);
       const contents = sheetContentIds(store.diagram, store.internal, sheet);
       beginGroupDrag(e, ctx, contents.elements, contents.annotations, sheetId);
+      if (drag && cell) drag.cell = cell;
       return;
     }
 
@@ -660,6 +669,7 @@ export const SelectTool: Tool = {
       const dy = snap(cur[1] - drag.startSvg[1]);
       if (!drag.moved && (dx !== 0 || dy !== 0)) {
         drag.moved = true;
+        if (drag.sheetId && drag.cell) useEditorStore.getState().setSelectedSheet(drag.sheetId);
         if (!ctx.hostEl.hasPointerCapture(e.pointerId)) {
           ctx.hostEl.setPointerCapture(e.pointerId);
         }
@@ -810,6 +820,9 @@ export const SelectTool: Tool = {
         } else if (moves) {
           dropMoved(drop.deltas, drop.annotations);
         }
+      } else if (drag.sheetId && drag.cell) {
+        useEditorStore.getState().clearSelection();
+        editTitleCell(drag.sheetId, drag.cell);
       }
       drag = null;
       return;

@@ -1523,11 +1523,28 @@
 /* Hovering a grab area previews the selection colour — the same "this is what
    you'd pick" cue devices give — since a hairline border gives no other hint
    that it is grabbable. */
-.ole-canvas-root[data-tool='select'] .ole-sheet:hover .ole-sheet-border,
-.ole-canvas-root[data-tool='select'] .ole-sheet:hover .ole-sheet-line,
+.ole-canvas-root[data-tool='select'] .ole-sheet:not(:has(.ole-sheet-cell:hover)):hover .ole-sheet-border,
+.ole-canvas-root[data-tool='select'] .ole-sheet:not(:has(.ole-sheet-cell:hover)):hover .ole-sheet-line,
 .ole-sheet[data-selected='true'] .ole-sheet-border,
 .ole-sheet[data-selected='true'] .ole-sheet-line {
   stroke: var(--ole-selection, var(--selection));
+}
+/* A value of the title block: a click types into it. */
+.ole-canvas-root[data-tool='select'] .ole-sheet-cell {
+  cursor: text;
+}
+.ole-canvas-root[data-tool='select'] .ole-sheet-cell:hover {
+  fill: color-mix(in srgb, var(--ole-selection, var(--selection)) 12%, transparent);
+}
+.ole-sheet-logo {
+  pointer-events: none;
+}
+.ole-sheet-logo rect {
+  fill: none;
+}
+.dark .ole-sheet-logo rect,
+.ole-root.dark .ole-sheet-logo rect {
+  fill: #fff;
 }
 .ole-sheet-halo {
   fill: none;

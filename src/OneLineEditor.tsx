@@ -65,6 +65,9 @@ export interface OneLineEditorProps {
    * originals with `:has([data-ole-unified-bar])`.
    */
   menuItems?: readonly HostMenuItem[];
+  /** The project the drawing belongs to, for the title block of its first
+   *  sheet. Leave it out while it has no name of its own. */
+  projectName?: string;
   /**
    * The browser's Print (Ctrl/Cmd+P) prints the drawing, one page per sheet,
    * instead of the web page around it. On by default; it applies only while
@@ -86,6 +89,7 @@ export function OneLineEditor({
   onExportSheet,
   onToolUse,
   menuItems,
+  projectName,
   printDrawing = true,
 }: OneLineEditorProps) {
   useToolUseReporter(onToolUse, readOnly);
@@ -100,6 +104,10 @@ export function OneLineEditor({
       menuItems: readOnly ? NO_ITEMS : (menuItems ?? NO_ITEMS),
     });
   }, [onCreateComponent, onHealthEvent, onExportSheet, menuItems, readOnly]);
+
+  useEffect(() => {
+    useHostActions.getState().setHostActions({ projectName: projectName ?? null });
+  }, [projectName]);
 
   // Keep the store's view-only flag in sync with the prop. Declared before the
   // seed effect so it runs first (effect order = declaration order) — by the

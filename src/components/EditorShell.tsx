@@ -18,6 +18,7 @@ import { LibraryPopover } from './LibraryPopover';
 import { OnboardingCard } from './OnboardingCard';
 import { QuickInsert } from './QuickInsert';
 import { RightPanel } from './RightPanel';
+import { TitleCellEditor } from './TitleCellEditor';
 import { ViewToolbar } from './ViewToolbar';
 
 /**
@@ -139,6 +140,7 @@ export function EditorShell() {
                 <AnnotationEditToolbar />
                 <LibraryPopover />
                 <QuickInsert />
+                <TitleCellEditor />
                 <OnboardingCard />
                 <ElementHoverLabel />
               </>

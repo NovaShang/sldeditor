@@ -1,4 +1,5 @@
 export {
+  today,
   useEditorStore,
   createEditorStore,
   soleSelectedAnnotation,
