@@ -8,7 +8,7 @@
 import { useEffect } from 'react';
 import { arrangeable, useEditorStore, type ArrangeOp, type ToolId } from '../store';
 import { DELETE_CLOSES_WIRE } from '../store/series';
-import { isTypingKeyEvent } from '../lib/text-entry';
+import { isTypingKeyEvent, latinKey } from '../lib/text-entry';
 import { requestSheetDelete } from '../components/sheet-delete';
 import { openQuickInsertAtPointer } from '../components/quick-insert-state';
 import { isDragging } from './gesture';
@@ -148,29 +148,30 @@ export function useKeyboardShortcuts(): void {
     };
 
     const run = (e: KeyboardEvent) => {
+      const key = latinKey(e);
       const mod = e.metaKey || e.ctrlKey;
       const store = useEditorStore.getState();
 
       // An in-canvas editor is open but focus slipped out of it (it lost a
       // race with a click, a host stole focus…). The user still believes
       // they are typing into it, so only Esc — which closes it — may act.
-      if ((store.editingElement || store.editingAnnotation) && e.key !== 'Escape') return;
+      if ((store.editingElement || store.editingAnnotation) && key !== 'Escape') return;
 
       // Cmd+Z / Cmd+Shift+Z — undo / redo. Save shortcut handled in TopBar.
-      if (mod && e.key.toLowerCase() === 'z') {
+      if (mod && key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) store.redo();
         else store.undo();
         return;
       }
       // Cmd+Y — redo (Windows convention)
-      if (mod && !e.shiftKey && e.key.toLowerCase() === 'y') {
+      if (mod && !e.shiftKey && key.toLowerCase() === 'y') {
         e.preventDefault();
         store.redo();
         return;
       }
       // Cmd+A — select everything drawn
-      if (mod && e.key.toLowerCase() === 'a') {
+      if (mod && key.toLowerCase() === 'a') {
         e.preventDefault();
         selectAll();
         return;
@@ -178,7 +179,7 @@ export function useKeyboardShortcuts(): void {
       // Cmd+C / Cmd+X / Cmd+V — copy / cut / paste. Covers both selection
       // channels: elements/buses/junctions and annotations.
       if (mod && !e.shiftKey && !e.altKey) {
-        const k = e.key.toLowerCase();
+        const k = key.toLowerCase();
         const hasCopyable =
           store.selection.length > 0 || store.selectedAnnotations.length > 0;
         if (k === 'c') {
@@ -208,7 +209,7 @@ export function useKeyboardShortcuts(): void {
       }
       if (mod) return; // ignore other modified keys
 
-      const arrow = ARROWS[e.key];
+      const arrow = ARROWS[key];
       if (arrow) {
         if (e.altKey || e.defaultPrevented || takesArrows(e.target)) return;
         if (store.selection.length + store.selectedAnnotations.length === 0 && !store.selectedSheet) return;
@@ -232,16 +233,16 @@ export function useKeyboardShortcuts(): void {
       // focus, so the next letter types into the find bar instead.
       // Alt+letter is for lining things up, else the browser's (menu access keys).
       const tool =
-        e.key.length !== 1 || !Object.hasOwn(TOOL_KEYS, e.key.toLowerCase())
+        key.length !== 1 || !Object.hasOwn(TOOL_KEYS, key.toLowerCase())
           ? undefined
-          : TOOL_KEYS[e.key.toLowerCase()];
+          : TOOL_KEYS[key.toLowerCase()];
       if (tool) {
         e.preventDefault();
         store.setActiveTool(tool);
         return;
       }
 
-      switch (e.key) {
+      switch (key) {
         case 'r':
         case 'R':
           if (store.selection.length > 0) {

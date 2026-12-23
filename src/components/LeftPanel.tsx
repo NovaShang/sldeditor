@@ -136,7 +136,7 @@ function OutlinePanel({
         ) : (
           <ul className="space-y-px">
             {elements.map((el) => (
-              <OutlineRow key={el.id} element={el} />
+              <OutlineRow key={el.id} element={el} onPick={sheet ? onClose : undefined} />
             ))}
           </ul>
         )}
@@ -145,7 +145,8 @@ function OutlinePanel({
   );
 }
 
-function OutlineRow({ element }: { element: Element }) {
+/** `onPick`: on a phone the list lies over the drawing and makes way. */
+function OutlineRow({ element, onPick }: { element: Element; onPick?: () => void }) {
   // Document-aware: a custom kind has no entry in the shipped index.
   const lib = useEditorStore((s) => s.internal.library.get(element.kind));
   const selected = useEditorStore((s) => s.selection.includes(element.id));
@@ -157,6 +158,7 @@ function OutlineRow({ element }: { element: Element }) {
     if (e.shiftKey || e.metaKey || e.ctrlKey) toggleInSelection(element.id);
     else {
       setSelection([element.id]);
+      onPick?.();
       revealSoon([element.id], { flash: true });
     }
   };
