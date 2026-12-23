@@ -21,6 +21,7 @@ import { persist } from 'zustand/middleware';
 import {
   compile,
   keepWireRoutes,
+  settleLabelParams,
   settleWires,
   withRerouted,
   type InternalModel,
@@ -523,7 +524,7 @@ export interface EditorState {
    * Patch a wire's decoration fields (label, colour). Route edits go through
    * `updateWirePath`; endpoints are immutable (delete + redraw instead).
    */
-  updateWire: (id: WireId, patch: Partial<Pick<Wire, 'label' | 'color'>>) => void;
+  updateWire: (id: WireId, patch: Partial<Pick<Wire, 'label' | 'color' | 'params' | 'labelParams'>>) => void;
   updateElement: (id: ElementId, patch: Partial<Element>) => void;
   /**
    * Make an element another kind in place, in one undo entry: id, name,
@@ -539,6 +540,8 @@ export interface EditorState {
    */
   setHealthDismissed: (issueId: string, dismissed: boolean) => void;
   updatePlacement: (id: ElementId, patch: Partial<Placement>) => void;
+  /** The same patch on several devices, in one undo step. */
+  updatePlacements: (ids: readonly ElementId[], patch: Partial<Placement>) => void;
   /**
    * Live placement change during a drag (the symbol-size grips): the canvas,
    * wires and labels follow every move, but nothing reaches the undo stack
@@ -587,16 +590,16 @@ function withoutObjects(
 ): DiagramFile {
   // A device taken out of a conductor closes it back up, pole by pole — the
   // inverse of dropping one onto a wire.
-  const healed = closeWires ? healSeries(d, internal, ids) : [];
-  if (healed.length) d = keepPlaces(d, internal);
+  const healed = closeWires ? healSeries(d, internal, ids) : { wires: [], junctions: [] };
+  if (healed.wires.length) d = keepPlaces(d, internal);
   const elements = d.elements.filter((e) => !ids.has(e.id));
   const buses = (d.buses ?? []).filter((b) => !ids.has(b.id));
-  const junctions = (d.junctions ?? []).filter((j) => !ids.has(j.id));
+  const junctions = [...(d.junctions ?? []).filter((j) => !ids.has(j.id)), ...healed.junctions];
   const wires = [
     ...(d.wires ?? []).filter(
       (w) => !ids.has(endOwner(w.ends[0])) && !ids.has(endOwner(w.ends[1])),
     ),
-    ...healed,
+    ...healed.wires,
   ];
   // Annotations are a separate channel but share the gesture, so they go
   // in the same dispatch — one undo entry for the whole mixed selection.
@@ -762,7 +765,7 @@ function edited(
   // came from a host that edits the document directly.
   const next = seen.has(mutated)
     ? { diagram: mutated, internal: compile(mutated) }
-    : settleWires(diagram, internal, pruneStaleLayout(mutated));
+    : settleWires(diagram, internal, pruneStaleLayout(settleLabelParams(base, mutated)));
   opened(next.diagram);
   return next;
 }
@@ -803,9 +806,12 @@ function snapshot(
     else if (explicit) placements[id] = structuredClone(explicit);
     else if (resolved) placements[id] = compactPlacement(resolved);
   }
+  // With its wires' routing written down, and what is in the document but not
+  // on the drawing marked so: a copy looks like the original.
+  const drawn = keepWireRoutes(diagram, internal);
   const clip: ClipboardData = {
-    elements: diagram.elements.filter((e) => sel.has(e.id)).map(userCopy),
-    buses: (diagram.buses ?? []).filter((b) => sel.has(b.id)).map(userCopy),
+    elements: drawn.elements.filter((e) => sel.has(e.id)).map(userCopy),
+    buses: (drawn.buses ?? []).filter((b) => sel.has(b.id)).map(userCopy),
     junctions: (diagram.junctions ?? [])
       .filter((j) => sel.has(j.id))
       .map((j) => {
@@ -816,9 +822,8 @@ function snapshot(
       }),
     placements,
     busLayouts,
-    // With their routing written down: a copy looks like the original.
     wires: sel.size
-      ? (keepWireRoutes(diagram, internal).wires ?? []).filter((w) => w.ends.every((e) => sel.has(endOwner(e)))).map(userCopy)
+      ? (drawn.wires ?? []).filter((w) => w.ends.every((e) => sel.has(endOwner(e)))).map(userCopy)
       : [],
     annotations: (diagram.annotations ?? []).filter((a) => notes.has(a.id)).map(userCopy),
   };
@@ -853,6 +858,24 @@ interface NudgeRun {
   at: number;
   /** It has a step on the undo stack (not when it is back where it began). */
   entered: boolean;
+}
+
+/** The selection without what undo or redo took away: a toolbar and a panel
+ *  for devices that are gone would act on nothing. */
+function stillSelected(
+  s: EditorState,
+  d: DiagramFile,
+  m: InternalModel,
+): Pick<EditorState, 'selection' | 'selectedAnnotations' | 'selectedWire' | 'selectedNode'> {
+  const notes = new Set((d.annotations ?? []).map((a) => a.id));
+  const there = (id: string) => m.elements.has(id) || m.buses.has(id) || m.junctions.has(id);
+  const kept = <T,>(list: T[], has: (id: T) => boolean) => (list.every(has) ? list : list.filter(has));
+  return {
+    selection: kept(s.selection, there),
+    selectedAnnotations: kept(s.selectedAnnotations, (id) => notes.has(id)),
+    selectedWire: s.selectedWire && d.wires?.some((w) => w.id === s.selectedWire) ? s.selectedWire : null,
+    selectedNode: s.selectedNode && m.nodes.has(s.selectedNode) ? s.selectedNode : null,
+  };
 }
 
 const createEditorState: StateCreator<EditorState> = (set, get) => {
@@ -1023,9 +1046,11 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     const { past, future, diagram } = get();
     if (past.length === 0) return;
     const prev = past[past.length - 1];
+    const internal = compile(prev);
     set({
       diagram: prev,
-      internal: compile(prev),
+      internal,
+      ...stillSelected(get(), prev, internal),
       past: past.slice(0, -1),
       future: [...future, diagram],
       // Undo mid-drag abandons the preview: its base must not survive to
@@ -1042,9 +1067,11 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     const { past, future, diagram } = get();
     if (future.length === 0) return;
     const next = future[future.length - 1];
+    const internal = compile(next);
     set({
       diagram: next,
-      internal: compile(next),
+      internal,
+      ...stillSelected(get(), next, internal),
       past: [...past, diagram],
       future: future.slice(0, -1),
       gestureBase: null,
@@ -1241,7 +1268,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     }
     // Feeders of a board: the copy is one too.
     const mine = new Set(selection);
-    const taps = (diagram.wires ?? []).filter((w) => {
+    const taps = (keepWireRoutes(diagram, internal).wires ?? []).filter((w) => {
       const [a, b] = w.ends.map(endOwner);
       return (mine.has(a) && !mine.has(b) && internal.buses.has(b)) || (mine.has(b) && !mine.has(a) && internal.buses.has(a));
     });
@@ -2029,6 +2056,12 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
 
   updatePlacement: (id, patch) => {
     get().dispatch(placementMutator(id, patch, () => get().internal));
+  },
+
+  updatePlacements: (ids, patch) => {
+    get().dispatch((d) =>
+      ids.reduce((doc, id) => placementMutator(id, patch, () => get().internal)(doc), d),
+    );
   },
 
   previewPlacement: (id, patch) => {

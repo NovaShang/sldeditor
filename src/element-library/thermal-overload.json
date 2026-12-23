@@ -42,6 +42,15 @@
       "label": "动作"
     }
   ],
+  "params": [
+    {
+      "name": "Ir",
+      "label": "整定电流",
+      "type": "string",
+      "unit": "A",
+      "showOnCanvas": "listed"
+    }
+  ],
   "source": {
     "kind": "inline"
   }

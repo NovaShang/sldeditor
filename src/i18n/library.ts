@@ -7,7 +7,8 @@
  * key union. Falls back to the JSON-defined value when no translation exists.
  *
  * Key shape: `<entryId>.name`, `<entryId>.desc`, `<entryId>.state.<name>`,
- * `<entryId>.param.<name>`.
+ * `<entryId>.param.<name>`, `param.<name>` for a rating that means the same on
+ * every device, and either with `.ansi` for its American name.
  */
 
 import { useLocale, type Locale } from './index';
@@ -127,6 +128,28 @@ const zh: Table = {
   'transfer-switch.state.position': '位置 (normal/emergency/off)',
   'dc-disconnector.state.open': '断开',
 
+  // ---- names of ratings shared by the devices that have them; `.ansi` on ANSI drawings ----
+  'param.Un.ansi': '标称电压',
+  'param.Sk.ansi': '短路容量 (MVAsc)',
+  'param.Isc.ansi': '可用故障电流',
+  'param.Icw.ansi': '短路额定值 (SCCR)',
+  'param.uk.ansi': '阻抗 (%Z)',
+  'param.Uk12.ansi': '阻抗 H-X',
+  'param.Uk13.ansi': '阻抗 H-Y',
+  'param.Uk23.ansi': '阻抗 X-Y',
+  'param.vectorGroup.ansi': '绕组接法',
+  'param.Icn.ansi': '分断额定值 (IR)',
+  'param.fuseClass.ansi': '熔断器等级',
+  'param.Ur.ansi': '工作循环电压',
+  'param.Uc.ansi': '最大持续工作电压 (MCOV)',
+  'param.Imax.ansi': '每相浪涌电流',
+  'param.Up.ansi': '电压保护额定值 (VPR)',
+  'param.size.ansi': '导体规格',
+  'async-motor.param.In.ansi': '满载电流 (FLA)',
+  'sync-motor.param.In.ansi': '满载电流 (FLA)',
+  'dc-motor.param.In.ansi': '满载电流 (FLA)',
+  'motor-3ph.param.In.ansi': '满载电流 (FLA)',
+  'motor-3ph-6t.param.In.ansi': '满载电流 (FLA)',
   // Param labels
   'battery.param.E': '容量',
   'busbar.param.Un': '额定电压',
@@ -499,6 +522,65 @@ const en: Table = {
   'plc-outputs-8.name': 'PLC digital outputs (8)',
   'plc-outputs-8.desc': 'PLC digital output card: supply L+ / L-, outputs Q0.0…Q0.7 along the bottom. For more than 8, add another card with the same tag and change its pins to Q1.0… under Pin numbers.',
   'plc-outputs-8.param.model': 'Model',
+  // ---- names of ratings shared by the devices that have them; `.ansi` on ANSI drawings ----
+  'param.Un': 'Rated voltage',
+  'param.In': 'Rated current',
+  'param.P': 'Rated power',
+  'param.hp': 'Horsepower',
+  'param.S': 'Rated apparent power',
+  'param.cosphi': 'Power factor',
+  'param.poles': 'Poles',
+  'param.ratio': 'Ratio',
+  'param.Sk': 'Short-circuit power',
+  'param.Isc': 'Short-circuit current',
+  'param.Icw': 'Short-time withstand',
+  'param.uk': 'Impedance voltage',
+  'param.Uk12': 'Impedance HV-MV',
+  'param.Uk13': 'Impedance HV-LV',
+  'param.Uk23': 'Impedance MV-LV',
+  'param.vectorGroup': 'Vector group',
+  'param.accuracy': 'Accuracy class',
+  'param.burden': 'Rated burden',
+  'param.Icn': 'Breaking capacity',
+  'param.Icu': 'Breaking capacity',
+  'param.frame': 'Frame size',
+  'param.fuseClass': 'Fuse type',
+  'param.category': 'Utilization category',
+  'param.nemaSize': 'NEMA size',
+  'relay-coil.param.Uc': 'Coil voltage',
+  'time-relay.param.Uc': 'Coil voltage',
+  'param.Ir': 'Current setting',
+  'param.spdType': 'Type',
+  'param.Ur': 'Rated voltage (Ur)',
+  'param.Uc': 'Max. continuous voltage (Uc)',
+  'param.Inom': 'Nominal discharge current (In)',
+  'param.Imax': 'Max. discharge current (Imax)',
+  'param.Iimp': 'Impulse current (Iimp)',
+  'param.Up': 'Protection level (Up)',
+  'param.SCCR': 'Short-circuit rating (SCCR)',
+  'param.cable': 'Cable type',
+  'param.size': 'Cross-section',
+  'param.Un.ansi': 'Nominal voltage',
+  'param.Sk.ansi': 'Short-circuit MVA',
+  'param.Isc.ansi': 'Available fault current',
+  'param.Icw.ansi': 'Short-circuit rating (SCCR)',
+  'param.uk.ansi': 'Impedance (%Z)',
+  'param.Uk12.ansi': 'Impedance H-X',
+  'param.Uk13.ansi': 'Impedance H-Y',
+  'param.Uk23.ansi': 'Impedance X-Y',
+  'param.vectorGroup.ansi': 'Winding connection',
+  'param.Icn.ansi': 'Interrupting rating',
+  'param.fuseClass.ansi': 'Fuse class',
+  'param.Ur.ansi': 'Duty-cycle voltage',
+  'param.Uc.ansi': 'MCOV',
+  'param.Imax.ansi': 'Surge current per phase',
+  'param.Up.ansi': 'Voltage protection rating (VPR)',
+  'param.size.ansi': 'Conductor size',
+  'async-motor.param.In.ansi': 'Full-load current (FLA)',
+  'sync-motor.param.In.ansi': 'Full-load current (FLA)',
+  'dc-motor.param.In.ansi': 'Full-load current (FLA)',
+  'motor-3ph.param.In.ansi': 'Full-load current (FLA)',
+  'motor-3ph-6t.param.In.ansi': 'Full-load current (FLA)',
 };
 
 const tables: Record<Locale, Table> = {
@@ -539,4 +621,16 @@ export function libTextIn(locale: Locale, key: string, fallback?: string): strin
 export function useLibT(): (key: string, fallback?: string) => string {
   const locale = useLocale((s) => s.locale);
   return (key, fallback) => lookup(locale, key) ?? fallback ?? key;
+}
+
+/** The name of a param: the kind's own word for it, else the common one; on an
+ *  ANSI drawing the American term where there is one. */
+export function paramName(
+  libT: (key: string, fallback?: string) => string,
+  kind: string,
+  { name, label }: { name: string; label?: string },
+  standard: string | undefined,
+): string {
+  const plain = libT(`${kind}.param.${name}`, libT(`param.${name}`, label ?? name));
+  return standard === 'ansi' ? libT(`${kind}.param.${name}.ansi`, libT(`param.${name}.ansi`, plain)) : plain;
 }

@@ -9,6 +9,7 @@ import type { InternalModel } from '../compiler/internal-model';
 import { endOwner } from './group-move';
 import { wireIdFromEnds } from './id-allocator';
 import { pruneOrphanedJunctions } from './prune-junctions';
+import { decoration } from './series';
 
 /**
  * How one end of a freshly-drawn wire should resolve at commit time. The wire
@@ -88,8 +89,7 @@ function landing(d: DiagramFile): { on(spec: WireEndSpec): WireEnd; diagram(): D
     const half = (a: WireEnd, b: WireEnd): Wire => ({
       id: wireIdFromEnds(a, b),
       ends: [a, b],
-      ...(host.label ? { label: host.label } : {}),
-      ...(host.color ? { color: host.color } : {}),
+      ...decoration(host),
     });
     working = {
       ...working,

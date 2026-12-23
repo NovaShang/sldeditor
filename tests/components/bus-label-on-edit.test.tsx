@@ -54,7 +54,7 @@ async function type(input: HTMLInputElement, text: string) {
   await act(async () => input.blur());
 }
 const nameBox = () => box.querySelector<HTMLInputElement>('input[type=text]:not([inputmode])')!;
-const voltBox = () => box.querySelector<HTMLInputElement>('input[aria-label="Un"]')!;
+const voltBox = () => box.querySelector<HTMLInputElement>('input[aria-label="Rated voltage"]')!;
 
 it('opening and selecting an older busbar changes nothing', async () => {
   await open({});

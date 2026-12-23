@@ -101,6 +101,7 @@
 - `terminals[]` — 合法的引脚名（`<id>.<pin>` 寻址用）
 - `auxTerminals[]`（可选）— PE / N 连接点（`t_pe` 右侧朝东、`t_n` 左侧朝西，带 `role: 'pe' | 'n'`），寻址方式同上。单线图里 PE/N 默认省略，所以它们不画任何图形、只在接了线后才出现；自动布局、落母线、插入导线等按 `terminals` 推断的逻辑都看不到它们，健康检查把 PE/N 网络排除在供电/电压区/负荷汇总之外。逆变器、配电箱、充电桩、负荷、UPS、发电机（组）有 PE+N，光伏组件、MPPT、汇流箱、插座只有 PE，电能表、双绕组变压器（低压中性点）只有 N。PE 排 / N 排 / 总接地端子用名为 `PE` / `N` / `MET` 的母线表示。
 - `state[]` — 合法的状态字段及类型/默认值（写到 `Element.state` 里）
+- `params[]` — 参数字段（写到 `Element.params` 里）。`showOnCanvas: true` 有值就印在图上；`'listed'` 还要元件在 `labelParams` 里点名才印，编辑器在填写时自动加入。母线的参数由 `busbar` 条目声明，连线的参数（电缆型号 `cable`、截面 `size`）见 `src/model/wire-params.ts`
 - `stretchable` — 是否可拉伸（仅 busbar 之类）
 
 校验在编译期用 library 查表完成，不依赖 TS 判别联合。当前发布的 kind 清单及其引脚/状态参见 `src/element-library/` 目录下的所有 .json 文件——脚手架可由 `node scripts/build-element-library.mjs` 重新生成。

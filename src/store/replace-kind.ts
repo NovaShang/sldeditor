@@ -21,11 +21,16 @@ import {
   type Element,
   type ElementId,
   type LibraryEntry,
+  type LibraryParamField,
   type Orientation,
+  type ParamValue,
   type TerminalRef,
   type Wire,
   type WireEnd,
 } from '../model';
+import { givenParam, isParamPrinted } from '../lib/param-labels';
+import { splitUnit } from '../lib/number-entry';
+import { convertPower, formatParamValueAuto, readPowerInput, sameQuantity } from '../lib/power-units';
 import { endOwner } from './group-move';
 import { newJunctionId, wireIdFromEnds } from './id-allocator';
 import { keepPlaces } from './keep-places';
@@ -132,6 +137,33 @@ export function looseWires(d: DiagramFile, m: InternalModel, id: ElementId, kind
   return (d.wires ?? []).filter((w) => w.ends.some((e) => endOwner(e) === id && !pins.has(e.slice(id.length + 1)))).length;
 }
 
+/** Ratings that go by a name other types use for something else: a current
+ *  transformer's ratio and class are not those of a voltage or a power one. */
+const OF_ITS_OWN: Readonly<Record<string, readonly string[]>> = { ct: ['ratio', 'accuracy'] };
+const sameRating = (name: string, from: string, to: string) =>
+  from === to || (!OF_ITS_OWN[from]?.includes(name) && !OF_ITS_OWN[to]?.includes(name));
+
+/**
+ * `v`, a value of `was`, as the new type stores it: 0.015 MW is 15 kW, never
+ * 0.015 of them. Undefined when it cannot say the same there. A supply gives
+ * its voltage as text, which is read only when it names its unit.
+ */
+function carried(v: ParamValue, was: LibraryParamField, is: LibraryParamField): ParamValue | undefined {
+  if (is.options && !is.options.includes(String(v))) return undefined;
+  const read = (text: string) => {
+    const r = readPowerInput(text, was.unit ?? '', is.unit ?? '');
+    return r && 'value' in r ? r.value : undefined;
+  };
+  if (is.type === was.type) {
+    if (is.unit === was.unit) return v;
+    if (!was.unit || !is.unit || !sameQuantity(was.unit, is.unit)) return undefined;
+    return typeof v === 'number' ? convertPower(v, was.unit, is.unit) : read(String(v));
+  }
+  if (is.name !== 'Un') return undefined;
+  if (is.type === 'number') return typeof v === 'string' && splitUnit(v)[1] ? read(v) : undefined;
+  return typeof v === 'number' ? formatParamValueAuto(v, was.unit) : v;
+}
+
 export function withKind(d: DiagramFile, m: InternalModel, id: ElementId, kind: string): KindChange | null {
   const old = m.elements.get(id)?.libraryDef;
   const next = m.library.get(kind);
@@ -180,16 +212,28 @@ export function withKind(d: DiagramFile, m: InternalModel, id: ElementId, kind: 
   const dropped: string[] = [];
   const elements = doc.elements.map((e): Element => {
     if (e.id !== id) return e;
-    const { state, params, pinLabels, ...rest } = e;
-    const keptParams = Object.entries(params ?? {}).filter(([name, v]) => {
+    const { state, params, labelParams: _listed, pinLabels, ...rest } = e;
+    const keptParams: [string, ParamValue][] = [];
+    const listed: string[] = [];
+    let unlisted = false;
+    for (const [name, v] of Object.entries(params ?? {})) {
       const was = old.params?.find((p) => p.name === name);
       const is = next.params?.find((p) => p.name === name);
-      // Something the user added, not a rating of the old type.
-      if (!was) return true;
-      const same = is && is.type === was.type && is.unit === was.unit && (!is.options || is.options.includes(String(v)));
-      if (!same) dropped.push(name);
-      return same;
-    });
+      if (givenParam(params, name) === undefined) continue;
+      const printed = !!was && isParamPrinted(was, e);
+      // In the file, but nobody has seen it on the drawing.
+      const hidden = !was || (was.showOnCanvas === 'listed' && !printed);
+      // Something the user added, not a rating of the old type, stays.
+      const to = !was ? v : is && sameRating(name, e.kind, kind) ? carried(v, was, is) : undefined;
+      if (to === undefined || (hidden && is?.showOnCanvas === true)) {
+        dropped.push(name);
+        continue;
+      }
+      keptParams.push([name, to]);
+      if (is?.showOnCanvas !== 'listed') continue;
+      if (printed) listed.push(name);
+      else unlisted = true;
+    }
     const keptState = Object.entries(state ?? {}).filter(([name]) => {
       const [was, is] = [old.state, next.state].map((l) => l?.find((s) => s.name === name));
       return was && is && was.type === is.type;
@@ -202,6 +246,7 @@ export function withKind(d: DiagramFile, m: InternalModel, id: ElementId, kind: 
       ...rest,
       kind,
       ...(keptParams.length ? { params: Object.fromEntries(keptParams) } : {}),
+      ...(listed.length || unlisted ? { labelParams: listed } : {}),
       ...(keptState.length ? { state: Object.fromEntries(keptState) } : {}),
       ...(labels.length ? { pinLabels: Object.fromEntries(labels) } : {}),
     };

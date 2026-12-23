@@ -38,7 +38,7 @@ import {
   type TitleBlockField,
 } from '../model';
 import { useEditorStore } from '../store';
-import { Field, SegRow, TextRow } from './PropertyPanel';
+import { Field, SegRow, TextRow } from './property-fields';
 import { requestSheetDelete } from './sheet-delete';
 
 type Box = { minX: number; minY: number; maxX: number; maxY: number };

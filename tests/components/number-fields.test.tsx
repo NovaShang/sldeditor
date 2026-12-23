@@ -95,33 +95,40 @@ describe('numeric fields', () => {
 
   it('takes a decimal comma for a bus voltage', async () => {
     await select(['B1']);
-    await type(field('Un'), '0,4');
+    await type(field('Rated voltage'), '0,4');
     expect(Un()).toBe(0.4);
-    expect(field('Un').value).toBe('0.4');
-    expect(field('Un').getAttribute('aria-invalid')).toBeNull();
+    expect(field('Rated voltage').value).toBe('0.4');
+    expect(field('Rated voltage').getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('takes a bus voltage in volts', async () => {
+    await select(['B1']);
+    await type(field('Rated voltage'), '400 V');
+    expect(Un()).toBe(0.4);
+    expect(field('Rated voltage').value).toBe('0.4');
   });
 
   it('keeps an ambiguous or unreadable voltage in the box, marked, and out of the drawing', async () => {
     await select(['B1']);
     const past = store().past.length;
-    for (const text of ['1,250', '400 V', 'abc']) {
-      await type(field('Un'), text);
-      expect(field('Un').value).toBe(text);
-      expect(field('Un').getAttribute('aria-invalid')).toBe('true');
-      const msg = document.getElementById(field('Un').getAttribute('aria-describedby')!);
+    for (const text of ['1,250', '400 A', 'abc']) {
+      await type(field('Rated voltage'), text);
+      expect(field('Rated voltage').value).toBe(text);
+      expect(field('Rated voltage').getAttribute('aria-invalid')).toBe('true');
+      const msg = document.getElementById(field('Rated voltage').getAttribute('aria-describedby')!);
       expect(msg?.textContent).toBeTruthy();
     }
     expect(Un()).toBe(10);
     expect(store().past.length).toBe(past);
     // Corrected: the mark goes.
-    await type(field('Un'), '1250');
+    await type(field('Rated voltage'), '1250');
     expect(Un()).toBe(1250);
-    expect(field('Un').getAttribute('aria-invalid')).toBeNull();
+    expect(field('Rated voltage').getAttribute('aria-invalid')).toBeNull();
   });
 
   it('says how to write an ambiguous number', async () => {
     await select(['B1']);
-    await type(field('Un'), '1,250');
+    await type(field('Rated voltage'), '1,250');
     expect(container.textContent).toContain('Write 1250 or 1.25');
   });
 

@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useLocale, useT } from '../i18n';
-import { useLibT } from '../i18n/library';
+import { paramName, useLibT } from '../i18n/library';
 import { searchEntries } from '../lib/library-search';
 import type { LibraryEntry } from '../model/library';
 import { useEditorStore } from '../store';
@@ -87,10 +87,14 @@ function QuickInsertBox({ at }: { at: QuickInsertAt }) {
     if (!entry) return;
     closeQuickInsert();
     if (!replaces) return quickInsertPlace(entry.id, at);
+    const { diagram, internal } = useEditorStore.getState();
+    const fields = internal.elements.get(replaces)?.libraryDef?.params;
+    const nameOf = (p: string) =>
+      paramName(libT, replacedKind ?? '', fields?.find((f) => f.name === p) ?? { name: p }, diagram.meta?.symbolStandard);
     const { loose, dropped } = useEditorStore.getState().changeKind(replaces, entry.id);
     const said = [
       loose ? t('kind.looseNotice', { n: loose }) : '',
-      dropped.length ? t('kind.dropped', { names: dropped.map((p) => libT(`${replacedKind}.param.${p}`, p)).join(', ') }) : '',
+      dropped.length ? t('kind.dropped', { names: dropped.map(nameOf).join(', ') }) : '',
     ].filter(Boolean);
     if (said.length) useNotice.getState().show(said.join(' '), 6000);
   };

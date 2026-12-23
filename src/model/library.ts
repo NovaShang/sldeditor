@@ -95,8 +95,27 @@ export interface LibraryParamField {
   /** Display-only unit suffix, e.g. "kV", "MVA", "Ω". */
   unit?: string;
   /** When true, the value (with unit) appears as a structural label on the
-   *  canvas next to the symbol — see `AnnotationLayer`. Off by default. */
-  showOnCanvas?: boolean;
+   *  canvas next to the symbol — see `AnnotationLayer`. Off by default.
+   *
+   *  `'listed'`: only on an object that lists this param in `labelParams`.
+   *  For every param declared after drawings with this symbol existed: files
+   *  carry undeclared params under all sorts of names, and a new declaration
+   *  must not print them. Filling a param in lists it (see `store.dispatch`). */
+  showOnCanvas?: boolean | 'listed';
+  /** What the label prints, `{}` standing for the value with its unit:
+   *  `uk={}` → "uk=6%". Default: the value with its unit. */
+  format?: string;
+  /** Always written in `unit`: a short-circuit power is given in MVA however
+   *  small, a CT burden in VA. */
+  oneUnit?: boolean;
+  /** Printed in the unit it reads best in, down as well as up: 0.48 kV as
+   *  "480V", 12000 V as "12kV". */
+  autoUnit?: boolean;
+  /** What differs on a drawing to ANSI (`DiagramMeta.symbolStandard`). */
+  ansi?: Partial<Pick<LibraryParamField, 'format' | 'autoUnit'>>;
+  /** Offered on drawings of this standard only. A value that is there shows in
+   *  any case. */
+  standard?: SymbolStandard;
   /** The values to choose from, for a `string` param with a closed set
    *  (a breaker's trip curve: B, C, D, K, Z). */
   options?: string[];

@@ -41,6 +41,14 @@
       "label": "A2"
     }
   ],
+  "params": [
+    {
+      "name": "Uc",
+      "label": "线圈电压",
+      "type": "string",
+      "showOnCanvas": "listed"
+    }
+  ],
   "source": {
     "kind": "elmt",
     "path": "91_en_60617/en_60617_07/en_60617_07_15/en_60617_07_15_01.elmt",

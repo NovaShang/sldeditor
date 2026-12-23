@@ -9,8 +9,8 @@ Faster editing.
 - Align and distribute, from the menu, the selection toolbar and by shortcut (Alt + A H D W V S, Alt + Shift + H V).
 - Duplicate (Ctrl/⌘ + D): continues a row of feeders at its spacing and on its bus. Paste lands at the pointer, or in the middle of the view; the next one goes beside it.
 - Copies get the next free name (QF3 after QF2).
-- Deleting a device that sits in line closes its wire on single-line diagrams too. Shift + Delete takes the wire away.
-- "Change type" swaps a device in place and keeps its name, wires and matching ratings. A wire the new type has no pin for ends free, and a notice says so.
+- Deleting a device that sits in line closes its wire on single-line diagrams too. Shift + Delete takes the wire away. When the two sides are different cables, they meet at a joint where the device was and each keeps its own.
+- "Change type" swaps a device in place and keeps its name, wires and matching ratings. Ratings are converted to the unit the new type uses (0.015 MW of a load is 15 kW of a motor). A wire the new type has no pin for ends free, and a notice says so, as it does for ratings that cannot be kept.
 - Hints about unfinished work wait until you pause, open the checks or export. Real mistakes still show at once.
 - PV modules and batteries are placed with a pin towards what they hang from (single-line diagrams, placing by hand only).
 - A click in the outline brings the device into view; on a phone the list closes to show it.

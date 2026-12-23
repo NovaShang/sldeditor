@@ -115,9 +115,9 @@ export function ContextualToolbar() {
   );
   const hideTransform = isNodeMode || isWireMode || onlyJoints;
   // On touch the colours leave the toolbar when the property panel has the
-  // same row: fewer, larger buttons, and less of the drawing covered. The
-  // panel has none for a multi-selection.
-  const colorInPanel = coarse && selection.length + selectedAnnotations.length <= 1;
+  // same row, as it does for one object and for several: fewer, larger
+  // buttons, and less of the drawing covered.
+  const colorInPanel = coarse;
   const canColor =
     !isNodeMode &&
     !(onlyJoints && selectedAnnotations.length === 0) &&

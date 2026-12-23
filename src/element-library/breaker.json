@@ -79,6 +79,14 @@
       "type": "number",
       "unit": "kA",
       "showOnCanvas": true
+    },
+    {
+      "name": "frame",
+      "label": "壳架电流",
+      "type": "number",
+      "unit": "A",
+      "showOnCanvas": "listed",
+      "format": "{}F"
     }
   ],
   "label": {

@@ -12,9 +12,11 @@
 import { routeWire } from '../compiler/auto-route';
 import { transformOrientation, transformPoint } from '../compiler/transforms';
 import type { InternalModel, ResolvedPlacement } from '../compiler/internal-model';
+import { givenParam } from '../lib/param-labels';
 import type {
   DiagramFile,
   ElementId,
+  Junction,
   LibraryEntry,
   Orientation,
   TerminalRef,
@@ -25,7 +27,7 @@ import { isCircuitDiagram } from '../model/diagram-type';
 import { normalizePath } from '../model/wire-path';
 import { isWireNumber } from '../model/wire-numbers';
 import { isContinuation } from '../lib/kind-families';
-import { wireIdFromEnds } from './id-allocator';
+import { newJunctionId, wireIdFromEnds } from './id-allocator';
 
 type Pt = [number, number];
 
@@ -125,11 +127,44 @@ export function orientedRoute(wire: Wire, m: InternalModel): Pt[] {
   return path;
 }
 
-/** Keep the decoration a conductor carries (phase label, colour). */
-function decoration(w: Wire | undefined): Pick<Wire, 'label' | 'color'> {
+/** The cable a wire stands for, for a wire made from it. */
+export function cableOf(w: Wire | undefined): Pick<Wire, 'params' | 'labelParams'> {
   return {
+    ...(w?.params ? { params: w.params } : {}),
+    ...(w?.labelParams ? { labelParams: w.labelParams } : {}),
+  };
+}
+
+/** What a conductor carries besides its ends and route: phase label, cable,
+ *  colour. */
+export function decoration(w: Wire | undefined): Pick<Wire, 'label' | 'params' | 'labelParams' | 'color'> {
+  return {
+    ...cableOf(w),
     ...(w?.label ? { label: w.label } : {}),
     ...(w?.color ? { color: w.color } : {}),
+  };
+}
+
+/**
+ * What one wire made of two carries, or null when they are two cables: both
+ * say what they are, and not the same. A side that says nothing takes the
+ * other's word. On a single-line diagram the text on a wire is its cable too.
+ */
+function joinedDecoration(a: Wire, b: Wire, sld: boolean): ReturnType<typeof decoration> | null {
+  if (sld && a.label?.trim() && b.label?.trim() && a.label.trim() !== b.label.trim()) return null;
+  for (const name of Object.keys(a.params ?? {})) {
+    const [x, y] = [givenParam(a.params, name), givenParam(b.params, name)];
+    if (x !== undefined && y !== undefined && String(x).trim() !== String(y).trim()) return null;
+  }
+  const listed = a.labelParams || b.labelParams ? [...new Set([...(a.labelParams ?? []), ...(b.labelParams ?? [])])] : undefined;
+  const given = (w: Wire) => Object.entries(w.params ?? {}).filter(([name]) => givenParam(w.params, name) !== undefined);
+  const params = Object.fromEntries([...given(b), ...given(a)]);
+  const label = a.label || b.label;
+  const color = a.color ?? b.color;
+  return {
+    ...(Object.keys(params).length ? { params, ...(listed ? { labelParams: listed } : {}) } : {}),
+    ...(label ? { label } : {}),
+    ...(color ? { color } : {}),
   };
 }
 
@@ -259,16 +294,18 @@ const IN_LINE_ON_SLD: ReadonlySet<string> = new Set([
  * of its pins carries exactly one wire, both far ends survive the delete
  * (and are not the same point), and the two sides are not two different
  * named potentials (rail L and rail N, conductor L1 and L2, two busbars): the
- * two wires become one, keeping the label / colour and, when one was drawn by
- * hand, the route the two halves made. Several devices in a row close as they
- * would one after the other. Returns the wires to add; the caller removes the
- * deleted devices' wires as usual.
+ * two wires become one, keeping the label, cable and colour and, when one was
+ * drawn by hand, the route the two halves made. Two different cables do not
+ * become one: they meet at a joint where the device was, each keeping what it
+ * says. Several devices in a row close as they would one after the other.
+ * Returns the wires and joints to add; the caller removes the deleted devices'
+ * wires as usual.
  */
 export function healSeries(
   d: DiagramFile,
   m: InternalModel,
   deleted: ReadonlySet<string>,
-): Wire[] {
+): { wires: Wire[]; junctions: Junction[] } {
   const sld = !isCircuitDiagram(d);
   let names: Map<string, Set<string>> | null = null;
   const namesAt = (ends: WireEnd[]) => {
@@ -291,6 +328,7 @@ export function healSeries(
     /** Every pole in it has its two pins on one line. */
     straight: boolean;
   }
+  let joints: Junction[] = [];
   const at = new Map<WireEnd, Set<Run>>();
   const ids = new Set<string>();
   const put = (run: Run) => {
@@ -324,40 +362,53 @@ export function healSeries(
       const id = wireIdFromEnds(farA, farB);
       if (ids.has(id)) continue;
       // farA → refA, then refB → farB: the line the two halves drew.
-      const route = () => {
-        const [a, b] = [wa.route(), wb.route()];
-        return normalizePath([
-          ...(wa.wire.ends[0] === farA ? a : [...a].reverse()),
-          ...(wb.wire.ends[0] === refB ? b : [...b].reverse()),
-        ]);
-      };
-      const byHand = wa.wire.path ?? wb.wire.path;
+      const toA = () => (wa.wire.ends[0] === farA ? wa.route() : [...wa.route()].reverse());
+      const fromB = () => (wb.wire.ends[0] === refB ? wb.route() : [...wb.route()].reverse());
       const c = pole.axis === 'v' ? 0 : 1;
+      const inLine = pole.a.at[c] === pole.b.at[c];
+      const add = (ends: [WireEnd, WireEnd], what: Partial<Wire>, by: Pt[] | undefined, route: () => Pt[], straight: boolean) =>
+        put({
+          wire: { id: wireIdFromEnds(...ends), ends, ...what, ...(by ? { path: by } : {}) },
+          route: () => normalizePath(route()),
+          made: true,
+          straight,
+        });
+      const what = joinedDecoration(wa.wire, wb.wire, sld);
       drop(wa);
       drop(wb);
-      put({
-        wire: {
-          id,
-          ends: [farA, farB],
-          ...decoration(wa.wire.label || wa.wire.color ? wa.wire : wb.wire),
-          ...(byHand ? { path: byHand } : {}),
-        },
-        route,
-        made: true,
-        straight: wa.straight && wb.straight && pole.a.at[c] === pole.b.at[c],
-      });
+      if (what) {
+        add([farA, farB], what, wa.wire.path ?? wb.wire.path, () => [...toA(), ...fromB()], wa.straight && wb.straight && inLine);
+        continue;
+      }
+      const joint = newJunctionId({ ...d, junctions: [...(d.junctions ?? []), ...joints] });
+      const middle: Pt = inLine
+        ? [Math.round((pole.a.at[0] + pole.b.at[0]) / 2), Math.round((pole.a.at[1] + pole.b.at[1]) / 2)]
+        : pole.a.at;
+      if (inLine) middle[c] = pole.a.at[c];
+      joints.push({ id: joint, layout: { at: middle } });
+      add([farA, joint], decoration(wa.wire), wa.wire.path, () => [...toA(), middle], wa.straight);
+      add([joint, farB], decoration(wb.wire), wb.wire.path, () => [middle, ...fromB()], wb.straight && inLine);
     }
   }
 
+  let runs = [...new Set([...at.values()].flatMap((s) => [...s]))].filter(
+    (run) => run.made && !run.wire.ends.some((e) => deleted.has(owner(e))),
+  );
+  // A joint whose other side went with what it was wired to joins nothing.
+  for (let n = -1; n !== runs.length; ) {
+    n = runs.length;
+    joints = joints.filter((j) => runs.filter((r) => r.wire.ends.includes(j.id)).length > 1);
+    const made = new Set(joints.map((j) => j.id));
+    runs = runs.filter((r) => r.wire.ends.every((e) => e.includes('.') || made.has(e) || m.junctions.has(e) || m.buses.has(e)));
+  }
   const out: Wire[] = [];
-  for (const run of new Set([...at.values()].flatMap((s) => [...s]))) {
-    if (!run.made || run.wire.ends.some((e) => deleted.has(owner(e)))) continue;
+  for (const run of runs) {
     const { path: byHand, ...wire } = run.wire;
     const joined = byHand && run.straight ? run.route() : [];
     if (joined.length >= 2 && !samePath(routeWire(wire, m)?.path ?? [], joined)) out.push({ ...wire, path: joined });
     else out.push(wire);
   }
-  return out;
+  return { wires: out, junctions: joints };
 }
 
 function samePath(a: Pt[], b: Pt[]): boolean {

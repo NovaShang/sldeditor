@@ -196,7 +196,7 @@ export function CanvasSvg() {
         s.selection.length === 1 && !hasAnnotationSelection && s.internal.elements.get(s.selection[0])?.libraryDef
           ? s.selection[0]
           : null;
-      const inWire = hasElementSelection && healSeries(s.diagram, s.internal, selectionIds).length > 0;
+      const inWire = hasElementSelection && healSeries(s.diagram, s.internal, selectionIds).wires.length > 0;
       const items: ContextMenuEntry[] = [
         {
           label: t('menu.undo'),
