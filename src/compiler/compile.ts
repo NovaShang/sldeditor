@@ -36,7 +36,8 @@ import { diagramTypeOf, isCircuitDiagram } from '../model/diagram-type';
 import { elementLabelBoxes } from '../lib/element-labels';
 import { paramLines } from '../lib/param-labels';
 import { wireParams } from '../model/wire-params';
-import { computeWireHops, hoppedPath } from '../lib/wire-hops';
+import { DOT_CLEARANCE, passedDots } from '../lib/connection-dots';
+import { computeWireHops, hoppedPath, type HopPoint } from '../lib/wire-hops';
 import { plainRoutes, routeWires, wireEndWorld } from './auto-route';
 import { placeCables } from './label-room';
 import { applySymbolStandard, mergeCustomKinds } from './library-index';
@@ -378,7 +379,7 @@ export function compile(diagram: DiagramFile): InternalModel {
   drawWires(validWires, m, diagram);
 
   // ---- 8. Wire-crossing hops (document setting; absent = off) ------------
-  if (diagram.meta?.wireHops === true) applyWireHops(m);
+  if (diagram.meta?.wireHops === true) applyWireHops(m, diagram);
 
   return m;
 }
@@ -619,7 +620,7 @@ export function redrawWires(
   }
   const wires = rewire(m, diagram, model);
   drawWires(wires, m, diagram, still);
-  if (diagram.meta?.wireHops === true) applyWireHops(m);
+  if (diagram.meta?.wireHops === true) applyWireHops(m, diagram);
   return m;
 }
 
@@ -656,10 +657,18 @@ const isThere = (m: InternalModel, end: WireEnd) =>
   m.terminals.has(end as TerminalRef) || m.buses.has(end) || m.junctions.has(end);
 
 /** Give every hopping wire its `drawn` polyline (see `lib/wire-hops`). */
-function applyWireHops(m: InternalModel): void {
+function applyWireHops(m: InternalModel, diagram: DiagramFile): void {
   const runs = [...m.wireRenders.values()].map((r) => ({ id: r.wireId, path: r.path }));
   const dots = [...m.junctions.values()].map((j) => j.world);
-  for (const [id, bySeg] of computeWireHops(runs, dots)) {
+  const hops: Map<string, Map<number, HopPoint[]>> = computeWireHops(runs, dots);
+  // Under a dot that a wire is not joined to it would look joined.
+  for (const { wireId, seg, at, lone, corner } of passedDots(m, diagram.wires)) {
+    if (lone || corner) continue;
+    const bySeg = hops.get(wireId) ?? new Map<number, HopPoint[]>();
+    bySeg.set(seg, [...(bySeg.get(seg) ?? []), [at[0], at[1], DOT_CLEARANCE]]);
+    hops.set(wireId, bySeg);
+  }
+  for (const [id, bySeg] of hops) {
     const r = m.wireRenders.get(id);
     if (r) r.drawn = hoppedPath(r.path, bySeg);
   }

@@ -217,9 +217,10 @@ export function HealthControls({ onClose, sheet = false }: { onClose?: () => voi
     const at = centerPoint(st.internal, id);
     if (at) centerSoon(at);
   };
-  /** Join a wire end to the point it visibly sits on: one undo step. */
+  /** Join a wire to the point it visibly sits on: one undo step. */
   const connect = (issue: HealthIssue, target: string) => {
-    useEditorStore.getState().mergeJunctionInto(issue.targets[0], target);
+    if (issue.wire) useEditorStore.getState().addJunction(issue.wire.at, issue.wire.id);
+    else useEditorStore.getState().mergeJunctionInto(issue.targets[0], target);
     useHostActions.getState().onHealthEvent?.({ type: 'fix', issueId: issue.id, code: issue.code });
   };
   /** Draw wires round what they cross: one undo step for all of them. */

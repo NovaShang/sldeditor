@@ -151,7 +151,7 @@ export function decoration(w: Wire | undefined): Pick<Wire, 'label' | 'params' |
  * say what they are, and not the same. A side that says nothing takes the
  * other's word. On a single-line diagram the text on a wire is its cable too.
  */
-function joinedDecoration(a: Wire, b: Wire, sld: boolean): ReturnType<typeof decoration> | null {
+export function joinedDecoration(a: Wire, b: Wire, sld: boolean): ReturnType<typeof decoration> | null {
   if (sld && a.label?.trim() && b.label?.trim() && a.label.trim() !== b.label.trim()) return null;
   for (const name of Object.keys(a.params ?? {})) {
     const [x, y] = [givenParam(a.params, name), givenParam(b.params, name)];
@@ -446,7 +446,7 @@ export function healSeries(
   return { wires: out, junctions: joints, leftOpen };
 }
 
-function samePath(a: Pt[], b: Pt[]): boolean {
+export function samePath(a: Pt[], b: Pt[]): boolean {
   const na = normalizePath(a);
   const nb = normalizePath(b);
   const rb = [...nb].reverse();

@@ -6,10 +6,11 @@
 import type { DiagramFile, JunctionId, Wire, WireEnd, WireId } from '../model';
 import { normalizePath } from '../model/wire-path';
 import type { InternalModel } from '../compiler/internal-model';
+import { settle, type Landing } from './crossing';
 import { endOwner } from './group-move';
 import { wireIdFromEnds } from './id-allocator';
 import { pruneOrphanedJunctions } from './prune-junctions';
-import { decoration } from './series';
+import { decoration, orientedRoute } from './series';
 
 /**
  * How one end of a freshly-drawn wire should resolve at commit time. The wire
@@ -23,22 +24,26 @@ export type WireEndSpec =
 
 /**
  * `d` with a wire from `from` to `to`, and that wire's id (null when there is
- * nothing to add: both ends on one point, or already joined by a wire).
+ * nothing to add: both ends on one point, or already joined by a wire). With
+ * the `model` of `d` an end that lands on a crossing joins all wires there.
  */
 export function withNewWire(
   d: DiagramFile,
   from: WireEndSpec,
   to: WireEndSpec,
-  opts?: { path?: [number, number][] },
+  opts?: { path?: [number, number][]; model?: InternalModel },
 ): { diagram: DiagramFile; wireId: WireId | null } {
   // Pulled from a pin along its own wire: they are joined already, and a tap
   // would only leave a joint nobody sees.
   const onOwnWire = (a: WireEndSpec, b: WireEndSpec) =>
     'end' in a && 'onWire' in b && !!d.wires?.find((w) => w.id === b.onWire)?.ends.includes(a.end);
-  if (onOwnWire(from, to) || onOwnWire(to, from)) return { diagram: d, wireId: null };
-  const land = landing(d);
-  const a = land.on(from);
-  const b = land.on(to);
+  const m = opts?.model;
+  const [start, goal] = [from, to].map((s) => (m ? settle(d, m, s) : plain(s)));
+  const joinsNone = ({ through, joints }: Landing) => through.length + joints.length === 0;
+  if ((onOwnWire(from, to) && joinsNone(goal)) || (onOwnWire(to, from) && joinsNone(start))) return { diagram: d, wireId: null };
+  const land = landing(d, m);
+  const a = land.on(start);
+  const b = land.on(goal);
   const working = land.diagram();
   if (a === b) return { diagram: working, wireId: null };
   const id = wireIdFromEnds(a, b);
@@ -52,23 +57,49 @@ export function withNewWire(
   return { diagram: { ...working, wires: [...existing, wire] }, wireId: id };
 }
 
-/** `d` with a joint of its own at `spec`, and the joint's id: on a wire it
- *  splits the wire there, and `others`, the wires that cross it at that spot. */
+const plain = (spec: WireEndSpec): Landing => ({ spec, through: [], joints: [] });
+
+/** `d` with a joint at `spec`, and what it is: a new junction, or the
+ *  connection point that is there. It joins every wire through that spot. */
 export function withJunction(
   d: DiagramFile,
-  spec: Exclude<WireEndSpec, { end: WireEnd }>,
-  others: readonly WireId[] = [],
-): { diagram: DiagramFile; id: JunctionId } {
-  const land = landing(d);
-  const id = land.on(spec);
-  if ('onWire' in spec) for (const wire of others) land.split(wire, id, spec.at);
+  m: InternalModel,
+  spec: WireEndSpec,
+): { diagram: DiagramFile; id: WireEnd } {
+  const land = landing(d, m);
+  const id = land.on(settle(d, m, spec));
   return { diagram: land.diagram(), id };
 }
 
+/** `d` with junction `id` put down on a wire: it joins all that runs there. */
+export function withJunctionOnWire(
+  d: DiagramFile,
+  m: InternalModel,
+  id: JunctionId,
+  spec: Extract<WireEndSpec, { onWire: WireId }>,
+): DiagramFile {
+  const to = settle(d, m, spec, { joint: id });
+  const land = landing(d, m);
+  if ('end' in to.spec) return withMergedJunction((land.on(to), land.diagram()), id, to.spec.end);
+  const at = to.at ?? spec.at;
+  for (const wire of 'onWire' in to.spec ? [to.spec.onWire, ...to.through] : to.through) land.split(wire, id, at);
+  const next = land.diagram();
+  return {
+    ...next,
+    junctions: next.junctions!.map((j) => (j.id === id ? { ...j, layout: { ...j.layout, at } } : j)),
+    // Its own wires go to the router, as after any move.
+    wires: next.wires?.map((w) => {
+      if (!w.route || !w.ends.includes(id) || !d.wires?.includes(w)) return w;
+      const { route: _route, ...rest } = w;
+      return rest;
+    }),
+  };
+}
+
 /** Turns specs into wire ends on a copy of `d`, making the joints they need. */
-function landing(d: DiagramFile): {
-  on(spec: WireEndSpec): WireEnd;
-  split(wire: WireId, joint: JunctionId, at: [number, number]): void;
+function landing(d: DiagramFile, m?: InternalModel): {
+  on(to: Landing): WireEnd;
+  split(wire: WireId, joint: WireEnd, at: [number, number]): void;
   diagram(): DiagramFile;
 } {
   let working = d;
@@ -92,18 +123,30 @@ function landing(d: DiagramFile): {
     };
     return id;
   };
-  // Resolve a spec to a concrete WireEnd, performing any junction mint /
+  // Resolve a landing to a concrete WireEnd, performing any junction mint /
   // wire split as a side effect on `working`.
-  const resolve = (spec: WireEndSpec): WireEnd => {
-    if ('end' in spec) return spec.end;
-    if ('junctionAt' in spec) return addJunctionAt(spec.junctionAt);
-    const jid = addJunctionAt(spec.at);
-    split(spec.onWire, jid, spec.at);
-    return jid;
+  const resolve = ({ spec, at, through, joints }: Landing): WireEnd => {
+    let end: WireEnd;
+    if ('end' in spec) end = spec.end;
+    else if ('junctionAt' in spec) end = addJunctionAt(spec.junctionAt);
+    else {
+      end = addJunctionAt(spec.at);
+      split(spec.onWire, end, spec.at);
+    }
+    if (at) for (const wire of through) split(wire, end, at);
+    for (const joint of joints) working = withMergedJunction(working, joint, end);
+    return end;
   };
-  const split = (wire: WireId, jid: JunctionId, at: [number, number]): void => {
+  /** The parts a wire was cut into, and where each runs. */
+  const cut = new Map<WireId, { id: WireId; route: [number, number][] }[]>();
+  const routes = new Map<WireId, [number, number][]>();
+  const split = (wire: WireId, jid: WireEnd, at: [number, number]): void => {
+    // The other end of the new wire may have cut it already.
+    const part = cut.get(wire)?.find((p) => splitPath(p.route, at));
+    if (part) return split(part.id, jid, at);
     const host = (working.wires ?? []).find((w) => w.id === wire);
-    if (!host) return;
+    if (!host || host.ends.includes(jid)) return;
+    const route = routes.get(wire) ?? (m ? orientedRoute(host, m) : []);
     const rest = (working.wires ?? []).filter((w) => w.id !== wire);
     const parts = host.path && splitPath(host.path, at);
     // Both halves stay the same conductor, so each keeps the host's label and
@@ -115,13 +158,13 @@ function landing(d: DiagramFile): {
       ...(host.route ? { route: host.route } : {}),
       ...(path && path.length > 2 ? { path } : {}),
     });
-    working = {
-      ...working,
-      wires: mergeWires(rest, [
-        half(host.ends[0], jid, parts?.[0]),
-        half(jid, host.ends[1], parts?.[1]),
-      ]),
-    };
+    const halves = [half(host.ends[0], jid, parts?.[0]), half(jid, host.ends[1], parts?.[1])];
+    const runs = splitPath(route, at);
+    if (runs) {
+      cut.set(wire, halves.map((h, i) => ({ id: h.id, route: runs[i] })));
+      halves.forEach((h, i) => routes.set(h.id, runs[i]));
+    }
+    working = { ...working, wires: mergeWires(rest, halves) };
   };
   return { on: resolve, split, diagram: () => working };
 }
@@ -161,8 +204,9 @@ export function withWireEnd(
     const { path: _path, route: _route, ...rest } = wire;
     return { diagram: { ...d, junctions, wires: d.wires!.map((w) => (w.id === id ? rest : w)) }, wireId: id };
   }
-  const land = landing(d);
-  const end = land.on(to);
+  const land = landing(d, m);
+  const end = land.on(settle(d, m, to, { wire: id, ...(isLooseEnd(d, old) ? { joint: old } : {}) }));
+  if (end === fixed) return null;
   const working = land.diagram();
   const ends: [WireEnd, WireEnd] = k === 0 ? [end, fixed] : [fixed, end];
   const same = (w: Wire) => w.id !== id && ends.every((e) => w.ends.includes(e));

@@ -5,7 +5,7 @@
  * would land before they release.
  */
 
-import type { WireEnd } from '../model';
+import type { WireEnd, WireId } from '../model';
 import type { WireEndSpec } from '../store';
 
 export interface WireTarget {
@@ -20,6 +20,8 @@ export interface WireTarget {
   /** How a release here resolves (`connectWire`), so the preview can draw the
    *  wire it would make. */
   spec?: WireEndSpec;
+  /** The wires it would be joined to there, to light up. */
+  hosts?: WireId[];
   /** Nothing the wire could end on: a release here changes nothing. */
   idle?: boolean;
   /** The route a release here would store, origin first, when it is not
@@ -32,7 +34,7 @@ type Listener = (target: WireTarget | null) => void;
 let current: WireTarget | null = null;
 const listeners = new Set<Listener>();
 
-const hostOf = (t: WireTarget) => (t.spec && 'onWire' in t.spec ? t.spec.onWire : null);
+const hostOf = (t: WireTarget) => (t.spec && 'onWire' in t.spec ? t.spec.onWire : null) + (t.hosts ?? []).join();
 
 export function publishWireTarget(t: WireTarget | null): void {
   if (

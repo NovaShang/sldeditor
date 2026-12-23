@@ -12,7 +12,8 @@
  * with a small gap at the crossing so it's unambiguous they aren't joined —
  * or, when the document has `meta.wireHops`, one of them hops the other with
  * a small arc (geometry from the compiler, identical in every export).
- * A junction dot (rendered separately) remains the only "connected" signal.
+ * A wire that comes to lie under a dot without being joined there breaks or
+ * hops likewise. A junction dot (rendered separately) remains the only "connected" signal.
  * The hit polyline is never gapped, so selection still spans the whole wire.
  *
  * A green-yellow (PE) wire gets a second, dashed polyline in the stripe
@@ -22,6 +23,7 @@
 import { memo, useMemo } from 'react';
 import { useCanvasStore } from '../store';
 import { useLiveModel } from './live-routes';
+import { DOT_CLEARANCE, passedDots } from '../lib/connection-dots';
 import { findWireCrossings } from '../lib/wire-hops';
 import type { WireRender } from '../compiler';
 import { inkClass } from '../lib/colors';
@@ -68,6 +70,45 @@ function gapPath(path: Pt[], cutsBySeg: Map<number, Pt[]>): Pt[][] {
   return out.filter((s) => s.length >= 2);
 }
 
+/** `lines` without what lies within `DOT_CLEARANCE` of one of `dots`. */
+function clearOf(lines: Pt[][], dots: readonly Pt[]): Pt[][] {
+  for (const [cx, cy] of dots) {
+    lines = lines.flatMap((line) => {
+      const out: Pt[][] = [];
+      let cur: Pt[] = [];
+      const end = () => {
+        if (cur.length > 1) out.push(cur);
+        cur = [];
+      };
+      for (let i = 0; i + 1 < line.length; i++) {
+        const [a, b] = [line[i], line[i + 1]];
+        const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+        const len = Math.hypot(dx, dy);
+        if (len === 0) continue;
+        const along = ((cx - a[0]) * dx + (cy - a[1]) * dy) / len;
+        const off2 = (a[0] + (dx / len) * along - cx) ** 2 + (a[1] + (dy / len) * along - cy) ** 2;
+        const half = off2 < DOT_CLEARANCE ** 2 ? Math.sqrt(DOT_CLEARANCE ** 2 - off2) : 0;
+        const at = (d: number): Pt => [a[0] + (dx / len) * d, a[1] + (dy / len) * d];
+        const [from, to] = [Math.max(0, along - half), Math.min(len, along + half)];
+        if (half === 0 || from >= len || to <= 0) {
+          if (!cur.length) cur.push(a);
+          cur.push(b);
+          continue;
+        }
+        if (from > 0) {
+          if (!cur.length) cur.push(a);
+          cur.push(at(from));
+        }
+        end();
+        if (to < len) cur.push(at(to), b);
+      }
+      end();
+      return out;
+    });
+  }
+  return lines;
+}
+
 /** Cut points of the legacy crossing break, per "under" wire and segment. */
 function gapCuts(
   renders: readonly WireRender[],
@@ -103,7 +144,8 @@ function gapCuts(
 }
 
 export function WireLayer() {
-  const { wireRenders, terminalToNode } = useLiveModel();
+  const model = useLiveModel();
+  const { wireRenders, terminalToNode } = model;
   const wires = useCanvasStore((s) => s.diagram.wires);
   const selectedWire = useCanvasStore((s) => s.selectedWire);
   const selectedNode = useCanvasStore((s) => s.selectedNode);
@@ -145,6 +187,17 @@ export function WireLayer() {
     [renders, hops, terminalToNode, wires],
   );
 
+  // Dots a wire runs through without being joined there: it breaks beside them.
+  // With hops on it has gone round them already, except where only the canvas
+  // shows the dot, or where the wire has its corner.
+  const apart = useMemo(() => {
+    const out = new Map<string, Pt[]>();
+    for (const { wireId, at, lone, corner } of passedDots(model, wires)) {
+      if (!hops || lone || corner) out.set(wireId, [...(out.get(wireId) ?? []), at]);
+    }
+    return out;
+  }, [model, wires, hops]);
+
   return (
     <g className="ole-wire-layer" fill="none" stroke="currentColor" strokeWidth={1}>
       {renders.map((r) => {
@@ -154,7 +207,9 @@ export function WireLayer() {
         const bySeg = cuts.get(r.wireId);
         // Visible geometry: a single polyline, or gapped sub-polylines where
         // this wire crosses under another net.
-        const visible = r.drawn ? [r.drawn] : bySeg ? gapPath(path, bySeg) : [path];
+        const drawn = r.drawn ? [r.drawn] : bySeg ? gapPath(path, bySeg) : [path];
+        const dots = apart.get(r.wireId);
+        const visible = dots ? clearOf(drawn, dots) : drawn;
         return (
           <WireShape
             key={r.wireId}

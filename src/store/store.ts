@@ -74,6 +74,7 @@ import { beside, busReaching, duplicateOffset, pasteOffset, withCopies, type Cli
 import { keepPlaces } from './keep-places';
 import { withKind, type KindChange } from './replace-kind';
 import { showEditedBus } from './bus-label';
+import { withoutJunctions } from './close-junctions';
 import { DELETE_CLOSES_WIRE, healSeries } from './series';
 import { annotationKind, clampSymbolScale } from '../model';
 import { numberWiresByPotential } from '../model/wire-numbers';
@@ -103,8 +104,8 @@ import { ENCLOSURE_CARRIES, sheetContentIds, withCarried } from '../canvas/sheet
 import { familyOf } from '../lib/kind-families';
 import { endOwner, translateManualWirePaths } from './group-move';
 import { planSheetFit, sheetContentBox, type PrintPlan } from '../lib/print-check';
-import { withJunction, withMergedJunction, withNewWire, withWireEnd, type WireEndSpec } from './connect-wire';
-import { crossingAt } from './crossing';
+import { withJunction, withJunctionOnWire, withMergedJunction, withNewWire, withWireEnd, type WireEndSpec } from './connect-wire';
+import { wireAt } from './crossing';
 import { connectTouchingPins } from './touching-pins';
 import { pruneOrphanedJunctions } from './prune-junctions';
 import { pruneStaleLayout } from '../model/stale-layout';
@@ -381,7 +382,8 @@ export interface EditorState {
    *  annotations — in one undo entry. The wire a device sat in is closed again
    *  unless `closeWires` says otherwise (default: `DELETE_CLOSES_WIRE`), and
    *  only where that is safe (`close-safe`). True when a wire was left open
-   *  for that reason. */
+   *  for that reason. A junction leaves the wires that run through it; one
+   *  where nothing but different cables meet stays (`close-junctions`). */
   deleteSelection: (opts?: { closeWires?: boolean }) => boolean;
   /** Drop a single wire by id. */
   deleteSelectedWire: () => void;
@@ -428,9 +430,14 @@ export interface EditorState {
     rot?: 0 | 90 | 180 | 270,
   ) => BusId;
   /** Drop a free-standing junction (point connection node) at `at`. */
-  /** A junction at `at`; with `onWire`, tapped into that wire there. */
+  /** A junction at `at`; with `onWire`, tapped into that wire there. It joins
+   *  every wire through that spot. Where there is a connection point already
+   *  the wires join that one, and its ref comes back. */
   addJunction: (at: [number, number], onWire?: WireId) => JunctionId;
   updateJunction: (id: JunctionId, patch: Partial<Junction>) => void;
+  /** Move junction `id` onto wire `onWire` at `at`, where it joins every wire
+   *  that runs there. */
+  putJunctionOnWire: (id: JunctionId, onWire: WireId, at: [number, number]) => void;
   /**
    * Fold a junction into another connection point: every wire that ended at
    * the junction now ends at `target` (re-routed), and the junction goes. A
@@ -605,6 +612,14 @@ function withoutObjects(
   closeWires = DELETE_CLOSES_WIRE,
   said: { leftOpen?: boolean } = {},
 ): DiagramFile {
+  // A joint taken out leaves the wires that run through it.
+  if (closeWires && [...ids].some((id) => internal.junctions.has(id))) {
+    const { diagram, kept } = withoutJunctions(d, internal, ids);
+    ids = new Set([...ids].filter((id) => !kept.includes(id)));
+    if (diagram !== d && [...ids].some((id) => !internal.junctions.has(id))) internal = compile(diagram);
+    d = diagram;
+    if (ids.size + annIds.size === 0) return d;
+  }
   // A device taken out of a conductor closes it back up, pole by pole — the
   // inverse of dropping one onto a wire.
   const healed = closeWires ? healSeries(d, internal, ids) : { wires: [], junctions: [], leftOpen: false };
@@ -956,11 +971,19 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         base = busReaching(base, internal, bus, now, onBus(d.wires ?? [], bus));
       }
       made = withCopies(base, clip, by, taps);
-      return made.diagram;
+      // A dot set down on a wire joins it, as by the junction tool.
+      return [...made.ids.values()].reduce((now, id) => {
+        const at = now.junctions?.find((j) => j.id === id)?.layout?.at;
+        if (!at || now.wires?.some((w) => w.ends.includes(id))) return now;
+        const spec = wireAt(d, internal, at);
+        return spec ? withJunctionOnWire(now, internal, id, spec) : now;
+      }, made.diagram);
     });
     const { ids, annotations } = made as unknown as Copied;
+    // A dot that landed on another one is that one now.
+    const { internal: after } = get();
     set({
-      selection: [...ids.values()],
+      selection: [...ids.values()].filter((id) => after.elements.has(id) || after.buses.has(id) || after.junctions.has(id)),
       selectedAnnotations: annotations,
       selectedWire: null,
       selectedNode: null,
@@ -1497,9 +1520,10 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   deleteSelection: (opts) => {
     const { selection, selectedAnnotations } = get();
     if (selection.length === 0 && selectedAnnotations.length === 0) return false;
-    const { internal } = get();
+    const { internal, diagram } = get();
     const said: { leftOpen?: boolean } = {};
     get().dispatch((d) => withoutObjects(d, internal, new Set(selection), new Set(selectedAnnotations), opts?.closeWires, said));
+    if (get().diagram === diagram) return false;
     set({
       selection: [],
       selectedAnnotations: [],
@@ -1762,16 +1786,17 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   },
 
   addJunction: (at, onWire) => {
-    // On a crossing it joins every wire there: that is what a dot on it says.
-    const cross = onWire ? crossingAt(get().internal, onWire, at) : null;
-    const { diagram, id } = withJunction(
-      get().diagram,
-      onWire ? { onWire, at: cross?.at ?? at } : { junctionAt: at },
-      cross?.others,
-    );
-    get().dispatch(() => diagram);
-    get().setSelection([id]);
+    const { diagram: d, internal } = get();
+    const spec = onWire ? { onWire, at } : (wireAt(d, internal, at) ?? { junctionAt: at });
+    const { diagram, id } = withJunction(d, internal, spec);
+    if (diagram !== d) get().dispatch(() => diagram);
+    get().setSelection([endOwner(id)]);
     return id;
+  },
+
+  putJunctionOnWire: (id, onWire, at) => {
+    const { internal } = get();
+    get().dispatch((d) => withJunctionOnWire(d, internal, id, { onWire, at }));
   },
 
   updateJunction: (id, patch) => {
@@ -2033,8 +2058,9 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
 
   connectWire: (from, to, opts) => {
     let made: WireId | null = null;
+    const { internal } = get();
     get().dispatch((d) => {
-      const next = withNewWire(d, from, to, opts);
+      const next = withNewWire(d, from, to, { ...opts, model: internal });
       made = next.wireId;
       return next.diagram;
     });

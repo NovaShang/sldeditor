@@ -24,6 +24,7 @@
 
 import type { DiagramFile, Element, ParamValue } from '../model';
 import { isCircuitDiagram } from '../model/diagram-type';
+import { passedDots } from '../lib/connection-dots';
 import { isParamPrinted } from '../lib/param-labels';
 import type { InternalModel } from '../compiler/internal-model';
 import { findReroutable } from '../compiler/wire-routing';
@@ -498,6 +499,21 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
         // drawn that way on purpose).
         : { id: `dangling-wire:${id}`, code: 'dangling-wire', severity: 'info', targets: [id] },
     );
+  }
+
+  // A dot with a wire through it that is not joined to it. One without wires
+  // of its own is only a mark on the canvas.
+  for (const { wireId, end, at, lone } of passedDots(m, diagram.wires)) {
+    if (lone) continue;
+    const target = end ?? (diagram.wires ?? []).find((w) => w.id === wireId)!.ends[0];
+    issues.push({
+      id: `looks-joined:${wireId}:${end ?? at}`,
+      code: 'looks-joined',
+      severity: 'warning',
+      targets: [pinOwner(target) ?? target],
+      wire: { id: wireId, at },
+      ...(end ? { data: { joins: end } } : {}),
+    });
   }
 
   // Wires drawn over symbols they do not belong to there.

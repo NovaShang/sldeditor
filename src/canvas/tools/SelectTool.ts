@@ -54,6 +54,7 @@ import {
   sameLanding,
   worldTolAt,
   junctionLanding,
+  junctionOnWire,
   pinUnder,
   type DragTarget,
 } from '../wire-drag';
@@ -74,7 +75,7 @@ import { isShiftHeld, travel } from '../gesture';
 import { guidedOffset, guideScene, guidesAt, publishGuides, type Guide, type GuideScene } from '../align-guides';
 import { previewDrop, previewNewWire, type Drop } from '../live-routes';
 import type { InternalModel } from '../../compiler';
-import { withMergedJunction } from '../../store/connect-wire';
+import { withJunctionOnWire, withMergedJunction } from '../../store/connect-wire';
 import { endOwner } from '../../store/group-move';
 import { isCircuitDiagram } from '../../model/diagram-type';
 import type { TitleBlockCell } from '../../model/sheet';
@@ -130,6 +131,8 @@ interface DropPlan {
   inLine: InsertPlan | null;
   /** A loose wire end put down on something it can join. */
   joins: { id: JunctionId; to: WireEnd } | null;
+  /** A junction put down on a wire, which it then joins. */
+  onWire: ({ id: JunctionId } & NonNullable<ReturnType<typeof junctionOnWire>>) | null;
   /** Points where pins meet and connect. */
   touches: Pt[];
   /** What is in line, or evenly spaced, where it lands. */
@@ -161,7 +164,7 @@ function planDrop(d: DragState, pointer: Pt, worldTol: number): DropPlan {
   let by: Pt = [snap(raw[0]), snap(raw[1])];
   const deltas = new Map<ElementId, Pt>(d.objects.map((id) => [id, by]));
   const drop: Drop = { deltas, annotations: new Map(d.annotations.map((id) => [id, by])) };
-  const plan: DropPlan = { drop, inLine: null, joins: null, touches: [], guides: [] };
+  const plan: DropPlan = { drop, inLine: null, joins: null, onWire: null, touches: [], guides: [] };
   // The store takes a page and what is on it along as they are.
   if (d.sheetId) return { ...plan, drop: { ...drop, sheet: { id: d.sheetId, by } } };
 
@@ -187,6 +190,13 @@ function planDrop(d: DragState, pointer: Pt, worldTol: number): DropPlan {
       deltas.set(id, [world[0] - joint.world[0], world[1] - joint.world[1]]);
       drop.edit = { key: `joins ${to}`, apply: (doc) => withMergedJunction(doc, id, to) };
       return { ...plan, joins: { id, to } };
+    }
+    const host = junctionOnWire(id, at);
+    if (host) {
+      const { onWire, at: spot } = host;
+      deltas.set(id, [spot[0] - joint.world[0], spot[1] - joint.world[1]]);
+      drop.edit = { key: `on ${onWire} ${spot}`, apply: (doc) => withJunctionOnWire(doc, internal, id, { onWire, at: spot }) };
+      return { ...plan, onWire: { id, ...host }, touches: [spot] };
     }
   }
 
@@ -688,6 +698,7 @@ export const SelectTool: Tool = {
         publishGuides(plan.guides);
         publishInsertPreview(plan.inLine);
         previewJoins(plan.touches);
+        publishWireTarget(plan.onWire && { ref: null, world: plan.onWire.at, isBus: false, hosts: plan.onWire.hosts });
         previewDrop(ctx.hostEl, plan.drop);
       }
       return;
@@ -808,18 +819,21 @@ export const SelectTool: Tool = {
       }
       if (drag.moved) {
         const cur = ctx.viewport.screenToSvg(e.clientX, e.clientY);
-        const { drop, inLine, joins } = planDrop(drag, cur, worldTolAt(ctx, e.clientX, e.clientY));
+        const { drop, inLine, joins, onWire } = planDrop(drag, cur, worldTolAt(ctx, e.clientX, e.clientY));
         const store = useEditorStore.getState();
         const moves = [...drop.deltas.values(), ...(drop.annotations?.values() ?? [])].some(([dx, dy]) => dx || dy);
         publishGuides([]);
         publishInsertPreview(null);
         previewJoins([]);
+        publishWireTarget(null);
         previewDrop(ctx.hostEl, null);
         if (inLine && drop.edit) {
           store.dispatch(drop.edit.apply);
           emitGesture('insert_on_wire');
         } else if (joins) {
           store.mergeJunctionInto(joins.id, joins.to);
+        } else if (onWire) {
+          if (drag.moved && moves) store.putJunctionOnWire(onWire.id, onWire.onWire, onWire.at);
         } else if (drop.sheet) {
           const [dx, dy] = drop.sheet.by;
           if (dx !== 0 || dy !== 0) store.moveSheet(drop.sheet.id, dx, dy);
@@ -894,6 +908,7 @@ export const SelectTool: Tool = {
       publishGuides([]);
       publishInsertPreview(null);
       previewJoins([]);
+      publishWireTarget(null);
       previewDrop(ctx.hostEl, null);
       if (ctx.hostEl.hasPointerCapture?.(e.pointerId)) {
         try {
@@ -962,6 +977,7 @@ export const SelectTool: Tool = {
       publishGuides([]);
       publishInsertPreview(null);
       previewJoins([]);
+      publishWireTarget(null);
       previewDrop(ctx.hostEl, null);
     }
     drag = null;

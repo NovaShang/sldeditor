@@ -158,7 +158,9 @@ export function menuItems(t: T, { x, y, target, empty, open }: MenuPlace): Conte
   const devices = s.selection.filter((id) => s.internal.elements.get(id)?.libraryDef);
   const sole = things === 1 ? (devices[0] ?? null) : null;
   const movedLabel = [...s.diagram.elements, ...(s.diagram.buses ?? [])].some((e) => ids.has(e.id) && e.labelOffset !== undefined);
-  const inWire = s.selection.length > 0 && healSeries(s.diagram, s.internal, ids).wires.length > 0;
+  const inWire =
+    s.selection.some((id) => (s.internal.junctions.get(id)?.degree ?? 0) > 1) ||
+    (s.selection.length > 0 && healSeries(s.diagram, s.internal, ids).wires.length > 0);
   return grouped([
     s.selection.length === 1 ? addContactItems(t, s.selection[0]) : [],
     [

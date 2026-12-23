@@ -51,7 +51,7 @@ export function previewNewWire(
   const { moves } = from;
   const added = moves
     ? withWireEnd(kept, before, moves.wireId, moves.k, to)
-    : withNewWire(kept, from.spec, to, path ? { path } : undefined);
+    : withNewWire(kept, from.spec, to, { ...(path ? { path } : {}), model: before });
   const wireId = added?.wireId;
   if (!added || !wireId) return null;
   const still = rough ? new Map(before.wireRenders) : undefined;

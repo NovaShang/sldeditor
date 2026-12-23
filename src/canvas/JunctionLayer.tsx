@@ -6,14 +6,15 @@
  *
  * Following the schematic solder-dot convention, *electrical* junctions, where
  * 3+ conductors meet, show a dot at rest (tagged `data-solder`). So does one no
- * wire is on yet: somebody put it there, and there is no line to say so.
+ * wire is on yet, here and not in the exports: somebody put it there, and there
+ * is no line to say so.
  * Other low-degree junctions (a corner or pass-through) stay hidden until
  * the user needs them: CSS reveals the dot on hover of the junction or a
  * connected wire, while a drawing/placing tool is active, or on selection.
  * The wider transparent hit circle keeps every junction clickable regardless.
  */
 
-import { showsDot } from '../lib/circuit-marks';
+import { isLoneDot, showsDot } from '../lib/connection-dots';
 import { useCanvasStore } from '../store';
 
 const DOT_R = 2.5;
@@ -54,7 +55,7 @@ export function JunctionLayer() {
             data-junction-id={junction.id}
             data-element-id={junction.id}
             data-node-id={nodeId}
-            data-solder={showsDot(degree) ? 'true' : undefined}
+            data-solder={showsDot(degree) || isLoneDot(degree) ? 'true' : undefined}
             data-selected={selSet.has(junction.id) ? 'true' : undefined}
             data-node-related={nodeRelated.has(junction.id) ? 'true' : undefined}
             className="ole-junction"

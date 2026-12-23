@@ -43,6 +43,7 @@ import { HealthLayer } from './HealthLayer';
 import { TerminalLayer } from './TerminalLayer';
 import { WireLayer } from './WireLayer';
 import { JunctionPreview } from './JunctionPreview';
+import { TargetWires } from './TargetWires';
 import { WirePreview } from './WirePreview';
 import { hitAnnotation, hitElement, hitElementLabel, hitNode, hitWire } from './hit-test';
 import { dispatchSyntheticPointerCancel } from './synthetic-pointer-cancel';
@@ -323,6 +324,7 @@ export function CanvasSvg() {
           <HealthLayer />
           <TerminalLayer />
           <WireEndHandles />
+          <TargetWires />
           <WirePreview />
           <JunctionPreview />
           <BusbarPreview />

@@ -30,9 +30,11 @@ const drop = () => {
 };
 
 function put(e: PointerEvent, ctx: ToolContext): void {
-  const { spec } = landingAt(e, ctx);
+  const { spec, hosts, world } = landingAt(e, ctx);
   const store = useEditorStore.getState();
-  if ('end' in spec) store.setSelection([endOwner(spec.end)]);
+  // A point that is there already, with wires through it that are not on it.
+  if ('end' in spec && hosts?.length) store.addJunction(world, hosts[0]);
+  else if ('end' in spec) store.setSelection([endOwner(spec.end)]);
   else if ('onWire' in spec) store.addJunction(spec.at, spec.onWire);
   else store.addJunction(spec.junctionAt);
 }

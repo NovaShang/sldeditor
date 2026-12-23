@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { DiagramFile } from '../../src/model';
 import { connectionDots } from '../../src/lib/circuit-marks';
+import { buildExportDxf } from '../../src/lib/export-dxf';
 import { buildExportSvg } from '../../src/lib/export-image';
 import { useEditorStore } from '../../src/store';
 
@@ -40,10 +41,11 @@ describe('a junction on a crossing', () => {
   });
 });
 
-it('a junction no wire is on is a dot, in exports too; a loose end is not', () => {
-  const id = S().addJunction([400, 400]);
-  expect(connectionDots(S().internal).map((d) => d.id)).toEqual([id]);
-  expect(buildExportSvg(S().internal)).toContain(`<circle id="${id}"`);
+it('a junction no wire is on is on no export', () => {
+  S().addJunction([400, 400]);
+  expect(connectionDots(S().internal)).toEqual([]);
+  expect(buildExportSvg(S().internal)).not.toContain('<circle');
+  expect(buildExportDxf(S().internal)).not.toMatch(/J5/);
 });
 
 describe('a new object replaces the selection', () => {
