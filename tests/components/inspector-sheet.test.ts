@@ -81,6 +81,14 @@ describe('clearShift', () => {
     expect(dy).toBe(0);
   });
 
+  it('with a keyboard open shows the middle of what does not fit', () => {
+    const low = { ...area, bottom: 500 };
+    const kbSheet = { ...sheet, top: 250, bottom: 500 };
+    const [, dy] = clearShift(at(300, 480), [kbSheet], [bar, kbSheet], low, true);
+    expect((300 + 480) / 2 + dy).toBe((60 + 250) / 2);
+    expect(clearShift(at(300, 480), [kbSheet], [bar, kbSheet], low)).toEqual([0, 0]);
+  });
+
   it('does not chase what does not fit beside the panel', () => {
     expect(shift(10, 800)).toEqual([0, 0]);
   });

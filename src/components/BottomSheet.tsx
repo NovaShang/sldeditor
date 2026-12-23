@@ -213,10 +213,11 @@ export function BottomSheet({
   );
 }
 
-/** Half the editor; with the keyboard up, most of what is still visible
- *  (never less than the title row and a field or two). */
+/** Half the editor; with the keyboard up, half of what is still visible, so
+ *  that the drawing shows above it, but never less than the title row and a
+ *  field of three lines. */
 function detentHeight(detent: Detent, kb?: { bottom: number; visible: number }): string {
-  if (kb && kb.bottom > 0) return `${Math.max(160, Math.round(kb.visible * 0.6))}px`;
+  if (kb && kb.bottom > 0) return `${Math.round(Math.max(160, kb.visible / 2, Math.min(210, kb.visible * 0.6)))}px`;
   return detent === 'tall' ? TALL : HALF;
 }
 

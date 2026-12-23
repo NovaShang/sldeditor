@@ -45,7 +45,7 @@ import { WireLayer } from './WireLayer';
 import { JunctionPreview } from './JunctionPreview';
 import { TargetWires } from './TargetWires';
 import { WirePreview } from './WirePreview';
-import { hitAnnotation, hitElement, hitElementLabel, hitNode, hitWire } from './hit-test';
+import { hitAnnotation, hitElement, hitElementLabel, hitNode, hitWire, throughGrip } from './hit-test';
 import { dispatchSyntheticPointerCancel } from './synthetic-pointer-cancel';
 import { menuItems } from './menu-items';
 import { selectionBounds } from './zoom';
@@ -122,7 +122,8 @@ export function CanvasSvg() {
   // so the menu's selection-aware items (cut/copy/rotate/etc.) reflect what
   // the user is pointing at. Shared by mouse right-click and touch long-press.
   const openContextMenuAt = useCallback(
-    (clientX: number, clientY: number, target: EventTarget | null) => {
+    (clientX: number, clientY: number, pressed: EventTarget | null) => {
+      const target = throughGrip(pressed);
       const store = useEditorStore.getState();
       if (store.readOnly) return; // view-only: no right-click / long-press menu
       const tool = store.activeTool;

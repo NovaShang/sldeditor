@@ -1015,7 +1015,7 @@ function OverflowMenuButton({
   const future = useEditorStore((s) => s.future.length);
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
-  const hasSelection = useEditorStore((s) => s.selection.length > 0);
+  const canCopy = useEditorStore((s) => s.selection.length + s.selectedAnnotations.length > 0);
   const hasClipboard = useEditorStore((s) => s.clipboard != null);
   const a = useLayoutActions();
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
@@ -1077,14 +1077,14 @@ function OverflowMenuButton({
       <PopoverItem
         onClick={run(() => cutSelected())}
         icon={<Scissors />}
-        disabled={!hasSelection}
+        disabled={!canCopy}
       >
         {t('menu.cut')}
       </PopoverItem>
       <PopoverItem
         onClick={run(() => useEditorStore.getState().copySelection())}
         icon={<Copy />}
-        disabled={!hasSelection}
+        disabled={!canCopy}
       >
         {t('menu.copy')}
       </PopoverItem>

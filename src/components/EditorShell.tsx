@@ -15,6 +15,7 @@ import { AnnotationEditToolbar } from './AnnotationEditToolbar';
 import { FloatingToolbar } from './FloatingToolbar';
 import { LeftPanel } from './LeftPanel';
 import { useCaretInView } from '../canvas/caret-in-view';
+import { useUndoInView } from '../canvas/undo-in-view';
 import { LibraryPopover } from './LibraryPopover';
 import { OnboardingCard } from './OnboardingCard';
 import { QuickInsert } from './QuickInsert';
@@ -109,6 +110,7 @@ export function EditorShell() {
   // would fire before the parent's ref is set, so the first read is null.
   const width = useObservedWidth(rootRef);
   useCaretInView(rootRef);
+  useUndoInView();
   // A phone on its side keeps the phone's one bar: Pan is its resting tool,
   // and the property column stands where the view toolbar would be.
   const landscape = usePhoneLandscape();
