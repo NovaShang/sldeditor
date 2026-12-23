@@ -71,7 +71,9 @@ export function WireHandles() {
   const selectedWire = useEditorStore((s) => s.selectedWire);
   const wireRenders = useEditorStore((s) => s.internal.wireRenders);
 
-  if (!selectedWire) return null;
+  const pulling = useEditorStore((s) => s.wireDragFrom !== null);
+
+  if (!selectedWire || pulling) return null;
   const render = wireRenders.get(selectedWire);
   if (!render || render.path.length < 2) return null;
 

@@ -43,6 +43,7 @@ import {
   busAxisFromRot,
   type BusGeometry,
   type InternalModel,
+  type ResolvedElement,
   type ResolvedPlacement,
 } from './internal-model';
 import { transformOrientation, transformPoint } from './transforms';
@@ -249,30 +250,7 @@ export function compile(diagram: DiagramFile): InternalModel {
   }
 
   // ---- 5. Compute terminal geometry --------------------------------------
-  for (const re of m.elements.values()) {
-    if (!re.libraryDef) continue;
-    const place = m.layout.get(re.element.id);
-    if (!place) continue;
-    const refs: TerminalRef[] = [];
-    // Main terminals first, then the PE / N ones: `elementToTerminals` keeps
-    // that order, so index i < terminals.length is still main pin i.
-    for (const lt of allTerminals(re.libraryDef)) {
-      const ref = `${re.element.id}.${lt.id}` as TerminalRef;
-      const world = transformPoint([lt.x, lt.y], place);
-      const orientation = transformOrientation(lt.orientation, place);
-      const role = 'role' in lt ? (lt as LibraryAuxTerminal).role : undefined;
-      m.terminals.set(ref, {
-        ref,
-        elementId: re.element.id,
-        pin: lt.id,
-        world,
-        orientation,
-        ...(role ? { role } : {}),
-      });
-      refs.push(ref);
-    }
-    m.elementToTerminals.set(re.element.id, refs);
-  }
+  for (const re of m.elements.values()) placeTerminals(m, re);
 
   // ---- 5b. Resolve junction world points ---------------------------------
   // Explicit `layout.at` wins (verbatim, like bus/element placements). A
@@ -436,6 +414,53 @@ export function compile(diagram: DiagramFile): InternalModel {
   if (diagram.meta?.wireHops === true) applyWireHops(m);
 
   return m;
+}
+
+/** World geometry of an element's pins, once it has a place. */
+function placeTerminals(m: InternalModel, re: ResolvedElement): void {
+  const place = m.layout.get(re.element.id);
+  if (!re.libraryDef || !place) return;
+  const refs: TerminalRef[] = [];
+  // Main terminals first, then the PE / N ones: `elementToTerminals` keeps
+  // that order, so index i < terminals.length is still main pin i.
+  for (const lt of allTerminals(re.libraryDef)) {
+    const ref = `${re.element.id}.${lt.id}` as TerminalRef;
+    const world = transformPoint([lt.x, lt.y], place);
+    const orientation = transformOrientation(lt.orientation, place);
+    const role = 'role' in lt ? (lt as LibraryAuxTerminal).role : undefined;
+    m.terminals.set(ref, {
+      ref,
+      elementId: re.element.id,
+      pin: lt.id,
+      world,
+      orientation,
+      ...(role ? { role } : {}),
+    });
+    refs.push(ref);
+  }
+  m.elementToTerminals.set(re.element.id, refs);
+}
+
+/** The routes `wires` would get if one more device stood there with them on
+ *  it: for the ghost of a symbol about to be placed. */
+export function routesOfPlaced(
+  diagram: DiagramFile,
+  model: InternalModel,
+  element: Element,
+  place: ResolvedPlacement,
+  wires: Wire[],
+): Map<string, [number, number][]> {
+  const re = { element, libraryDef: model.library.get(element.kind) };
+  const m: InternalModel = {
+    ...model,
+    elements: new Map(model.elements).set(element.id, re),
+    layout: new Map(model.layout).set(element.id, place),
+    terminals: new Map(model.terminals),
+    elementToTerminals: new Map(model.elementToTerminals),
+  };
+  placeTerminals(m, re);
+  const { wireRenders } = redrawWires({ ...diagram, wires: [...(diagram.wires ?? []), ...wires] }, m);
+  return new Map(wires.flatMap((w) => (wireRenders.has(w.id) ? [[w.id, wireRenders.get(w.id)!.path]] : [])));
 }
 
 /** Fill `m.wireRenders`: where each of `wires` runs, from the geometry in `m`.

@@ -316,17 +316,13 @@
   display: inline;
   pointer-events: auto;
 }
-.ole-terminal[data-on-selected='true']:hover {
-  r: 5;
-  stroke: var(--selection);
-  cursor: crosshair;
-}
 
 /* Select tool: the cursor says what a drag from here does. A device moves;
    from a pin, which swells once the pointer is on it, it pulls a wire. */
 .ole-canvas-root[data-tool='select'] .ole-element,
 .ole-canvas-root[data-tool='select'] .ole-bus,
 .ole-canvas-root[data-tool='select'] .ole-junction,
+.ole-canvas-root[data-tool='select'] .ole-terminal,
 .ole-canvas-root[data-moving] {
   cursor: move !important;
 }

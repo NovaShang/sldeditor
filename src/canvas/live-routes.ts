@@ -201,7 +201,7 @@ function modelAfter({ deltas, adds, edit }: Drop, hurried: boolean): InternalMod
     still = new Map(live?.base === internal ? live.after.wireRenders : internal.wireRenders);
     for (const w of after.wires ?? []) if (w.ends.some((e) => deltas.has(endOwner(e)))) still.delete(w.id);
   }
-  return modelWhenMoved(after, internal, deltas, still) ?? compile(after);
+  return modelWhenMoved(after, internal, deltas, still) ?? settleWires(diagram, internal, after).internal;
 }
 
 /** A wire that runs as it did stays the same object, so that nobody downstream
