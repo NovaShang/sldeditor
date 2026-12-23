@@ -17,11 +17,13 @@ import { usePanels } from '../hooks/use-panels';
 import { useLocale, useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
 import { useLibT } from '../i18n/library';
+import { thumbViewBox } from '../lib/symbol-thumb';
 import { searchEntries, type SearchResult } from '../lib/library-search';
 import { useEditorStore } from '../store';
 import { isCustomKind } from '../compiler';
 import { useHostActions } from '../hooks/use-host-actions';
 import { OtherTypeMatches } from './OtherTypeMatches';
+import { SymbolThumb } from './SymbolThumb';
 import type { LibraryEntry } from '../model/library';
 import { entryFitsDiagramType } from '../model/diagram-type';
 import type { DiagramType } from '../model';
@@ -76,14 +78,21 @@ function groupByCategory(
   return out;
 }
 
-function categoryIds(byCat: Record<string, LibraryEntry[]>): string[] {
+function categoryIds(byCat: Record<string, LibraryEntry[]>, type: DiagramType): string[] {
   const known = new Set<string>([...CATEGORY_ORDER, CUSTOM_CATEGORY]);
+  const order = CATEGORY_ORDER.filter((c) => byCat[c]?.length);
+  // On a circuit diagram "wiring" is the terminals and the earth, in constant
+  // use; on a single-line diagram it is ducts and links.
+  if (type === 'circuit' && order.includes('busbar')) {
+    order.splice(order.indexOf('busbar'), 1);
+    order.splice(order.indexOf('control') + 1, 0, 'busbar');
+  }
   const extras = Object.keys(byCat).filter((c) => !known.has(c));
   return [
     // First, and only when the document has any: the thing you just made is
     // what you are looking for, and it is at the top of the list.
     ...(byCat[CUSTOM_CATEGORY]?.length ? [CUSTOM_CATEGORY] : []),
-    ...CATEGORY_ORDER.filter((c) => byCat[c]?.length),
+    ...order,
     ...extras,
   ];
 }
@@ -124,6 +133,7 @@ export function LibraryPopover() {
   const t = useT();
   const open = useEditorStore((s) => s.activeTool === 'place');
   const placeKind = useEditorStore((s) => s.placeKind);
+  const contactArmed = useEditorStore((s) => s.placeTemplate !== null);
   const setTool = useEditorStore((s) => s.setActiveTool);
   const outlineOpen = usePanels((s) => s.outlineOpen);
   const tier = useEditorTier();
@@ -158,7 +168,9 @@ export function LibraryPopover() {
   // arms `placeKind` and hides the picker so the canvas stays clear for one
   // drop after another; the touch strip names the armed kind and brings the
   // picker back, and so does the Place button.
-  if (!open) return null;
+  // "Add contact" has chosen already: the library would only lie over the
+  // device. The Place tool or its key brings it.
+  if (!open || contactArmed) return null;
   if (sheet && placeKind != null) return null;
   // Phone-class layout: fill the canvas area between the top bar and the
   // unified bottom bar. Wider viewports keep the classic 288px dock at the start
@@ -225,7 +237,7 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
     () => groupByCategory(library, diagramType),
     [library, diagramType],
   );
-  const browseCategories = useMemo(() => categoryIds(paletteByCat), [paletteByCat]);
+  const browseCategories = useMemo(() => categoryIds(paletteByCat, diagramType), [paletteByCat, diagramType]);
 
   // Search keeps the category groups, but best matches first: within a group
   // by score (name hit > keyword > description), and the groups by their best
@@ -419,7 +431,7 @@ function ElementRow({ entry }: { entry: LibraryEntry }) {
       'color:var(--foreground)',
       'padding:8px',
     ].join(';');
-    ghost.innerHTML = `<svg class="ole-symbol" viewBox="${entry.viewBox}" width="48" height="48" preserveAspectRatio="xMidYMid meet">${entry.svg}</svg>`;
+    ghost.innerHTML = `<svg class="ole-symbol ole-symbol-thumb" viewBox="${thumbViewBox(entry, 48, 48)}" width="48" height="48" preserveAspectRatio="xMidYMid meet">${entry.svg}</svg>`;
     document.body.appendChild(ghost);
     e.dataTransfer.setDragImage(ghost, 32, 32);
     setTimeout(() => ghost.remove(), 0);
@@ -427,7 +439,7 @@ function ElementRow({ entry }: { entry: LibraryEntry }) {
 
   return (
     <li
-      className={`group flex cursor-grab items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-accent active:cursor-grabbing ${
+      className={`group flex cursor-grab items-center gap-2.5 rounded-md px-2 py-1 transition-colors pointer-coarse:min-h-11 hover:bg-accent active:cursor-grabbing ${
         armed ? 'bg-accent ring-1 ring-[var(--selection)]/60' : ''
       }`}
       draggable
@@ -436,17 +448,19 @@ function ElementRow({ entry }: { entry: LibraryEntry }) {
         noteRecent(entry.id);
         setTool('place', { placeKind: entry.id });
       }}
+      role="button"
+      tabIndex={0}
+      aria-pressed={armed}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        noteRecent(entry.id);
+        setTool('place', { placeKind: entry.id });
+      }}
       data-kind={entry.id}
       title={description ? `${name} — ${description}` : `${name} — ${t('library.itemHint')}`}
     >
-      <div className="flex h-7 w-12 shrink-0 items-center justify-center">
-        <svg
-          viewBox={entry.viewBox}
-          className="ole-symbol size-full"
-          preserveAspectRatio="xMidYMid meet"
-          dangerouslySetInnerHTML={{ __html: entry.svg }}
-        />
-      </div>
+      <SymbolThumb entry={entry} width={48} height={32} />
       <span className="line-clamp-2 min-w-0 text-xs leading-tight text-foreground/80 group-hover:text-accent-foreground">
         {name}
       </span>
@@ -455,7 +469,7 @@ function ElementRow({ entry }: { entry: LibraryEntry }) {
            search cuts across groups and this is exactly when it matters: a
            custom symbol is local vocabulary that nobody else's palette has. */
         <span
-          className="ms-auto shrink-0 rounded-sm border border-border/70 px-1 py-px font-mono text-[9px] leading-none text-muted-foreground/70"
+          className="ms-auto shrink-0 rounded-sm border border-border/70 px-1 py-px font-mono text-[9px] leading-none text-muted-foreground"
           title={t('library.customHint')}
         >
           {t('library.customTag')}
@@ -467,7 +481,7 @@ function ElementRow({ entry }: { entry: LibraryEntry }) {
 
 function CountChip({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground/80">
+    <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
       {children}
     </span>
   );

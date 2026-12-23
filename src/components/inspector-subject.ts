@@ -109,7 +109,10 @@ export function useInspectorSubject(): InspectorSubject | null {
     });
   }
   const el = diagram.elements.find((e) => e.id === id);
-  if (!el) return about(t('props.title'));
+  if (!el) {
+    const junction = diagram.junctions?.some((j) => j.id === id);
+    return about(t(junction ? 'props.junction' : 'props.title'));
+  }
   const symbol = library.get(el.kind) ?? null;
   return about(kindName(el.kind), {
     name: nameLines(el.name, el.id).join(' '),

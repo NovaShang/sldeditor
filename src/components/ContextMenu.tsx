@@ -196,7 +196,7 @@ export function ContextMenuHost({ children }: { children: ReactNode }) {
                 className={cn(
                   'flex w-full items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-start',
                   'hover:bg-accent hover:text-accent-foreground',
-                  'focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none',
+                  'focus-visible:bg-accent focus-visible:text-accent-foreground',
                   entry.destructive &&
                     'text-destructive hover:bg-destructive/10 hover:text-destructive',
                   entry.disabled &&

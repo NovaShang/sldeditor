@@ -1,20 +1,33 @@
 /**
  * What a finger does now, and the way out: the strip above the bottom bar on
- * touch while Wire or Place is in hand. Both stay in hand for one wire or
- * symbol after another, and there is no Esc and no right-click to leave them.
+ * touch while a drawing tool is in hand. It stays in hand for one wire, symbol
+ * or frame after another, and there is no Esc and no right-click to leave it.
  */
 
-import { Cable, ChevronDown, Redo2, Undo2 } from 'lucide-react';
+import { ChevronDown, Redo2, Undo2 } from 'lucide-react';
 import { finishDrawingOnPhone } from '../canvas/touch';
-import { useT } from '../i18n';
+import { useT, type LocaleKey } from '../i18n';
 import { useLibT } from '../i18n/library';
+import { SymbolThumb } from './SymbolThumb';
 import { cn } from '../lib/utils';
-import { useEditorStore } from '../store';
+import { useEditorStore, type ToolId } from '../store';
+
+/** What a finger does with the tools that do not simply draw by dragging. */
+const HINT: Partial<Record<ToolId, LocaleKey>> = {
+  place: 'touch.placeHint',
+  wire: 'touch.wireHint',
+  junction: 'mode.junctionTouch',
+  text: 'touch.textHint',
+};
 
 export function TouchToolStrip({
+  icon: Icon,
+  name,
   picker,
   unified,
 }: {
+  icon: React.ComponentType<{ className?: string }>;
+  name: string;
   /** The library is hidden while a symbol is armed: offer the way back. */
   picker: boolean;
   /** The bar is the phone's, whose resting tool is Pan. */
@@ -26,6 +39,7 @@ export function TouchToolStrip({
   const entry = useEditorStore((s) =>
     s.activeTool === 'place' && s.placeKind ? s.internal.library.get(s.placeKind) : undefined,
   );
+  const tool = useEditorStore((s) => s.activeTool);
   const setTool = useEditorStore((s) => s.setActiveTool);
   // A wire being pulled may have to end under the strip.
   const dragging = useEditorStore((s) => s.wireDragFrom != null || s.placeFromTerminal != null);
@@ -34,25 +48,20 @@ export function TouchToolStrip({
     <>
       <span className="flex h-7 w-9 shrink-0 items-center justify-center">
         {entry ? (
-          <svg
-            viewBox={entry.viewBox}
-            className="ole-symbol size-full"
-            preserveAspectRatio="xMidYMid meet"
-            dangerouslySetInnerHTML={{ __html: entry.svg }}
-          />
+          <SymbolThumb entry={entry} width={36} height={28} />
         ) : (
-          <Cable className="size-4" />
+          <Icon className="size-4" />
         )}
       </span>
       <span className="min-w-0 flex-1 py-1 text-start leading-tight">
-        {placeKind && (
-          <span className="flex items-center gap-1 font-medium text-foreground">
-            <span className="truncate">{libT(`${placeKind}.name`, entry?.name ?? placeKind)}</span>
-            {picker && <ChevronDown aria-hidden className="size-3 shrink-0" />}
+        <span className="flex items-center gap-1 font-medium text-foreground">
+          <span className="truncate">
+            {placeKind ? libT(`${placeKind}.name`, entry?.name ?? placeKind) : name}
           </span>
-        )}
+          {placeKind && picker && <ChevronDown aria-hidden className="size-3 shrink-0" />}
+        </span>
         <span className="block text-[11px] text-muted-foreground">
-          {placeKind ? t('touch.placeHint') : t('touch.wireHint')}
+          {t(HINT[tool] ?? 'touch.dragHint')}
         </span>
       </span>
     </>

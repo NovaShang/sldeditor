@@ -196,7 +196,7 @@ export function BottomSheet({
             {title}
           </span>
           {count != null && (
-            <span className="shrink-0 rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground/80">
+            <span className="shrink-0 rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
               {count}
             </span>
           )}

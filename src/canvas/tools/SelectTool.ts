@@ -45,7 +45,7 @@ import {
   hitWire,
 } from '../hit-test';
 import { hitsInRect } from '../marquee-hit';
-import { enclosureContentIds, hitSheet, hitTitleCell, sheetContentIds } from '../sheet-hit';
+import { ENCLOSURE_CARRIES, hitSheet, hitTitleCell, sheetContentIds, withCarried } from '../sheet-hit';
 import { editTitleCell } from '../title-edit';
 import { publishMarquee, type MarqueeRect } from '../marquee-bus';
 import {
@@ -407,13 +407,11 @@ export const SelectTool: Tool = {
         beginGroupDrag(e, ctx, store.selection, store.selectedAnnotations);
         return;
       }
-      // Alt-drag on an enclosure carries what is inside it. A plain drag
-      // moves only the frame — fitting a box around a finished drawing must
-      // never disturb the drawing — so carrying the contents is the opt-in.
-      if (e.altKey && ann.type === 'enclosure') {
+      // An enclosure is moved with the devices in it, as the panel it stands
+      // for would be; Alt moves the frame alone, to fit it to the drawing.
+      if (ann.type === 'enclosure' && ENCLOSURE_CARRIES !== e.altKey) {
         store.setSelectedAnnotation(annId);
-        const contents = enclosureContentIds(store.diagram, store.internal, ann);
-        beginGroupDrag(e, ctx, contents.elements, [annId, ...contents.annotations]);
+        beginGroupDrag(e, ctx, [], [annId]);
         return;
       }
       const wasSelected = soleSelectedAnnotation(store) === annId;
@@ -953,8 +951,7 @@ export const SelectTool: Tool = {
     if (id && !store.internal.junctions.has(id)) {
       e.preventDefault();
       e.stopPropagation();
-      // On the label the caret goes under the pointer; from the device body
-      // there is no text under it, so the caret goes to the end.
+      // For `RENAME_SELECTS` off: the caret goes under the pointer.
       if (labelId) armEditCaret(labelId, e.clientX, e.clientY);
       store.setEditingElement(id);
     }
@@ -1000,6 +997,10 @@ function beginGroupDrag(
 ): boolean {
   const store = useEditorStore.getState();
   const internal = store.internal;
+  if (!sheetId && ENCLOSURE_CARRIES !== e.altKey) {
+    const all = withCarried(store.diagram, internal, targets, annotationTargets);
+    [targets, annotationTargets] = [all.elements, all.annotations];
+  }
   const objects = [...new Set(targets)].filter(
     (id) => internal.buses.has(id) || internal.junctions.has(id) || internal.layout.has(id),
   );

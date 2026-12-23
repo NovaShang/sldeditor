@@ -2,10 +2,9 @@
  * Touch helpers shared by the drawing tools.
  *
  * On a phone held either way the editor shows one unified bottom bar whose
- * resting tool is Pan. Tools that make one thing (busbar, junction, shapes)
- * drop back to it after each use. Wire and Place are what people repeat, so
- * they stay until the user leaves them: the strip above the bar says what a
- * finger does now and carries the Done button (`TouchToolStrip`).
+ * resting tool is Pan. Drawing tools stay until the user leaves them, as with
+ * the mouse: the strip above the bar says what a finger does now and carries
+ * the Done button (`TouchToolStrip`).
  */
 
 import { useEditorStore } from '../store';
@@ -19,18 +18,14 @@ export function isPhoneUx(): boolean {
   return Math.min(window.innerWidth, window.innerHeight) < BREAKPOINTS.dense;
 }
 
-export function exitToPanOnPhone(): void {
-  if (!isPhoneUx()) return;
-  useEditorStore.getState().setActiveTool('pan');
-}
-
-/** Leave a drawing tool for Pan on a phone. What was just drawn is still
- *  selected; clear it, or its property sheet would slide over the drawing the
- *  moment the user is done. A tap on the object brings the sheet up. */
+/** Leave a drawing tool for Pan on a phone. A row of wires or symbols leaves
+ *  its last one selected; that is cleared, the user is done with it. A frame, a
+ *  busbar or a note keeps the line that names it: naming it comes next. */
 export function finishDrawingOnPhone(): void {
   const store = useEditorStore.getState();
+  const repeated = store.activeTool === 'wire' || store.activeTool === 'place';
   store.setActiveTool('pan');
-  store.clearSelection();
+  if (repeated) store.clearSelection();
 }
 
 /** The pointer was released over something that is not the canvas (a toolbar, a

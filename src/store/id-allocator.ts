@@ -29,7 +29,8 @@ const PREFIX: Record<string, string> = {
   generator: 'G',
   'sync-motor': 'M',
   'async-motor': 'M',
-  'grid-source': 'L',
+  // Not L: "L1" beside a supply reads as the phase.
+  'grid-source': 'GRID',
   load: 'L',
   battery: 'BAT',
   'shunt-reactor': 'LR',

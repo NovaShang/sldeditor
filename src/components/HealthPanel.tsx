@@ -133,7 +133,7 @@ function HealthMenuPopover({
           >
             <Stethoscope />
             {count > 0 && (
-              <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-semibold leading-none text-white">
+              <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-semibold leading-none text-amber-950">
                 {count > 99 ? '99+' : count}
               </span>
             )}
@@ -172,6 +172,8 @@ export function HealthControls({ onClose, sheet = false }: { onClose?: () => voi
   const showLoads = internal.diagramType !== 'circuit';
   const markers = usePanels((s) => s.healthMarkers);
   const setMarkers = usePanels((s) => s.setHealthMarkers);
+  const figures = usePanels((s) => s.healthFigures);
+  const setFigures = usePanels((s) => s.setHealthFigures);
   const focus = usePanels((s) => s.healthFocus);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -243,7 +245,7 @@ export function HealthControls({ onClose, sheet = false }: { onClose?: () => voi
         aria-hidden
         className={cn(
           'mt-1 size-2 shrink-0 rounded-full',
-          issue.severity === 'error' ? 'bg-red-600' : issue.severity === 'warning' ? 'bg-amber-500' : 'bg-muted-foreground/50',
+          issue.severity === 'error' ? 'bg-red-600' : issue.severity === 'warning' ? 'bg-amber-600' : 'bg-muted-foreground',
         )}
       />
       <button
@@ -303,7 +305,7 @@ export function HealthControls({ onClose, sheet = false }: { onClose?: () => voi
               aria-hidden
               className={cn(
                 'size-2 shrink-0 rounded-full',
-                items[0].severity === 'error' ? 'bg-red-600' : items[0].severity === 'warning' ? 'bg-amber-500' : 'bg-muted-foreground/50',
+                items[0].severity === 'error' ? 'bg-red-600' : items[0].severity === 'warning' ? 'bg-amber-600' : 'bg-muted-foreground',
               )}
             />
             <span className="min-w-0 flex-1 text-[11px] font-medium text-foreground">
@@ -376,8 +378,12 @@ export function HealthControls({ onClose, sheet = false }: { onClose?: () => voi
         )}
         {showLoads && report.loads.length > 0 && (
           <>
-            <div className="px-2 pt-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-              {t('health.sectionLoads')}
+            <div className="flex items-center justify-between gap-2 px-2 pt-2 text-[10px] font-medium text-muted-foreground">
+              <span className="uppercase tracking-wide">{t('health.sectionLoads')}</span>
+              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-normal" title={t('health.figureHint')}>
+                <input type="checkbox" checked={figures} onChange={(e) => setFigures(e.target.checked)} />
+                {t('health.markers')}
+              </label>
             </div>
             {report.loads.map((l) => (
               <button
@@ -389,7 +395,7 @@ export function HealthControls({ onClose, sheet = false }: { onClose?: () => voi
                 <span className="flex items-baseline justify-between gap-2">
                   <span dir="auto" className="min-w-0 truncate font-medium">{targetName(internal, l.targetId, t)}</span>
                   {l.known > 0 && l.loadingPct !== undefined && (
-                    <span className={cn('shrink-0 tabular-nums', l.loadingPct > 100 ? 'text-amber-600' : 'text-muted-foreground')}>
+                    <span className={cn('shrink-0 tabular-nums', l.loadingPct > 100 ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
                       {t('health.loading', { pct: Math.round(l.loadingPct), rating: Math.round(l.ratingKVA ?? 0) })}
                     </span>
                   )}

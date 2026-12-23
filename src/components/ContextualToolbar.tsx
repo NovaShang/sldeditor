@@ -9,10 +9,9 @@ import { AlignStartVertical, CopyPlus, FlipHorizontal, ListPlus, Replace, Rotate
 import { Button } from './ui/button';
 import { Tooltip } from './ui/tooltip';
 import { useCoarsePointer } from '../hooks/use-media-query';
-import { useT } from '../i18n';
+import { shortcut, useT } from '../i18n';
 import { deleteSelected } from '../canvas/delete-selection';
 import { duplicateHere } from '../canvas/duplicate';
-import { MOD } from '../lib/platform-keys';
 import { arrangeable, useEditorStore } from '../store';
 import { DELETE_CLOSES_WIRE } from '../store/series';
 import { isTypingKeyEvent, latinKey } from '../lib/text-entry';
@@ -225,7 +224,7 @@ export function ContextualToolbar() {
         </Tooltip>
       )}
       {!isNodeMode && !isWireMode && !onlyJoints && (
-        <Tooltip content={hint(t('menu.duplicate'), `${MOD}D`, t('ctx.duplicateHint'))}>
+        <Tooltip content={hint(t('menu.duplicate'), shortcut('mod+D'), t('ctx.duplicateHint'))}>
           <Button
             variant="ghost"
             size="icon"
@@ -312,7 +311,7 @@ export function ContextualToolbar() {
           <div className="space-y-0.5">
             <div>
               <span className="font-medium">{t('ctx.delete')}</span>
-              <span className="ms-1.5 text-muted-foreground pointer-coarse:hidden">Del</span>
+              <span className="ms-1.5 text-muted-foreground pointer-coarse:hidden">{shortcut('del')}</span>
             </div>
             <div className="text-muted-foreground">
               {isWireMode

@@ -40,6 +40,7 @@ export function useTools(
     // Reflect the active tool as a data attribute so CSS can style by mode
     // (e.g. reveal every junction dot while a drawing/placing tool is active).
     host.dataset.tool = toolId;
+    host.toggleAttribute('data-view-only', readOnly);
 
     tool.onActivate?.(ctx);
     if (tool.cursor) host.style.cursor = tool.cursor;
@@ -55,11 +56,19 @@ export function useTools(
       }
       tool.onPointerDown?.(e, ctx);
       if (e.button !== 0) return;
+      // A finger that trembles in a tap has not dragged anything: with the Wire
+      // tool that left a stub of a wire where it was put down.
+      let dragged = e.pointerType !== 'touch';
+      const drags = (ev: PointerEvent) =>
+        (dragged ||= Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) >= TOUCH_SLOP_PX);
       // From here to the release the pointer is followed wherever it goes;
       // `gesture.ts` also owns everything that can cancel it.
       trackGesture(e, host, {
-        move: (ev) => tool.onPointerMove?.(ev, ctx),
-        up: (ev) => {
+        move: (ev) => {
+          if (drags(ev)) tool.onPointerMove?.(ev, ctx);
+        },
+        up: (up) => {
+          const ev = drags(up) ? up : asReleasedAt(e);
           const off = releasedOffCanvas(ev, ctx);
           // A connection needs something to land on; under a toolbar or a
           // panel nobody can see what that would be.

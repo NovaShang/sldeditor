@@ -1,16 +1,15 @@
 /**
- * Text tool: click anywhere on empty canvas to drop a free text annotation
- * at the cursor and immediately enter inline-edit mode. After committing
- * (Enter / blur), control returns to the select tool with the annotation
- * still selected so users can keep moving / resizing it.
+ * Text tool: click empty canvas to drop a note at the cursor and type into it
+ * at once. A click elsewhere ends the typing, the next one starts another
+ * note; Esc (or Ctrl/⌘+Enter) ends the typing and the tool, with the note
+ * still selected.
  *
- * Clicking on an existing annotation focuses it for re-edit instead of
- * dropping a new one.
+ * Clicking an existing note selects it instead of dropping a new one.
  */
 
 import { useEditorStore } from '../../store';
 import { hitAnnotation } from '../hit-test';
-import { exitToPanOnPhone } from '../touch';
+import { endedAnEdit } from '../text-edit';
 import type { Tool } from './types';
 
 export const TextTool: Tool = {
@@ -20,6 +19,11 @@ export const TextTool: Tool = {
   onPointerDown(e, ctx) {
     if (e.button !== 0) return;
     const store = useEditorStore.getState();
+    // Clicking away from a text is how one is finished, not how one begins.
+    if (endedAnEdit(e)) {
+      e.preventDefault();
+      return;
+    }
 
     // Clicking an existing annotation in text mode just selects it under
     // the regular select tool — editing is reserved for double-click so
@@ -37,6 +41,5 @@ export const TextTool: Tool = {
     const pt = ctx.viewport.screenToSvg(e.clientX, e.clientY);
     const id = store.addAnnotation([pt[0], pt[1]], '');
     store.setEditingAnnotation(id);
-    exitToPanOnPhone();
   },
 };

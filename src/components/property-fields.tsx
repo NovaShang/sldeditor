@@ -3,7 +3,7 @@
  * commits on Enter or blur and never loses what was typed.
  */
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { ESC_KEEPS_TEXT, isImeKey, markTypingEnded, onLeavingPage } from '../canvas/text-edit';
 import { useLocale, useT, type Locale } from '../i18n';
@@ -77,7 +77,7 @@ export function ColorRow({
 
 function MixedMark() {
   const t = useT();
-  return <span className="block text-[10px] text-muted-foreground/70">{t('props.mixed')}</span>;
+  return <span className="block text-[10px] text-muted-foreground">{t('props.mixed')}</span>;
 }
 
 /** Segmented single-choice control. */
@@ -274,6 +274,17 @@ export function TextRow({
   const listId = useId();
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const entered = useRef(false);
+  // As high as the text, wrapped lines included: `rows` counts line breaks
+  // only, and a name just over the width showed the upper half of its rest.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!multiline || !el) return;
+    el.style.height = 'auto';
+    const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(el);
+    const most = TEXT_ROW_MAX_ROWS * parseFloat(lineHeight) + parseFloat(paddingTop) + parseFloat(paddingBottom);
+    const border = el.offsetHeight - el.clientHeight;
+    if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, Math.ceil(most) || Infinity) + border}px`;
+  }, [local, multiline]);
   const commonProps = {
     'aria-label': label,
     value: local,
@@ -543,7 +554,7 @@ export function NumberInput({
             }
           }}
           className={cn(
-            'h-7 w-full min-w-0 rounded-md border border-border/60 bg-background/50 px-2 font-mono text-[11px] tabular-nums placeholder:font-sans placeholder:text-muted-foreground/70 focus:border-border focus:outline-none focus:ring-1 focus:ring-ring',
+            'h-7 w-full min-w-0 rounded-md border border-border/60 bg-background/50 px-2 font-mono text-[11px] tabular-nums placeholder:font-sans placeholder:text-muted-foreground focus:border-border focus:outline-none focus:ring-1 focus:ring-ring',
             unit && 'pe-8',
             error && 'border-destructive focus:border-destructive focus:ring-destructive',
           )}

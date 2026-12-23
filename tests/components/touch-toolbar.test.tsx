@@ -1,5 +1,5 @@
 /**
- * The phone's bottom bar: Place always asks what to place, Wire and Place say
+ * The phone's bottom bar: Place always asks what to place, drawing tools say
  * how to leave them, and Undo is on the screen.
  *
  * @vitest-environment jsdom
@@ -12,6 +12,8 @@ import { ContextMenuHost } from '../../src/components/ContextMenu';
 import { FloatingToolbar } from '../../src/components/FloatingToolbar';
 import { LibraryPopover } from '../../src/components/LibraryPopover';
 import { RightPanel } from '../../src/components/RightPanel';
+import { ViewSheet } from '../../src/components/ViewToolbar';
+import { usePanels } from '../../src/hooks/use-panels';
 import { BottomBarContext } from '../../src/hooks/bottom-bar';
 import { TierContext } from '../../src/hooks/editor-tier';
 import { useLocale } from '../../src/i18n';
@@ -38,6 +40,7 @@ function mount(coarse: boolean) {
         >
           <ContextMenuHost>
             <FloatingToolbar />
+            <ViewSheet />
             <LibraryPopover />
             <RightPanel />
           </ContextMenuHost>
@@ -79,7 +82,7 @@ describe('phone bottom bar', () => {
     expect(library()).not.toBeNull();
     expect(S().placeKind).toBeNull();
     pick('fuse');
-    click('Change symbol');
+    click('Change component');
     expect(library()).not.toBeNull();
   });
 
@@ -109,10 +112,54 @@ describe('phone bottom bar', () => {
     mount(true);
     click('Place');
     pick('fuse');
-    click('Change symbol');
+    click('Change component');
     const kinds = [...host.querySelectorAll('[data-kind]')].map((e) => e.getAttribute('data-kind'));
     expect(kinds[0]).toBe('fuse');
     expect(library()!.textContent).toContain('Recently used');
+  });
+
+  it.each(['busbar', 'junction', 'text', 'rect', 'enclosure', 'ellipse', 'line', 'table'] as const)(
+    '%s says what is in hand and how to put it down',
+    (tool) => {
+      mount(true);
+      act(() => S().setActiveTool(tool));
+      expect(btn('Done')).toBeDefined();
+      click('Done');
+      expect(S().activeTool).toBe('pan');
+    },
+  );
+
+  it('a frame just drawn is there to be named once the tool is put down', () => {
+    mount(true);
+    act(() => S().setActiveTool('enclosure'));
+    act(() => {
+      S().setSelectedAnnotation(S().insertAnnotation({ type: 'enclosure', at: [0, 0], size: [80, 60] } as never));
+    });
+    expect(host.querySelector('.ole-inspector-peek')).toBeNull();
+    click('Done');
+    expect(host.querySelector('.ole-inspector-peek')!.textContent).toContain('Enclosure');
+  });
+
+  it('a junction is called one', () => {
+    mount(true);
+    act(() => S().setSelection([S().addJunction([0, 0])!]));
+    expect(host.querySelector('.ole-inspector-peek')!.textContent).toContain('Junction');
+  });
+
+  it('a host opens the drawing settings in the View sheet, over the checks too', () => {
+    mount(true);
+    act(() => usePanels.getState().setHealthOpen(true));
+    act(() => usePanels.getState().setSettingsOpen(true));
+    const sheet = () => host.querySelector('.ole-view-sheet');
+    expect(sheet()!.textContent).toContain('Symbol standard');
+    act(() => usePanels.getState().setHealthOpen(true));
+    expect(sheet()!.textContent).not.toContain('Symbol standard');
+    act(() => usePanels.getState().setSettingsOpen(true));
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(sheet()).toBeNull();
+    expect(usePanels.getState().settingsOpen).toBe(false);
   });
 
   it('undo and redo are one tap away', () => {

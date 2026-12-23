@@ -158,3 +158,5 @@ export type {
   SheetCellPrim,
   SheetFieldLabels,
 } from './sheet-render';
+
+export { defaultSymbolStandard, newDrawing } from './new-drawing';

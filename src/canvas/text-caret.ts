@@ -1,6 +1,9 @@
 /**
  * Where the caret goes when an in-canvas text editor opens.
  *
+ * Notes and table cells: at the pointer. Names (`NameEditor`): the whole name
+ * is selected, see `RENAME_SELECTS`.
+ *
  * The gesture that opens an editor (click-again on a selected note, a
  * double-click on a label) knows where the pointer was; the editor that
  * mounts a render later does not. The tool arms the point here, the editor
@@ -8,9 +11,26 @@
  * editor behaves. Opened any other way (a device body, the text tool, a
  * toolbar button) the caret goes to the end.
  *
- * Never select-all: with the whole text selected the first keystroke
+ * Never select-all in a note: with the whole text selected the first keystroke
  * replaced it, which is how users lost notes they meant to touch up.
  */
+
+/** Renaming a device or busbar starts with its name selected, as renaming a
+ *  file does: a tag is short and mostly replaced whole. A further click puts
+ *  the caret where it lands, Esc without typing changes nothing. `false`: the
+ *  caret goes to the pointer, as in a note. */
+export const RENAME_SELECTS = true;
+
+export function selectForRename(el: HTMLElement, key: string): void {
+  if (!RENAME_SELECTS) return placeEditCaret(el, key);
+  el.focus({ preventScroll: true });
+  const sel = el.ownerDocument.defaultView?.getSelection();
+  if (!sel) return;
+  const range = el.ownerDocument.createRange();
+  range.selectNodeContents(el);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
 
 /** An armed point older than this belongs to some earlier gesture. */
 const ARM_TTL_MS = 1000;

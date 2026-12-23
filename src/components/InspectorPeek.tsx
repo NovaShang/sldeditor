@@ -12,6 +12,7 @@ import { useT } from '../i18n';
 import { noFling } from '../lib/no-fling';
 import { useEditorStore } from '../store';
 import type { InspectorSubject } from './inspector-subject';
+import { SymbolThumb } from './SymbolThumb';
 
 /** Pulled up this far it opens. */
 const PULL_PX = 10;
@@ -52,15 +53,7 @@ export function InspectorPeek({ subject }: { subject: InspectorSubject }) {
         }}
         className="flex min-w-0 flex-1 touch-none items-center gap-1.5 rounded-s-2xl ps-2.5 text-start active:bg-accent"
       >
-        {symbol && (
-          <svg
-            aria-hidden
-            viewBox={symbol.viewBox}
-            className="ole-symbol h-7 w-7 shrink-0"
-            preserveAspectRatio="xMidYMid meet"
-            dangerouslySetInnerHTML={{ __html: symbol.svg }}
-          />
-        )}
+        {symbol && <SymbolThumb entry={symbol} width={32} height={28} />}
         <span className="min-w-0 flex-1 py-1 leading-tight">
           <span dir="auto" className="block truncate font-medium text-foreground">
             {name ?? title}

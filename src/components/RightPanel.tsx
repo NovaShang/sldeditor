@@ -72,7 +72,7 @@ export function RightPanel() {
           {title}
         </span>
         {howMany != null && (
-          <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground/80">
+          <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
             {howMany}
           </span>
         )}

@@ -213,7 +213,7 @@ function CellField({ sheet, index, total, field }: { sheet: Sheet; index: number
         }}
         onBlur={edit.finish}
         onKeyDown={onKeyDown}
-        className="size-full rounded-[3px] bg-background px-1.5 text-foreground shadow-md outline-2 outline-[var(--selection)] placeholder:text-muted-foreground/60"
+        className="size-full rounded-[3px] bg-background px-1.5 text-foreground shadow-md outline-2 outline-[var(--selection)] placeholder:text-muted-foreground"
         style={{ fontSize: 'inherit' }}
       />
       {offers.length > 0 && (

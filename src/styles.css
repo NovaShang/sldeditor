@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* `dark:` follows the theme the editor is in, not the system's. */
+@custom-variant dark (&:where(.dark .ole-root *, .ole-root.dark *));
+
 @layer base {
   /*
    * Design tokens live on `.ole-root` (not `:root`) so the editor can be
@@ -36,25 +39,27 @@
     --ole-edge-start: calc(var(--ole-start-inset, var(--ole-left-inset, 0px)) + var(--ole-safe-left));
     --ole-edge-end: calc(var(--ole-end-inset, var(--ole-right-inset, 0px)) + var(--ole-safe-right));
 
+    /* Text on these surfaces keeps 4.5:1, icons and focus rings 3:1, on the
+       hover colours too (tests/lib/contrast.test.ts). */
     --background: #f5f5f5;
     --foreground: #171717;
     --card: #ffffff;
     --card-foreground: #171717;
     --popover: #ffffff;
     --popover-foreground: #171717;
-    --primary: #0891b2;
+    --primary: #07809e;
     --primary-foreground: #ffffff;
     --secondary: #e5e5e5;
     --secondary-foreground: #171717;
     --muted: #e5e5e5;
-    --muted-foreground: #737373;
+    --muted-foreground: #666666;
     --accent: #e5e7eb;
     --accent-foreground: #171717;
-    --destructive: #ef4444;
+    --destructive: #dc2626;
     --destructive-foreground: #ffffff;
     --border: #d4d4d4;
     --input: #e5e5e5;
-    --ring: #0891b2;
+    --ring: #07809e;
     --radius: 0.5rem;
 
     /* Editor-specific tokens */
@@ -93,16 +98,16 @@
     --card-foreground: #f0f0f0;
     --popover: #2c2c2c;
     --popover-foreground: #f0f0f0;
-    --primary: #0891b2;
+    --primary: #07809e;
     --primary-foreground: #ffffff;
     --secondary: #383838;
     --secondary-foreground: #f0f0f0;
     --muted: #333333;
-    --muted-foreground: #8a8a8a;
+    --muted-foreground: #a3a3a3;
     --accent: #3a3a3a;
     --accent-foreground: #f0f0f0;
-    --destructive: #ef4444;
-    --destructive-foreground: #ffffff;
+    --destructive: #f87171;
+    --destructive-foreground: #171717;
     --border: #3d3d3d;
     --input: #383838;
     --ring: #0891b2;
@@ -225,6 +230,25 @@
   -webkit-user-select: text;
 }
 
+.ole-root ::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+/* Where the keyboard is. A press with the mouse shows nothing. */
+.ole-root :is(button, a, select, summary, [role='button'], [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+/* Inside, where the box around it would cut the ring off. */
+.ole-root :is([role^='menuitem'], .overflow-hidden > button, [role='menu'] button, details > summary):focus-visible {
+  outline-offset: -2px;
+}
+.ole-root .bg-primary:focus-visible {
+  outline-color: var(--primary-foreground);
+  outline-offset: -3px;
+}
+
 /* Library SVG symbols hardcode `stroke="black"` / `fill="black"` from their
    QElectroTech origin. Rewrite those to `currentColor` via attribute selectors
    so symbols honor the active theme without mutating the JSON. Applies to
@@ -247,8 +271,17 @@
 .ole-symbol [fill='#000000'],
 .ole-element [fill='black'],
 .ole-element [fill='#000'],
-.ole-element [fill='#000000'] {
+.ole-element [fill='#000000'],
+/* Lettering without a colour of its own is black too, by SVG's default. */
+.ole-symbol text:not([fill]),
+.ole-element text:not([fill]) {
   fill: currentColor;
+}
+/* Small pictures of symbols: one line weight, whatever the symbol's size.
+   Leads run on past the picture's edge, which crops them. */
+.ole-symbol-thumb :is(line, polyline, polygon, rect, circle, ellipse, path) {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.2px;
 }
 
 /* Canvas SVG. The grid lives in <pattern>; this just paints the canvas surface.
@@ -273,6 +306,23 @@
    selection) reveal them via dedicated rules below. We color them with
    --selection (teal) instead of --foreground so the dots stand out from
    the diagram's own black strokes; hollow = unconnected, filled = connected. */
+/* Grips, pin rings and marks in drawing units, but on screen never larger than
+   at 200 %: at 800 % a pin's ring was as big as the breaker. */
+.ole-canvas-root {
+  --ole-grip-scale: min(1, calc(2 / var(--canvas-scale, 1)));
+}
+.ole-annotation-handle:not(.ole-annotation-handle-strip, .ole-element-scale-handle),
+.ole-bus-handle,
+.ole-wire-vertex,
+.ole-wire-end,
+.ole-wire-midpoint-group,
+.ole-wire-preview-target-ring,
+.ole-wire-preview-target-dot,
+.ole-terminal {
+  scale: var(--ole-grip-scale);
+  transform-box: fill-box;
+  transform-origin: center;
+}
 .ole-terminal {
   display: none;
   fill: var(--canvas-bg);
@@ -648,8 +698,13 @@
   pointer-events: auto;
   cursor: pointer;
 }
+/* Marks are the editor's, not the drawing's: zoomed in they stay one size on
+   screen, zoomed out they get smaller only as far as they can be read. */
+.ole-health-marker-body {
+  scale: max(calc(0.8 / var(--canvas-scale, 1)), var(--ole-grip-scale));
+}
 .ole-health-marker circle {
-  fill: #f59e0b;
+  fill: #d97706;
   stroke: var(--canvas-bg);
   stroke-width: 1.5;
 }
@@ -670,7 +725,7 @@
    the checks panel is open, so a drawing is not peppered with them. */
 .ole-health-note circle {
   fill: var(--canvas-bg);
-  stroke: #94a3b8;
+  stroke: var(--muted-foreground);
   stroke-width: 1.5;
 }
 /* The issue picked in the panel: a ring that pulses twice, then stays. */
@@ -694,21 +749,28 @@
 /* Load roll-up figure beside a bus / transformer. Sized like element labels
    (10-25 walkthrough: the 7px version was hard to read at fit zoom). */
 .ole-health-figure {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.ole-health-figure rect {
+  fill: var(--card);
+  stroke: var(--border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.ole-health-figure:hover rect {
+  stroke: var(--selection);
+}
+.ole-health-figure text {
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 9px;
-  font-weight: 600;
-  fill: #0e7490;
-  paint-order: stroke;
-  stroke: var(--canvas-bg);
-  stroke-width: 3px;
+  fill: var(--muted-foreground);
+  pointer-events: none;
 }
-.dark .ole-health-figure {
-  fill: #67e8f9;
-}
-.ole-health-figure[data-over='true'] {
+.ole-health-figure[data-over='true'] text {
   fill: #b45309;
 }
-.dark .ole-health-figure[data-over='true'] {
+.dark .ole-health-figure[data-over='true'] text {
   fill: #fbbf24;
 }
 /* The checks panel is read while working on the drawing behind it, and
@@ -762,15 +824,20 @@
 /* Recolor the hovered element's strokes to selection blue — same affordance
    as wire hover, so users see "this is what you'd be selecting" before
    committing the click. */
-.ole-element.ole-hover-element-host [stroke='black'],
-.ole-element.ole-hover-element-host [stroke='#000'],
-.ole-element.ole-hover-element-host [stroke='#000000'] {
-  stroke: var(--selection);
-}
-.ole-element.ole-hover-element-host [fill='black'],
-.ole-element.ole-hover-element-host [fill='#000'],
-.ole-element.ole-hover-element-host [fill='#000000'] {
-  fill: var(--selection);
+/* Only where a pointer hovers. Undoing it for touch instead (`fill: inherit`)
+   filled every outlined symbol black on screens that report no hover but have
+   a mouse, as remote desktops do. */
+@media (hover: hover) and (pointer: fine) {
+  .ole-element.ole-hover-element-host [stroke='black'],
+  .ole-element.ole-hover-element-host [stroke='#000'],
+  .ole-element.ole-hover-element-host [stroke='#000000'] {
+    stroke: var(--selection);
+  }
+  .ole-element.ole-hover-element-host [fill='black'],
+  .ole-element.ole-hover-element-host [fill='#000'],
+  .ole-element.ole-hover-element-host [fill='#000000'] {
+    fill: var(--selection);
+  }
 }
 
 /* Connectivity hover: only the members of the hovered node light up.
@@ -1152,8 +1219,10 @@
   pointer-events: stroke;
   cursor: pointer;
 }
-.ole-wire-hit:hover + .ole-wire {
-  stroke: var(--selection);
+@media (hover: hover) and (pointer: fine) {
+  .ole-wire-hit:hover + .ole-wire {
+    stroke: var(--selection);
+  }
 }
 
 /* Diagram strokes scale with the canvas zoom — zooming in makes them
@@ -1185,18 +1254,6 @@
   }
   .ole-element:hover .ole-element-hit {
     fill: transparent;
-  }
-  .ole-wire-hit:hover + .ole-wire {
-    stroke: inherit;
-  }
-  .ole-element.ole-hover-element-host [stroke='black'],
-  .ole-element.ole-hover-element-host [stroke='#000'],
-  .ole-element.ole-hover-element-host [stroke='#000000'],
-  .ole-element.ole-hover-element-host [fill='black'],
-  .ole-element.ole-hover-element-host [fill='#000'],
-  .ole-element.ole-hover-element-host [fill='#000000'] {
-    stroke: inherit;
-    fill: inherit;
   }
   /* Bigger touch target on terminals so tap-to-wire is comfortable: never
      under 5 world units, nor under 6 screen px across at a zoomed-out fit
@@ -1515,7 +1572,7 @@
 }
 /* Hit targets. Inert by default: the paper must be click-through for every
    tool, and a shared-link viewer (pan only) must not get a move cursor over a
-   frame it cannot move. Only the select tool can pick a sheet up — by its
+   frame it cannot move. The select tool (and a finger with Pan) can pick a sheet up — by its
    border band (a screen-px stroke, `pointer-events: stroke` so the interior
    stays transparent) or anywhere on its title block. */
 .ole-sheet-hit {
@@ -1534,6 +1591,16 @@
 .ole-canvas-root[data-tool='select'] .ole-sheet-title-hit {
   pointer-events: fill;
   cursor: move;
+}
+/* A phone rests on Pan, where a tap selects as it does with Select: a sheet
+   too. Not in a viewer, which selects nothing. */
+@media (pointer: coarse) {
+  .ole-canvas-root[data-tool='pan']:not([data-view-only]) .ole-sheet-hit {
+    pointer-events: stroke;
+  }
+  .ole-canvas-root[data-tool='pan']:not([data-view-only]) .ole-sheet-title-hit {
+    pointer-events: fill;
+  }
 }
 /* Hovering a grab area previews the selection colour — the same "this is what
    you'd pick" cue devices give — since a hairline border gives no other hint

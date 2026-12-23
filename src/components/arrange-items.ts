@@ -13,8 +13,7 @@ import {
 } from 'lucide-react';
 import { arrangeSelection } from '../canvas/arrange-selection';
 import { ARRANGE_KEYS } from '../canvas/useKeyboardShortcuts';
-import type { LocaleKey } from '../i18n';
-import { ALT, SHIFT } from '../lib/platform-keys';
+import { shortcut, type LocaleKey } from '../i18n';
 import { arrangeable, useEditorStore, type ArrangeOp } from '../store';
 import type { ContextMenuEntry } from './ContextMenu';
 
@@ -41,7 +40,7 @@ export function arrangeItems(t: (key: LocaleKey) => string): ContextMenuEntry[] 
     return {
       label: t(`arrange.${op}`),
       icon,
-      shortcut: `${spreads ? SHIFT : ''}${ALT}${ARRANGE_KEYS[op]}`,
+      shortcut: shortcut(`${spreads ? 'shift+' : ''}alt+${ARRANGE_KEYS[op]}`),
       disabled: spreads && !distribute,
       onSelect: () => arrangeSelection(op),
     };

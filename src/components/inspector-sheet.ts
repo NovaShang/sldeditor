@@ -35,7 +35,7 @@ export function useInspectorWaits(): boolean {
   const tool = useEditorStore((s) => s.activeTool);
   // The library stands on the other side.
   if (tool === 'place') return phone || atLeast(tier, 'tight');
-  return phone && coarse && (tool === 'wire' || tool === 'busbar' || tool === 'junction');
+  return phone && coarse && tool !== 'select' && tool !== 'pan';
 }
 
 export interface KeyboardInset {

@@ -1,4 +1,5 @@
 import './styles.css';
+import { usePanels } from './hooks/use-panels';
 
 export { OneLineEditor } from './OneLineEditor';
 export type { OneLineEditorProps } from './OneLineEditor';
@@ -152,6 +153,9 @@ export {
   terminalRole,
   numberWiresByPotential,
   isWireNumber,
+  // What a new drawing starts with: hops, and the symbols of the user's region.
+  defaultSymbolStandard,
+  newDrawing,
 } from './model';
 
 // Named ink palette — exposed so an embedding app can offer the same six
@@ -160,6 +164,9 @@ export {
 export { COLOR_ORDER, NAMED_COLORS, dxfColor, exportInk, inkClass } from './lib/colors';
 export { useHostActions } from './hooks/use-host-actions';
 export { showHealthNow } from './health/pace';
+/** Open the drawing settings (type, symbol standard, labels, wire crossings),
+ *  for an entry in the host's own menu. */
+export const openDrawingSettings = (): void => usePanels.getState().setSettingsOpen(true);
 export { useOnboarding } from './hooks/use-onboarding';
 export type { HostActions, HostMenuItem } from './hooks/use-host-actions';
 export type { ColorSpec } from './lib/colors';

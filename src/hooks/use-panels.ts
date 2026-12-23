@@ -24,10 +24,16 @@ interface PanelState {
   /** Show health-check markers and load figures on the canvas. Default on:
    *  the check is the point of the feature, and it can be switched off. */
   healthMarkers: boolean;
+  /** Load totals beside busbars and transformers on the canvas. */
+  healthFigures: boolean;
+  setHealthFigures: (on: boolean) => void;
   setHealthMarkers: (on: boolean) => void;
   /** Checks panel open, and the issue it should scroll to (a marker click). */
   healthOpen: boolean;
   healthFocus: string | null;
+  /** The drawing settings (type, symbols, labels, crossings). */
+  settingsOpen: boolean;
+  setSettingsOpen: (open: boolean) => void;
   setHealthOpen: (open: boolean, focus?: string | null) => void;
   /** Height of the checks panel while it stands in the end column, px. The
    *  properties above it end where it begins. */
@@ -42,8 +48,12 @@ interface PanelState {
   setViewOpen: (open: boolean) => void;
 }
 
-function readInitial(): Pick<PanelState, 'outlineOpen' | 'healthMarkers'> {
-  const fallback = { outlineOpen: false, healthMarkers: true };
+/** Load totals stand on the drawing only for those who asked for them in the
+ *  checks panel, which always has them. `true` puts them there for everyone. */
+const FIGURES_BY_DEFAULT = false;
+
+function readInitial(): Pick<PanelState, 'outlineOpen' | 'healthMarkers' | 'healthFigures'> {
+  const fallback = { outlineOpen: false, healthMarkers: true, healthFigures: FIGURES_BY_DEFAULT };
   if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -51,15 +61,16 @@ function readInitial(): Pick<PanelState, 'outlineOpen' | 'healthMarkers'> {
     const obj = JSON.parse(raw) as unknown;
     if (typeof obj !== 'object' || obj === null) return fallback;
     const o = obj as Record<string, unknown>;
-    return { outlineOpen: o.outline === true, healthMarkers: o.health !== false };
+    return { outlineOpen: o.outline === true, healthMarkers: o.health !== false, healthFigures: typeof o.figures === 'boolean' ? o.figures : FIGURES_BY_DEFAULT };
   } catch {
     return fallback;
   }
 }
 
-function persist(s: { outlineOpen: boolean; healthMarkers: boolean }): void {
+function persist(s: { outlineOpen: boolean; healthMarkers: boolean; healthFigures: boolean }): void {
   try {
-    const data: Persisted = { outline: s.outlineOpen, ...(s.healthMarkers ? {} : { health: false }) };
+    const data: Persisted = { outline: s.outlineOpen, ...(s.healthMarkers ? {} : { health: false }),
+      ...(s.healthFigures === FIGURES_BY_DEFAULT ? {} : { figures: s.healthFigures }) };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
     // ignore quota / disabled storage
@@ -80,9 +91,16 @@ export const usePanels = create<PanelState>((set, get) => ({
     set({ healthMarkers });
     persist(get());
   },
+  setHealthFigures: (healthFigures) => {
+    set({ healthFigures });
+    persist(get());
+  },
   healthOpen: false,
   healthFocus: null,
-  setHealthOpen: (healthOpen, focus = null) => set({ healthOpen, healthFocus: focus }),
+  settingsOpen: false,
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  setHealthOpen: (healthOpen, focus = null) =>
+    set({ healthOpen, healthFocus: focus, ...(healthOpen ? { settingsOpen: false } : {}) }),
   healthHeight: 0,
   setHealthHeight: (healthHeight) => set({ healthHeight }),
   inspectorOpen: false,

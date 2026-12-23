@@ -92,7 +92,7 @@ export function AnnotationEditToolbar() {
         <Button
           variant="ghost"
           size="icon"
-          className="size-7 text-emerald-600 hover:text-emerald-600 dark:text-emerald-400 dark:hover:text-emerald-400"
+          className="size-7 text-emerald-700 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-400"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => finishTextEdit()}
           aria-label={t('ctx.done')}

@@ -21,6 +21,7 @@
  * convention the old annotation frame used, so its sizes carry over.
  */
 
+import { regionOf } from './region';
 import type { Annotation, DiagramFile } from './types';
 
 export type PaperId =
@@ -251,14 +252,9 @@ export function paperSeriesOrder(d: DiagramFile): PaperSeries[] {
 /** Countries on Letter paper (Unicode CLDR, paperSize US-Letter). */
 const LETTER_REGIONS = new Set(['US', 'CA', 'MX', 'BZ', 'CL', 'CO', 'CR', 'GT', 'NI', 'PA', 'PH', 'PR', 'SV', 'VE']);
 
-/** The language alone does not tell: browsers all over the world say en-US.
- *  The clock has to stand in that part of the world as well. */
-export function usesLetterPaper(
-  languages: readonly string[] = typeof navigator === 'undefined' ? [] : (navigator.languages ?? []),
-  timeZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '',
-): boolean {
-  if (!/^(America\/|US\/|Canada\/|Pacific\/Honolulu|Asia\/Manila)/.test(timeZone)) return false;
-  const region = languages.map((l) => /-([A-Z]{2})\b/.exec(l)?.[1]).find(Boolean);
+/** Whether printers here hold Letter paper (`regionOf`). */
+export function usesLetterPaper(languages?: readonly string[], timeZone?: string): boolean {
+  const region = regionOf(languages, timeZone);
   return region !== undefined && LETTER_REGIONS.has(region);
 }
 

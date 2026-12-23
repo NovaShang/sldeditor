@@ -5,10 +5,12 @@
  * persistence, and a `useT()` hook for components plus a non-hook `t()`
  * for code outside React (compiler/file-io error messages).
  *
- * Substitution: `{name}` in a template is replaced with `params[name]`.
+ * Substitution: `{name}` in a template is replaced with `params[name]`;
+ * `{mod}`, `{shift}`, `{alt}` and `{del}` with the keys of the user's system.
  */
 
 import { create } from 'zustand';
+import { keyNames, shortcutText } from '../lib/platform-keys';
 import { messages, type Locale, type LocaleKey } from './messages';
 
 export type { Locale, LocaleKey };
@@ -66,11 +68,10 @@ export const useLocale = create<LocaleState>((set, get) => ({
 
 type Params = Record<string, string | number>;
 
-function format(tmpl: string, params?: Params): string {
-  if (!params) return tmpl;
-  return tmpl.replace(/\{(\w+)\}/g, (_, k: string) =>
-    params[k] !== undefined ? String(params[k]) : `{${k}}`,
-  );
+function format(tmpl: string, locale: Locale, params?: Params): string {
+  if (!tmpl.includes('{')) return tmpl;
+  const all: Params = { ...keyNames(locale), ...params };
+  return tmpl.replace(/\{(\w+)\}/g, (_, k: string) => (all[k] !== undefined ? String(all[k]) : `{${k}}`));
 }
 
 function lookup(locale: Locale, key: LocaleKey): string {
@@ -79,11 +80,17 @@ function lookup(locale: Locale, key: LocaleKey): string {
 
 /** Translate from a non-React context. Reads the current locale from the store. */
 export function t(key: LocaleKey, params?: Params): string {
-  return format(lookup(useLocale.getState().locale, key), params);
+  const { locale } = useLocale.getState();
+  return format(lookup(locale, key), locale, params);
 }
 
 /** Hook for components: returns a translator bound to the current locale. */
 export function useT(): (key: LocaleKey, params?: Params) => string {
   const locale = useLocale((s) => s.locale);
-  return (key, params) => format(lookup(locale, key), params);
+  return (key, params) => format(lookup(locale, key), locale, params);
+}
+
+/** 'mod+shift+Z' as the user's keyboard has it, for menus and tooltips. */
+export function shortcut(spec: string): string {
+  return shortcutText(spec, useLocale.getState().locale);
 }

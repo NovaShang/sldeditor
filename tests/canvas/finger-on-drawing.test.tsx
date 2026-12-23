@@ -128,3 +128,35 @@ it('the wire and place tools let go of what they began when a second finger land
     expect(S().activeTool).toBe(tool);
   }
 });
+
+it('a tap that trembles draws no wire', async () => {
+  await act(async () => S().setActiveTool('wire'));
+  const wires = S().diagram.wires!.length;
+  const at = screen([100, 150]);
+  await finger(canvas(), 'pointerdown', at);
+  await finger(window, 'pointermove', by(at, 6, 4));
+  await finger(window, 'pointerup', by(at, 6, 4));
+  expect(S().diagram.wires).toHaveLength(wires);
+  expect(S().diagram.junctions ?? []).toHaveLength(0);
+  expect(S().activeTool).toBe('wire');
+});
+
+it.each(['busbar', 'junction', 'rect', 'enclosure', 'line', 'table', 'wire'] as const)(
+  '%s stays in hand on a phone after it has drawn',
+  async (tool) => {
+    const was = window.innerWidth;
+    window.innerWidth = 390;
+    window.matchMedia = ((q: string) => ({
+      matches: q.includes('coarse'), media: q, addEventListener() {}, removeEventListener() {},
+    })) as never;
+    await act(async () => S().setActiveTool(tool));
+    const past = S().past.length;
+    const at = screen([0, 200]);
+    await finger(canvas(), 'pointerdown', at);
+    await finger(window, 'pointermove', by(at, 120, 80));
+    await finger(window, 'pointerup', by(at, 120, 80));
+    expect(S().past.length).toBe(past + 1);
+    expect(S().activeTool).toBe(tool);
+    window.innerWidth = was;
+  },
+);

@@ -44,8 +44,12 @@ export function busTarget(b: Bus, library: ReadonlyMap<string, LibraryEntry>, ci
     type: 'bus',
     kind: 'busbar',
     host: b,
-    // A supply rail prints its name only.
-    fields: circuit ? fields.filter((f) => f.name === 'Un' || givenParam(b.params, f.name) !== undefined) : fields,
+    // A supply rail prints its name only, and is said in volts: 24 V, 230 V.
+    fields: circuit
+      ? fields
+          .filter((f) => f.name === 'Un' || givenParam(b.params, f.name) !== undefined)
+          .map((f) => (f.unit === 'kV' ? { ...f, autoUnit: true } : f))
+      : fields,
   };
 }
 

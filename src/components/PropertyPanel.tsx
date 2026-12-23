@@ -53,13 +53,13 @@ import { revealSoon } from '../canvas/reveal';
 import { centerOnWorld } from '../canvas/fit-to-content';
 import { cn } from '../lib/utils';
 import { contactDeviceOf } from '../lib/contact-numbers';
-import { pinName } from '../i18n/pin-names';
 import { sheetIndexAt } from '../model';
 import { pinLabelOf } from '../model/diagram-type';
 import { addContactItems } from './contact-actions';
 import { useContextMenu } from './ContextMenu';
 import { isImeKey } from '../canvas/text-edit';
 import { MultiInspector } from './MultiInspector';
+import { useDescribeEnd, WireEndRow, type WireEndText } from './WireEnds';
 import { busTarget, elementTarget, isLabelShown, setLabelsShown, wireTarget } from './param-edit';
 import { ParamRows, StateRows } from './param-rows';
 import {
@@ -729,48 +729,28 @@ function FontSizeRow({
 function WirePanel({ wireId }: { wireId: WireId }) {
   const t = useT();
   const wires = useEditorStore((s) => s.diagram.wires);
-  const elements = useEditorStore((s) => s.diagram.elements);
-  const buses = useEditorStore((s) => s.diagram.buses);
-  const junctions = useEditorStore((s) => s.diagram.junctions);
   const terminalToNode = useEditorStore((s) => s.internal.terminalToNode);
-  const library = useEditorStore((s) => s.internal.library);
-  const circuit = useEditorStore((s) => s.internal.diagramType === 'circuit');
   const setSelectedNode = useEditorStore((s) => s.setSelectedNode);
   const standard = useEditorStore((s) => s.diagram.meta?.symbolStandard);
+  const describeEnd = useDescribeEnd();
   const wire = (wires ?? []).find((w) => w.id === wireId);
   if (!wire) {
     return (
       <div className="px-4 py-5 text-center text-xs text-muted-foreground">
-        {t('props.wireNotFound', { id: wireId })}
+        {t('props.wireNotFound')}
       </div>
     );
   }
   const nodeId = terminalToNode.get(wire.ends[0]);
-  const elemById = new Map(elements.map((e) => [e.id, e]));
-  const busById = new Map((buses ?? []).map((b) => [b.id, b]));
-  const junctionById = new Map((junctions ?? []).map((j) => [j.id, j]));
-  const describeEnd = (end: string): { id: string; label: string; pin?: string } => {
-    if (!end.includes('.')) {
-      const b = busById.get(end);
-      if (b) return { id: end, label: b.name ?? end };
-      const j = junctionById.get(end);
-      return { id: end, label: j?.name ?? end };
-    }
-    const dot = end.indexOf('.');
-    const elId = end.slice(0, dot);
-    const pin = end.slice(dot + 1);
-    const el = elemById.get(elId);
-    return { id: elId, label: el?.name ?? elId, pin: pinName(t, el, library.get(el?.kind ?? ''), pin, circuit) ?? pin };
-  };
-  const a = describeEnd(wire.ends[0]);
-  const b = describeEnd(wire.ends[1]);
   return (
     <div className="flex flex-col gap-3 overflow-y-auto px-3 py-3 text-xs">
-      <div className="space-y-1">
-        <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-          {t('props.wire')}
-        </div>
-        <div className="font-mono text-[12px]">{wire.id}</div>
+      <div>
+        <div className="text-[11px] text-muted-foreground">{t('props.wireEnds')}</div>
+        <ul className="-mx-1.5">
+          {wire.ends.map((end, i) => (
+            <WireEndRow key={i} end={describeEnd(end)} />
+          ))}
+        </ul>
       </div>
       <ConductorRow wireIds={[wire.id]} />
       <TextRow
@@ -786,23 +766,6 @@ function WirePanel({ wireId }: { wireId: WireId }) {
       <Section>
         <ParamRows targets={[wireTarget(wire, standard)]} />
       </Section>
-      <ul className="space-y-0.5 border-t border-border/40 pt-2">
-        {[a, b].map((e, i) => (
-          <li
-            key={i}
-            className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 hover:bg-accent"
-            onClick={() => useEditorStore.getState().setSelection([e.id])}
-          >
-            <span className="flex-1 truncate font-mono text-[11px]">{e.id}</span>
-            <span className="truncate text-[10px] text-muted-foreground">{e.label}</span>
-            {e.pin && (
-              <span className="font-mono text-[10px] text-muted-foreground/80">
-                {e.pin}
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
       {nodeId && (
         <button
           type="button"
@@ -1019,7 +982,7 @@ function DeviceContactsSection({ id, element }: { id: string; element: Element }
         {t('contacts.listTitle', { tag: device.tag })}
       </span>
       {others.length === 0 ? (
-        <span className="text-[11px] text-muted-foreground/70">{t('contacts.none')}</span>
+        <span className="text-[11px] text-muted-foreground">{t('contacts.none')}</span>
       ) : (
         <ul className="flex flex-col gap-px">
           {others.map((m) => {
@@ -1165,7 +1128,7 @@ function PinField({
         if (isImeKey(e.nativeEvent)) return;
         if (e.key === 'Enter' || e.key === 'Escape') endFieldEdit(e.key, draft, ref.current);
       }}
-      className="h-7 w-0 min-w-0 flex-1 rounded-md border border-border/60 bg-background/50 px-1 text-center font-mono text-[11px] placeholder:text-muted-foreground/60 focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
+      className="h-7 w-0 min-w-0 flex-1 rounded-md border border-border/60 bg-background/50 px-1 text-center font-mono text-[11px] placeholder:text-muted-foreground focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
     />
   );
 }
@@ -1176,20 +1139,11 @@ function PinField({
 
 function JunctionPanel({ junction }: { junction: Junction }) {
   const t = useT();
-  const world = useEditorStore((s) => s.internal.junctions.get(junction.id)?.world);
-  const at = junction.layout?.at ?? world;
   return (
     <div className="flex flex-col gap-2.5 px-3 py-3 text-xs">
-      <div className="space-y-1">
-        <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-          {t('props.junction')}
-        </div>
-        <div className="font-mono text-[12px]">{junction.id}</div>
-      </div>
       <TextRow
         label={t('props.name')}
         value={junction.name ?? ''}
-        placeholder={junction.id}
         onCommit={(v) =>
           useEditorStore
             .getState()
@@ -1206,14 +1160,6 @@ function JunctionPanel({ junction }: { junction: Junction }) {
             .updateJunction(junction.id, { note: v.trim() === '' ? undefined : v.trim() })
         }
       />
-      {at && (
-        <div className="flex items-center justify-between border-t border-border/40 pt-2">
-          <span className="text-muted-foreground">{t('props.junctionPos')}</span>
-          <span className="font-mono text-[11px]">
-            {Math.round(at[0])}, {Math.round(at[1])}
-          </span>
-        </div>
-      )}
     </div>
   );
 }
@@ -1225,51 +1171,36 @@ function JunctionPanel({ junction }: { junction: Junction }) {
 function NodePanel({ nodeId }: { nodeId: string }) {
   const t = useT();
   const node = useEditorStore((s) => s.internal.nodes.get(nodeId));
-  const elements = useEditorStore((s) => s.diagram.elements);
   const wires = useEditorStore((s) => s.diagram.wires);
   const terminalToNode = useEditorStore((s) => s.internal.terminalToNode);
-  const setSelection = useEditorStore((s) => s.setSelection);
+  const describeEnd = useDescribeEnd();
   const standard = useEditorStore((s) => s.diagram.meta?.symbolStandard);
 
   if (!node) {
     return (
       <div className="px-4 py-5 text-center text-xs text-muted-foreground">
-        {t('props.nodeNotFound', { id: nodeId })}
+        {t('props.nodeNotFound')}
       </div>
     );
   }
 
-  // Group terminals by element so the list reads "QF1: a, b" rather than
-  // a flat 1-per-row blob.
-  const byElement = new Map<string, string[]>();
+  // One row per device, with all of its pins that are joined here.
+  const byElement = new Map<string, { end: WireEndText; pins: string[] }>();
   for (const ref of node.terminals) {
     const dot = ref.indexOf('.');
     if (dot < 0) continue;
-    const eId = ref.slice(0, dot);
-    const pin = ref.slice(dot + 1);
-    const arr = byElement.get(eId) ?? [];
-    arr.push(pin);
-    byElement.set(eId, arr);
+    const end = describeEnd(ref);
+    const row = byElement.get(end.id) ?? { end, pins: [] };
+    if (end.pin) row.pins.push(end.pin);
+    byElement.set(end.id, row);
   }
 
-  const elById = new Map(elements.map((e) => [e.id, e]));
   const nodeWires = (wires ?? []).filter((w) => terminalToNode.get(w.ends[0]) === nodeId);
 
   return (
     <div className="flex flex-col gap-3 px-3 py-3 text-xs">
-      <div className="space-y-1">
-        <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-          {t('props.node')}
-        </div>
-        <div className="font-mono text-[12px]">
-          {node.id}
-        </div>
-        <div className="text-[11px] text-muted-foreground">
-          {t('props.nodeStats', {
-            terminals: node.terminals.length,
-            elements: byElement.size,
-          })}
-        </div>
+      <div className="text-[11px] text-muted-foreground">
+        {t('props.nodeStats', { wires: nodeWires.length, elements: byElement.size })}
       </div>
 
       {/* A node is one potential: a preset colours every wire on it and
@@ -1281,26 +1212,10 @@ function NodePanel({ nodeId }: { nodeId: string }) {
         </Section>
       )}
 
-      <ul className="space-y-0.5 border-t border-border/40 pt-2">
-        {[...byElement.entries()].map(([eId, pins]) => {
-          const el = elById.get(eId);
-          return (
-            <li
-              key={eId}
-              className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 hover:bg-accent"
-              onClick={() => setSelection([eId])}
-              title={t('props.selectElement', { label: eId })}
-            >
-              <span className="flex-1 truncate font-mono text-[11px]">{eId}</span>
-              <span className="truncate text-[10px] text-muted-foreground">
-                {el?.name ?? ''}
-              </span>
-              <span className="font-mono text-[10px] text-muted-foreground/80">
-                {pins.join(', ')}
-              </span>
-            </li>
-          );
-        })}
+      <ul className="-mx-1.5 border-t border-border/40 pt-2">
+        {[...byElement.values()].map(({ end, pins }) => (
+          <WireEndRow key={end.id} end={end} pins={pins.join(', ')} />
+        ))}
       </ul>
     </div>
   );

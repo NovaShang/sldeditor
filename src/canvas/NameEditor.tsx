@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useEditorStore } from '../store';
 import { nameLines } from '../lib/element-labels';
-import { placeEditCaret } from './text-caret';
+import { selectForRename } from './text-caret';
 import { editableText, isImeKey, markTypingEnded, useTextEdit } from './text-edit';
 
 const EDITOR_W = 200;
@@ -75,9 +75,7 @@ export function NameEditor({
   const { node } = edit;
 
   useEffect(() => {
-    // Caret under the double-click when it landed on the label, else at the
-    // end; select-all made the first keystroke replace the whole name.
-    if (node.current) placeEditCaret(node.current, elementId);
+    if (node.current) selectForRename(node.current, elementId);
   }, [elementId, node]);
 
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>): void {
