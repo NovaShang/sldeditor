@@ -94,3 +94,28 @@ describe('wheel on the canvas', () => {
     expect(view().scale).toBeCloseTo(FULL_SIZE * 1.5, 6);
   });
 });
+
+describe('the zoom readout', () => {
+  it('says 100% when the editor opens on an empty canvas', async () => {
+    const { ViewToolbar } = await import('../../src/components/ViewToolbar');
+    unmount();
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    // The bus still has the zoom of whatever was open before.
+    const { publishScale } = await import('../../src/canvas/zoom-bus');
+    publishScale(0.5);
+    act(() =>
+      root.render(
+        <ContextMenuHost>
+          <CanvasSvg />
+          <ViewToolbar />
+        </ContextMenuHost>,
+      ),
+    );
+    expect(host.textContent).toContain('100%');
+    unmount = () => {
+      act(() => root.unmount());
+      host.remove();
+    };
+  });
+});

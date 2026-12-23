@@ -81,6 +81,7 @@ export function ElementHoverLabel() {
     return s.diagram.elements.find((e) => e.id === hoverId) ?? null;
   });
 
+  const selected = useEditorStore((s) => hoverId !== null && s.selection.includes(hoverId));
   const library = useEditorStore((s) => s.internal.library);
   const circuit = useEditorStore((s) => s.internal.diagramType === 'circuit');
 
@@ -97,15 +98,21 @@ export function ElementHoverLabel() {
       const tip = labelRef.current;
       if (node && tip) {
         const r = node.getBoundingClientRect();
-        // Default below so we don't collide with the contextual toolbar
-        // (which prefers above the selection); flip up only when there's
-        // no room below.
-        let top = r.bottom + GAP_PX;
-        if (top + tip.offsetHeight > window.innerHeight - 4) {
-          top = r.top - tip.offsetHeight - GAP_PX;
-        }
         let left = r.left + r.width / 2 - tip.offsetWidth / 2;
         left = Math.max(4, Math.min(left, window.innerWidth - tip.offsetWidth - 4));
+        // Below, or above when there is no room or the selection toolbar
+        // stands there.
+        let top = r.bottom + GAP_PX;
+        const bar = document.querySelector('.ole-selection-toolbar')?.getBoundingClientRect();
+        const onBar =
+          !!bar &&
+          left < bar.right &&
+          left + tip.offsetWidth > bar.left &&
+          top < bar.bottom &&
+          top + tip.offsetHeight > bar.top;
+        if (onBar || top + tip.offsetHeight > window.innerHeight - 4) {
+          top = r.top - tip.offsetHeight - GAP_PX;
+        }
         if (top !== lastTop || left !== lastLeft) {
           setAnchor({ top, left });
           lastTop = top;
@@ -120,6 +127,9 @@ export function ElementHoverLabel() {
 
   if (coarse) return null;
   if (!shown || !hoverId || !elementName) return null;
+  // What is selected is named in the properties already, and its toolbar
+  // stands close by. Its pins still say what they are.
+  if (selected && !pinRef) return null;
   const lib = library.get(elementName.kind) ?? libraryById[elementName.kind];
   const pin =
     pinRef?.startsWith(`${hoverId}.`) === true

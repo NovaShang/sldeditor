@@ -114,7 +114,7 @@ export function ContextualToolbar() {
             ? t('ctx.ariaNode')
             : t('ctx.ariaElement')
       }
-      className="ole-glass pointer-events-auto fixed left-0 top-0 z-30 hidden items-center gap-0.5 rounded-xl border border-border p-1 shadow-md"
+      className="ole-glass ole-selection-toolbar pointer-events-auto fixed left-0 top-0 z-30 hidden items-center gap-0.5 rounded-xl border border-border p-1 shadow-md"
     >
       {isWireMode && wireIsManual && selectedWire && (
         <>

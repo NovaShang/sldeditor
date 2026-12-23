@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Grid2x2,
   Maximize2,
@@ -250,8 +250,7 @@ function ZoomInBtn() {
 
 function ZoomDisplayBtn() {
   const t = useT();
-  const [scale, setScale] = useState(getScale);
-  useEffect(() => subscribeScale(setScale), []);
+  const scale = useSyncExternalStore(subscribeScale, getScale);
   const percent = Math.round((scale / FULL_SIZE) * 100);
   return (
     <Tooltip
