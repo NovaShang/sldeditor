@@ -1,5 +1,30 @@
 # sldeditor
 
+## 0.51.0
+
+### Minor Changes
+
+- [#116](https://github.com/NovaShang/sldeditor/pull/116) [`e44481c`](https://github.com/NovaShang/sldeditor/commit/e44481c496725bed2fdc7ee4e6a5488322c6a327) Thanks [@NovaShang](https://github.com/NovaShang)! - Dragging and connecting
+  - While something is dragged, everything that belongs to it moves with it in the same frame: name, pins, selection box, grips, markers and rings. The wires follow live and are the ones the release leaves, also where the drop connects pins, puts a device in line with a wire or joins a loose wire end.
+  - A drag from a pin always pulls a wire and a drag from the rest of a device always moves it, whether or not the device is selected. The pin under the mouse swells and the cursor turns into a cross; over a device it is the move cursor. A click on a pin selects the device. On circuit diagrams a rail always gives a branch; a selected rail has a grip in the middle to move it by.
+  - The ends of a selected wire have grips: drag one onto another pin, bus, joint or wire and the wire ends there, keeping its label and colour, in one undo step. Esc, or letting go where nothing can be joined, leaves it as it was. New store action `reconnectWire`.
+  - After a symbol is dragged in from the library, the one picked before is no longer armed. The library stays open and the mouse works on the drawing as usual.
+  - Wire previews are right-angled in every case, including the wires of a symbol being placed from a pin.
+  - Tapping a coloured wire keeps the colour on both halves.
+  - Routing around symbols takes about half the time. On drawings too big to route again within a frame, the wires of what is dragged are routed at every step and the others as soon as the pointer rests.
+  - When the view pans or zooms under a pointer that holds something, it stays under the pointer: devices, buses, notes, wires, wire ends, selection boxes and shapes being drawn. Letting go changes nothing that was not seen before.
+  - A wire, or an end of one, let go on a symbol beside its pins goes to the nearest free main pin, and the preview shows which. A bus, wire, joint or pin that is hit there comes first. PE, N and gate pins are taken from close by or by a wire of the same kind. On the device it comes from, or one it already feeds, it draws nothing.
+  - On a phone the property sheet opens when all fingers have lifted, no longer over a device that is being dragged.
+  - Pulling a wire on a large drawing keeps up with the pointer; wires that have to make room for it follow as soon as the pointer rests.
+
+- [#116](https://github.com/NovaShang/sldeditor/pull/116) [`6c4d2ad`](https://github.com/NovaShang/sldeditor/commit/6c4d2ad20ee088ab5872c2feab636ef94d36d62d) Thanks [@NovaShang](https://github.com/NovaShang)! - Zooming, panning and the selection toolbar.
+  - A mouse wheel zooms, a trackpad two-finger slide pans, a pinch zooms, and Ctrl or Cmd with the wheel zooms in smaller steps. One Ctrl + wheel notch used to jump to the maximum zoom; it is now 8 %, a plain notch 16 %, and zooming out is the exact reverse of zooming in. A slide keeps panning to the end of its momentum. A pinch follows the fingers one to one, and works in Safari on a Mac.
+  - 100 % is now twice as large: a breaker is 30 x 92 px and a label 14 px. New drawings open at that size. Only the view and the zoom readout change; coordinates, files and exports do not.
+  - The size grips of a selected symbol keep their size on screen and stay away while the symbol is small.
+  - The selection toolbar is smaller, with the colours behind one button. It stands where it covers the least, clear of the pins, wires, labels and neighbours of the selection, upright between two feeders when that fits better, never under a panel, a popup or a bar of the page around it, and stays put while the pointer is on it. When a panel opens over it, it moves in the same frame; a modal dialog does not move it. The colour palette finds a place where all colours can be reached.
+  - File > New brings the empty canvas back to 100 %.
+  - Zooming a large drawing takes about half the time per frame.
+
 ## 0.50.0
 
 ### Minor Changes
