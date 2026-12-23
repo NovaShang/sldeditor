@@ -25,12 +25,10 @@ import { fillsWindow } from './fills-window';
 import { zoomCommand } from './zoom';
 
 /**
- * Step out of drawing state. Wire/busbar tools always return to select, and
- * so does the hand tool — Esc is the universal "back to the pointer".
- * Place tool clears its placeKind first; if no kind is selected, returns to
- * select. For non-drawing tools, falls back to clearing selection. Shared
- * between Esc and the canvas right-click handler (which only calls it for
- * drawing tools, so a right-click while panning is unaffected).
+ * Step out of drawing state: one Esc leaves any tool for the pointer, the hand
+ * and the library included, and with the pointer it clears the selection.
+ * Shared between Esc and the canvas right-click handler (which only calls it
+ * for drawing tools, so a right-click while panning is unaffected).
  */
 export function exitDrawingState(): void {
   const store = useEditorStore.getState();
@@ -42,25 +40,8 @@ export function exitDrawingState(): void {
     store.setEditingElement(null);
     return;
   }
-  if (
-    tool === 'wire' ||
-    tool === 'busbar' ||
-    tool === 'junction' ||
-    tool === 'text' ||
-    tool === 'rect' ||
-    tool === 'ellipse' ||
-    tool === 'enclosure' ||
-    tool === 'line' ||
-    tool === 'table' ||
-    tool === 'pan'
-  ) {
+  if (tool !== 'select') {
     store.setActiveTool('select');
-    return;
-  }
-  if (tool === 'place') {
-    if (store.placeFromTerminal) store.setPlaceFromTerminal(null);
-    else if (store.placeKind) store.setPlaceKind(null);
-    else store.setActiveTool('select');
     return;
   }
   if (

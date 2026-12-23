@@ -52,6 +52,17 @@ export function withNewWire(
   return { diagram: { ...working, wires: [...existing, wire] }, wireId: id };
 }
 
+/** `d` with a joint of its own at `spec`, and the joint's id: on a wire it
+ *  splits the wire there. */
+export function withJunction(
+  d: DiagramFile,
+  spec: Exclude<WireEndSpec, { end: WireEnd }>,
+): { diagram: DiagramFile; id: JunctionId } {
+  const land = landing(d);
+  const id = land.on(spec);
+  return { diagram: land.diagram(), id };
+}
+
 /** Turns specs into wire ends on a copy of `d`, making the joints they need. */
 function landing(d: DiagramFile): { on(spec: WireEndSpec): WireEnd; diagram(): DiagramFile } {
   let working = d;

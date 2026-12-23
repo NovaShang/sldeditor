@@ -64,7 +64,6 @@ import type {
 import {
   newAnnotationId,
   newBusId,
-  newJunctionId,
   newPlacedElement,
   wireIdFromEnds,
 } from './id-allocator';
@@ -100,11 +99,11 @@ import {
   type TitleBlockShared,
 } from '../model/sheet';
 import { computeContentBbox } from '../lib/export-image';
-import { sheetContentIds } from '../canvas/sheet-hit';
+import { ENCLOSURE_CARRIES, sheetContentIds, withCarried } from '../canvas/sheet-hit';
 import { familyOf } from '../lib/kind-families';
 import { endOwner, translateManualWirePaths } from './group-move';
 import { planSheetFit, sheetContentBox, type PrintPlan } from '../lib/print-check';
-import { withMergedJunction, withNewWire, withWireEnd, type WireEndSpec } from './connect-wire';
+import { withJunction, withMergedJunction, withNewWire, withWireEnd, type WireEndSpec } from './connect-wire';
 import { connectTouchingPins } from './touching-pins';
 import { pruneOrphanedJunctions } from './prune-junctions';
 import { pruneStaleLayout } from '../model/stale-layout';
@@ -428,7 +427,8 @@ export interface EditorState {
     rot?: 0 | 90 | 180 | 270,
   ) => BusId;
   /** Drop a free-standing junction (point connection node) at `at`. */
-  addJunction: (at: [number, number]) => JunctionId;
+  /** A junction at `at`; with `onWire`, tapped into that wire there. */
+  addJunction: (at: [number, number], onWire?: WireId) => JunctionId;
   updateJunction: (id: JunctionId, patch: Partial<Junction>) => void;
   /**
    * Fold a junction into another connection point: every wire that ended at
@@ -1440,11 +1440,14 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
       by[0] || by[1]
         ? edited(base, baseModel, (d) => {
             if (selectedSheet) return withSheetMoved(d, baseModel, selectedSheet, by);
-            const deltas = new Map(selection.map((id) => [id, by]));
-            const moved = applyMoves(d, baseModel, deltas, new Map(selectedAnnotations.map((id) => [id, by])));
+            const all = ENCLOSURE_CARRIES
+              ? withCarried(d, baseModel, selection, selectedAnnotations)
+              : { elements: selection, annotations: selectedAnnotations };
+            const deltas = new Map(all.elements.map((id) => [id, by]));
+            const moved = applyMoves(d, baseModel, deltas, new Map(all.annotations.map((id) => [id, by])));
             // Pins that meet connect, as when they are dragged there. No pull
             // onto a pin: a press goes one step and no further.
-            const met = connectTouchingPins(baseModel, moved, selection);
+            const met = connectTouchingPins(baseModel, moved, all.elements);
             joined = met.points;
             return met.diagram;
           })
@@ -1735,13 +1738,10 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     return id;
   },
 
-  addJunction: (at) => {
-    const id = newJunctionId(get().diagram);
-    get().dispatch((d) => {
-      const junction: Junction = { id, layout: { at } };
-      return { ...d, junctions: [...(d.junctions ?? []), junction] };
-    });
-    set({ selection: [id] });
+  addJunction: (at, onWire) => {
+    const { diagram, id } = withJunction(get().diagram, onWire ? { onWire, at } : { junctionAt: at });
+    get().dispatch(() => diagram);
+    get().setSelection([id]);
     return id;
   },
 

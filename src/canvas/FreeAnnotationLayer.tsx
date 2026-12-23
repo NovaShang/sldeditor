@@ -48,6 +48,7 @@ import {
 import { inkClass } from '../lib/colors';
 import { placeEditCaret } from './text-caret';
 import { editableText, isImeKey, markTypingEnded, useTextEdit } from './text-edit';
+import { DRAW_TOOLS_STAY } from './tools/after-drawing';
 
 const DEFAULT_FONT_SIZE = ANNOTATION_FONT_SIZE;
 const LINE_HEIGHT = 1.25;
@@ -585,6 +586,12 @@ function annotationById(id: string): Annotation | undefined {
   return useEditorStore.getState().diagram.annotations?.find((a) => a.id === id);
 }
 
+/** Text is typed one note after another; a deliberate ending ends the tool too. */
+function leaveTextTool(): void {
+  const s = useEditorStore.getState();
+  if (s.activeTool === 'text') s.setActiveTool('select');
+}
+
 /**
  * Inline editor of a text note. Enter is a new line, Ctrl/Cmd+Enter finishes;
  * Esc and a press elsewhere finish too (see `text-edit.ts`). A note left empty
@@ -613,8 +620,7 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
       if (cur && (cur.text === '' || emptied)) s.deleteAnnotation(ann.id);
       s.setEditingAnnotation(null);
       if (annotationById(ann.id)) s.setSelectedAnnotation(ann.id);
-      // Hand control back to the select tool — text mode is for one-off drops.
-      if (s.activeTool === 'text') s.setActiveTool('select');
+      if (!DRAW_TOOLS_STAY) leaveTextTool();
     },
   });
   const { node } = edit;
@@ -635,6 +641,7 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
     e.preventDefault();
     if (done) edit.finish();
     else edit.onEscape();
+    leaveTextTool();
   }
 
   // foreignObject must be sized in canvas units; pick a generous box so the

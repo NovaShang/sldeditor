@@ -32,6 +32,16 @@ export function finishTextEdit(): boolean {
   return true;
 }
 
+let endedBy: Event | null = null;
+
+/** `finishTextEdit` for a press elsewhere: the tool that gets the same press
+ *  can tell (`endedAnEdit`) that it was spent on ending the text. */
+export function finishTextEditBy(press: Event): void {
+  if (finishTextEdit()) endedBy = press;
+}
+
+export const endedAnEdit = (press: Event): boolean => press === endedBy;
+
 /** Close the open editor without saving. */
 export function cancelTextEdit(): void {
   open?.cancel();

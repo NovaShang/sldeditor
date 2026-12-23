@@ -55,8 +55,31 @@ export function sheetContentIds(
   return rectContentIds(d, internal, sheetRect(sheet));
 }
 
+/** Moving an enclosure takes what is inside along, by drag and by arrow key;
+ *  Alt + drag moves the frame alone. `false` swaps the two for the drag, and
+ *  leaves the arrow keys the frame alone. */
+export const ENCLOSURE_CARRIES = true;
+
+/** A selection with what its enclosures carry (`ENCLOSURE_CARRIES`). */
+export function withCarried(
+  d: DiagramFile,
+  internal: InternalModel,
+  elements: readonly ElementId[],
+  annotations: readonly AnnotationId[],
+): { elements: ElementId[]; annotations: AnnotationId[] } {
+  const els = new Set(elements);
+  const anns = new Set(annotations);
+  for (const a of d.annotations ?? []) {
+    if (a.type !== 'enclosure' || !annotations.includes(a.id)) continue;
+    const inside = enclosureContentIds(d, internal, a);
+    for (const id of inside.elements) els.add(id);
+    for (const id of inside.annotations) anns.add(id);
+  }
+  return { elements: [...els], annotations: [...anns] };
+}
+
 /**
- * Ids an enclosure carries when it is Alt-dragged — the same containment rule
+ * Ids an enclosure carries when it is moved — the same containment rule
  * as a sheet (device/bus/junction box centre, annotation anchor), so "inside"
  * means one thing everywhere. The enclosure itself is never its own content.
  */

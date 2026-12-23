@@ -42,6 +42,7 @@ import { ElementScaleHandles } from './ElementScaleHandles';
 import { HealthLayer } from './HealthLayer';
 import { TerminalLayer } from './TerminalLayer';
 import { WireLayer } from './WireLayer';
+import { JunctionPreview } from './JunctionPreview';
 import { WirePreview } from './WirePreview';
 import { hitAnnotation, hitElement, hitElementLabel, hitNode, hitWire } from './hit-test';
 import { dispatchSyntheticPointerCancel } from './synthetic-pointer-cancel';
@@ -124,7 +125,7 @@ export function CanvasSvg() {
       const store = useEditorStore.getState();
       if (store.readOnly) return; // view-only: no right-click / long-press menu
       const tool = store.activeTool;
-      if (tool === 'wire' || tool === 'busbar' || tool === 'junction' || (tool === 'place' && store.placeKind)) {
+      if (tool === 'place' ? store.placeKind : tool !== 'select' && tool !== 'pan') {
         exitDrawingState();
         return;
       }
@@ -324,6 +325,7 @@ export function CanvasSvg() {
           <TerminalLayer />
           <WireEndHandles />
           <WirePreview />
+          <JunctionPreview />
           <BusbarPreview />
           <AnnotationDraftPreview />
           <PlaceGhost />
