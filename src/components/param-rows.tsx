@@ -5,7 +5,7 @@
  */
 
 import { useT, type LocaleKey } from '../i18n';
-import { useLibT } from '../i18n/library';
+import { paramName, useLibT } from '../i18n/library';
 import { unlistedParams } from '../lib/param-labels';
 import { powerUnitChoices } from '../lib/power-units';
 import {
@@ -19,18 +19,11 @@ import { useEditorStore } from '../store';
 import { printParams, setParams, setStates, sharedFields, valueIn, type ParamTarget } from './param-edit';
 import { MarkedNumberRow, NumberRow, PowerRow, SegRow, TextRow } from './property-fields';
 
-/** The name of a param: the kind's own word for it, else the common one; on an
- *  ANSI drawing the American term where there is one. */
+/** `paramName` on the open drawing. */
 function useParamLabel(): (kind: string, field: LibraryParamField) => string {
   const libT = useLibT();
   const standard = useEditorStore((s) => s.diagram.meta?.symbolStandard);
-  return (kind, field) => {
-    const { name } = field;
-    const common = libT(`param.${name}`, field.label ?? name);
-    const plain = libT(`${kind}.param.${name}`, common);
-    if (standard !== 'ansi') return plain;
-    return libT(`${kind}.param.${name}.ansi`, libT(`param.${name}.ansi`, plain));
-  };
+  return (kind, field) => paramName(libT, kind, field, standard);
 }
 
 /** What the checks assume when a number is left empty. */

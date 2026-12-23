@@ -622,3 +622,15 @@ export function useLibT(): (key: string, fallback?: string) => string {
   const locale = useLocale((s) => s.locale);
   return (key, fallback) => lookup(locale, key) ?? fallback ?? key;
 }
+
+/** The name of a param: the kind's own word for it, else the common one; on an
+ *  ANSI drawing the American term where there is one. */
+export function paramName(
+  libT: (key: string, fallback?: string) => string,
+  kind: string,
+  { name, label }: { name: string; label?: string },
+  standard: string | undefined,
+): string {
+  const plain = libT(`${kind}.param.${name}`, libT(`param.${name}`, label ?? name));
+  return standard === 'ansi' ? libT(`${kind}.param.${name}.ansi`, libT(`param.${name}.ansi`, plain)) : plain;
+}

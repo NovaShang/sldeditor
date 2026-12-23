@@ -142,6 +142,7 @@ export {
 // of hard-coding hex values that would drift from the editor's.
 export { COLOR_ORDER, NAMED_COLORS, dxfColor, exportInk, inkClass } from './lib/colors';
 export { useHostActions } from './hooks/use-host-actions';
+export { showHealthNow } from './health/pace';
 export { useOnboarding } from './hooks/use-onboarding';
 export type { HostActions, HostMenuItem } from './hooks/use-host-actions';
 export type { ColorSpec } from './lib/colors';

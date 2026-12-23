@@ -13,17 +13,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useLocale, useT } from '../i18n';
-import { useLibT } from '../i18n/library';
+import { paramName, useLibT } from '../i18n/library';
 import { searchEntries } from '../lib/library-search';
 import type { LibraryEntry } from '../model/library';
 import { useEditorStore } from '../store';
+import { trackPointer } from '../canvas/pointer';
+import { useNotice } from '../hooks/use-notice';
+import { looseWires } from '../store/replace-kind';
 import { OtherTypeMatches } from './OtherTypeMatches';
 import {
   closeQuickInsert,
+  kindSuggestions,
   quickInsertEntries,
   quickInsertPlace,
   recentQuickInserts,
-  trackPointer,
   useQuickInsert,
   type QuickInsertAt,
 } from './quick-insert-state';
@@ -51,14 +54,24 @@ function QuickInsertBox({ at }: { at: QuickInsertAt }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const entries = useMemo(() => quickInsertEntries(library, diagramType), [library, diagramType]);
+  const { replaces } = at;
+  const looseOf = (e: LibraryEntry) => {
+    const { diagram, internal } = useEditorStore.getState();
+    return replaces ? looseWires(diagram, internal, replaces, e.id) : 0;
+  };
+  const replacedKind = replaces && useEditorStore.getState().internal.elements.get(replaces)?.element.kind;
+  const entries = useMemo(() => {
+    const own = replaces && useEditorStore.getState().internal.elements.get(replaces)?.element.kind;
+    return quickInsertEntries(library, diagramType).filter((e) => e.id !== own);
+  }, [library, diagramType, replaces]);
   const found = useMemo(() => searchEntries(entries, query, locale), [entries, query, locale]);
   const results = useMemo(() => {
+    if (query.trim() === '' && replaces) return kindSuggestions(replaces, entries).slice(0, MAX_RESULTS);
     if (query.trim() === '') {
       return recentQuickInserts().map((k) => entries.find((e) => e.id === k)).filter((e): e is LibraryEntry => !!e);
     }
     return found.slice(0, MAX_RESULTS).map((r) => r.entry);
-  }, [entries, query, found]);
+  }, [entries, query, found, replaces]);
   const current = Math.min(active, Math.max(0, results.length - 1));
 
   useEffect(() => {
@@ -73,7 +86,17 @@ function QuickInsertBox({ at }: { at: QuickInsertAt }) {
   const pick = (entry: LibraryEntry | undefined) => {
     if (!entry) return;
     closeQuickInsert();
-    quickInsertPlace(entry.id, at);
+    if (!replaces) return quickInsertPlace(entry.id, at);
+    const { diagram, internal } = useEditorStore.getState();
+    const fields = internal.elements.get(replaces)?.libraryDef?.params;
+    const nameOf = (p: string) =>
+      paramName(libT, replacedKind ?? '', fields?.find((f) => f.name === p) ?? { name: p }, diagram.meta?.symbolStandard);
+    const { loose, dropped } = useEditorStore.getState().changeKind(replaces, entry.id);
+    const said = [
+      loose ? t('kind.looseNotice', { n: loose }) : '',
+      dropped.length ? t('kind.dropped', { names: dropped.map(nameOf).join(', ') }) : '',
+    ].filter(Boolean);
+    if (said.length) useNotice.getState().show(said.join(' '), 6000);
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -103,7 +126,7 @@ function QuickInsertBox({ at }: { at: QuickInsertAt }) {
     <div
       ref={boxRef}
       role="dialog"
-      aria-label={t('quickInsert.aria')}
+      aria-label={t(replaces ? 'kind.change' : 'quickInsert.aria')}
       className="ole-glass ole-quick-insert fixed z-50 flex flex-col rounded-lg border border-border p-1 shadow-lg"
       style={{ left, top, width: WIDTH }}
       onContextMenu={(e) => e.preventDefault()}
@@ -119,8 +142,8 @@ function QuickInsertBox({ at }: { at: QuickInsertAt }) {
             setActive(0);
           }}
           onKeyDown={onKeyDown}
-          placeholder={t('quickInsert.placeholder')}
-          aria-label={t('quickInsert.aria')}
+          placeholder={t(replaces ? 'kind.placeholder' : 'quickInsert.placeholder')}
+          aria-label={t(replaces ? 'kind.change' : 'quickInsert.aria')}
           aria-controls="ole-quick-insert-list"
           aria-activedescendant={results[current] ? `ole-qi-${results[current].id}` : undefined}
           className="h-8 w-full rounded-md border border-border/60 bg-background/50 ps-7 pe-2 text-xs placeholder:text-muted-foreground focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
@@ -150,7 +173,12 @@ function QuickInsertBox({ at }: { at: QuickInsertAt }) {
                   dangerouslySetInnerHTML={{ __html: entry.svg }}
                 />
               </div>
-              <span className="truncate text-xs">{libT(`${entry.id}.name`, entry.name)}</span>
+              <span className="min-w-0 text-xs">
+                <span className="block truncate">{libT(`${entry.id}.name`, entry.name)}</span>
+                {looseOf(entry) > 0 && (
+                  <span className="block text-[10px] text-amber-600">{t('kind.loose', { n: looseOf(entry) })}</span>
+                )}
+              </span>
             </li>
           ))}
         </ul>
@@ -159,9 +187,9 @@ function QuickInsertBox({ at }: { at: QuickInsertAt }) {
           {query.trim() ? t('quickInsert.empty') : t('quickInsert.typeToSearch')}
         </p>
       )}
-      {query.trim() !== '' && <OtherTypeMatches query={query} here={found} />}
+      {query.trim() !== '' && !replaces && <OtherTypeMatches query={query} here={found} />}
       <p className="border-t border-border/50 px-2 pb-0.5 pt-1 text-[10px] text-muted-foreground">
-        {t('quickInsert.keys')}
+        {t(replaces ? 'kind.keys' : 'quickInsert.keys')}
       </p>
     </div>
   );

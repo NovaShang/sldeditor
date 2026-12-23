@@ -5,6 +5,7 @@ import { atLeast, useEditorTier } from '../hooks/editor-tier';
 import { usePanels } from '../hooks/use-panels';
 import { useT } from '../i18n';
 import { cn } from '../lib/utils';
+import { revealSoon } from '../canvas/reveal';
 import { useEditorStore } from '../store';
 import type { Element } from '../model';
 
@@ -154,7 +155,10 @@ function OutlineRow({ element }: { element: Element }) {
   const showId = !atLeast(tier, 'compact');
   const onClick = (e: React.MouseEvent) => {
     if (e.shiftKey || e.metaKey || e.ctrlKey) toggleInSelection(element.id);
-    else setSelection([element.id]);
+    else {
+      setSelection([element.id]);
+      revealSoon([element.id], { flash: true });
+    }
   };
   return (
     <li

@@ -284,3 +284,13 @@ export function terminalRole(
 ): TerminalRole | undefined {
   return entry?.auxTerminals?.find((t) => t.id === pin)?.role;
 }
+
+/** What a pin is for besides the main circuit: a PE / N pin, a pole designated
+ *  so, or a gate. */
+export function roleOfPin(entry: LibraryEntry | undefined, pin: string): TerminalRole | 'gate' | null {
+  const role = terminalRole(entry, pin);
+  if (role) return role;
+  const label = entry?.terminals.find((t) => t.id === pin)?.label?.toUpperCase();
+  if (label === 'PE' || label === 'N') return label === 'PE' ? 'pe' : 'n';
+  return pin === 't_g' ? 'gate' : null;
+}

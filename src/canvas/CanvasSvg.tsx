@@ -11,11 +11,14 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import {
+  AlignStartVertical,
   BoxSelect,
   Clipboard,
   Copy,
+  CopyPlus,
   FlipHorizontal,
   Redo2,
+  Replace,
   RotateCw,
   Scissors,
   Search,
@@ -26,14 +29,19 @@ import {
 import { useContextMenu, type ContextMenuEntry } from '../components/ContextMenu';
 import { addContactItems } from '../components/contact-actions';
 import { requestSheetDelete } from '../components/sheet-delete';
-import { openQuickInsert } from '../components/quick-insert-state';
+import { openChangeKind, openQuickInsert } from '../components/quick-insert-state';
+import { arrangeItems } from '../components/arrange-items';
 import { useT } from '../i18n';
 import { hasContent } from '../model';
-import { useEditorStore, wiresOfNode, type ToolId } from '../store';
+import { MOD, SHIFT } from '../lib/platform-keys';
+import { arrangeable, useEditorStore, wiresOfNode, type ToolId } from '../store';
+import { DELETE_CLOSES_WIRE, healSeries } from '../store/series';
 import { isCoarsePointer } from '../hooks/use-media-query';
 import { useRefitOnRotate } from './useRefitOnRotate';
 import { setViewportApi } from './viewport-bus';
 import { dropElement } from './drop-on-bus';
+import { duplicateHere } from './duplicate';
+import { pasteHere } from './paste';
 import { selectAll } from './select-all';
 import { AnnotationLayer } from './AnnotationLayer';
 import { FreeAnnotationLayer } from './FreeAnnotationLayer';
@@ -50,6 +58,8 @@ import { MarqueeOverlay } from './MarqueeOverlay';
 import { PlaceGhost } from './PlaceGhost';
 import { InsertPreview } from './InsertPreview';
 import { JoinLayer } from './JoinLayer';
+import { FlashLayer } from './FlashLayer';
+import { GuideLayer } from './GuideLayer';
 import { SelectionOverlay } from './SelectionOverlay';
 import { SheetLayer } from './SheetLayer';
 import { cancelGesture, isDragging } from './gesture';
@@ -70,10 +80,6 @@ import { isInTextEntry } from '../lib/text-entry';
 
 const DRAWING_TOOLS: ReadonlySet<ToolId> = new Set(['wire', 'busbar', 'junction', 'place']);
 
-const IS_MAC =
-  typeof navigator !== 'undefined' && /Mac|iP(ad|hone|od)/.test(navigator.platform);
-const MOD = IS_MAC ? '⌘' : 'Ctrl+';
-const SHIFT = IS_MAC ? '⇧' : 'Shift+';
 
 /**
  * Pick a world-space grid step (in snap units) so the rendered tile is at
@@ -185,6 +191,12 @@ export function CanvasSvg() {
       const hasMovedLabel = [...s.diagram.elements, ...(s.diagram.buses ?? [])].some(
         (e) => selectionIds.has(e.id) && e.labelOffset !== undefined,
       );
+      const canAlign = arrangeable(s.diagram, s.internal, s.selection, s.selectedAnnotations).align;
+      const soleDevice =
+        s.selection.length === 1 && !hasAnnotationSelection && s.internal.elements.get(s.selection[0])?.libraryDef
+          ? s.selection[0]
+          : null;
+      const inWire = hasElementSelection && healSeries(s.diagram, s.internal, selectionIds).wires.length > 0;
       const items: ContextMenuEntry[] = [
         {
           label: t('menu.undo'),
@@ -219,8 +231,15 @@ export function CanvasSvg() {
           label: t('menu.paste'),
           shortcut: `${MOD}V`,
           icon: Clipboard,
-          onSelect: () => useEditorStore.getState().pasteClipboard(),
+          onSelect: () => pasteHere([clientX, clientY]),
           disabled: !hasClipboard,
+        },
+        {
+          label: t('menu.duplicate'),
+          shortcut: `${MOD}D`,
+          icon: CopyPlus,
+          onSelect: duplicateHere,
+          disabled: !hasSelection,
         },
         { type: 'separator' },
         {
@@ -237,6 +256,24 @@ export function CanvasSvg() {
           onSelect: () => useEditorStore.getState().mirrorSelection(),
           disabled: !hasElementSelection,
         },
+        ...(canAlign
+          ? [
+              {
+                label: t('arrange.menu'),
+                icon: AlignStartVertical,
+                onSelect: () => contextMenu.open(clientX, clientY, arrangeItems(t)),
+              },
+            ]
+          : []),
+        ...(soleDevice
+          ? [
+              {
+                label: t('kind.menu'),
+                icon: Replace,
+                onSelect: () => openChangeKind(soleDevice, clientX, clientY),
+              },
+            ]
+          : []),
         {
           label: t('menu.resetLabel'),
           icon: Undo2,
@@ -287,6 +324,18 @@ export function CanvasSvg() {
           },
           disabled: !hasSelection && !wireId && !sheetSelected,
         },
+        // What Delete does not do by itself (see `DELETE_CLOSES_WIRE`).
+        ...(inWire
+          ? [
+              {
+                label: t(DELETE_CLOSES_WIRE ? 'menu.deleteWithWire' : 'menu.deleteCloseWire'),
+                shortcut: `${SHIFT}Del`,
+                icon: Trash2,
+                destructive: true,
+                onSelect: () => useEditorStore.getState().deleteSelection({ closeWires: !DELETE_CLOSES_WIRE }),
+              },
+            ]
+          : []),
         ...(groupId && groupSize > 1
           ? [
               {
@@ -466,6 +515,8 @@ export function CanvasSvg() {
           <PlaceGhost />
           <InsertPreview />
           <JoinLayer />
+          <FlashLayer />
+          <GuideLayer />
           <MarqueeOverlay />
         </g>
       </svg>

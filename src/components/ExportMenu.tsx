@@ -12,6 +12,7 @@ import { useFitToViewport } from './ui/popover-fit';
 import { useT } from '../i18n';
 import { downloadDxf } from '../lib/export-dxf';
 import { downloadPng, downloadSvg } from '../lib/export-image';
+import { showHealthNow } from '../health/pace';
 import { hasDiagramContent, useEditorStore } from '../store';
 
 export function ExportMenu() {
@@ -72,7 +73,11 @@ export function ExportMenu() {
         aria-expanded={open}
         disabled={empty}
         title={empty ? t('topbar.export.empty') : undefined}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          // The last moment to say what is not finished.
+          if (!open) showHealthNow();
+          setOpen(!open);
+        }}
       >
         <Download />
         {t('topbar.export.label')}

@@ -19,16 +19,18 @@
  */
 
 import { keepWireRoutes, routesOfPlaced } from '../compiler';
+import { uprightSymbolText } from '../lib/symbol-text';
 import { useEditorStore } from '../store';
 import { planTouchingPins } from '../store/touching-pins';
 import type { WireEnd } from '../model';
 import {
-  freePlacementAt,
+  freePlacement,
   planPlaceFromTerminal,
   planRailTaps,
   type PlaceLink,
 } from './drop-on-bus';
 import { planInsertOnWire, type InsertPlan } from './insert-on-wire';
+import type { Turn } from './placed-turn';
 import { InsertHighlight } from './InsertPreview';
 
 const GHOST = '\u0000ghost';
@@ -54,13 +56,14 @@ export function PlaceGhost() {
   // pin that connects back to the source (and, for a multi-pole pair, every
   // further pole wired with it) — drawn as dashed conductors.
   let at: [number, number];
-  let rot = 0;
+  let turn: Turn = {};
   let links: PlaceLink[] = [];
   let inLine: InsertPlan | null = null;
   if (fromRef) {
     const plan = planPlaceFromTerminal(lib, fromRef, cursor);
     if (!plan) return null;
     at = plan.placedAt;
+    turn = plan.turn;
     links = plan.links;
   } else {
     // On a conductor: the symbol snaps in line and the wire(s) it would cut
@@ -68,9 +71,9 @@ export function PlaceGhost() {
     inLine = planInsertOnWire(lib, cursor);
     if (inLine) {
       at = inLine.placement.at;
-      rot = inLine.placement.rot ?? 0;
+      turn = { rot: inLine.placement.rot };
     } else {
-      at = freePlacementAt(lib, cursor);
+      ({ at, turn } = freePlacement(lib, cursor));
       links = planRailTaps(lib, at);
     }
   }
@@ -80,7 +83,7 @@ export function PlaceGhost() {
     keepWireRoutes(diagram, internal),
     internal,
     { id: GHOST, kind: placeKind },
-    { at, rot: 0, mirror: false },
+    { at, rot: turn.rot ?? 0, mirror: !!turn.mirror },
     links.map((l) => ({ id: l.pin, ends: [l.from, `${GHOST}.${l.pin}`] })),
   );
 
@@ -93,7 +96,7 @@ export function PlaceGhost() {
         {
           ...diagram,
           elements: [...diagram.elements, { id: GHOST, kind: placeKind }],
-          layout: { ...(diagram.layout ?? {}), [GHOST]: { at } },
+          layout: { ...(diagram.layout ?? {}), [GHOST]: { at, ...turn } },
           wires: [
             ...(diagram.wires ?? []),
             ...links.map((l) => ({ id: l.pin, ends: [l.from, `${GHOST}.${l.pin}`] as [WireEnd, WireEnd] })),
@@ -128,10 +131,10 @@ export function PlaceGhost() {
       ))}
       <g
         className="ole-place-ghost"
-        transform={`translate(${at[0]} ${at[1]})${rot ? ` rotate(${rot})` : ''}`}
+        transform={`translate(${at[0]} ${at[1]})${turn.rot ? ` rotate(${turn.rot})` : ''}${turn.mirror ? ' scale(-1 1)' : ''}`}
         opacity={0.5}
       >
-        <g dangerouslySetInnerHTML={{ __html: lib.svg }} />
+        <g dangerouslySetInnerHTML={{ __html: uprightSymbolText(lib.svg, !!turn.mirror, turn.rot ?? 0) }} />
       </g>
     </g>
   );

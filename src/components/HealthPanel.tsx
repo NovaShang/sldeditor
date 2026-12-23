@@ -11,112 +11,24 @@ import { Tooltip } from './ui/tooltip';
 import { UpwardPopover } from './ui/upward-popover';
 import { useEditorStore } from '../store';
 import { usePanels } from '../hooks/use-panels';
-import { useOnboarding } from '../hooks/use-onboarding';
 import { useHostActions } from '../hooks/use-host-actions';
 import { useT, type LocaleKey } from '../i18n';
 import { cn } from '../lib/utils';
+import { useTimelyHealth } from '../health/pace';
 import { openProblems, useHealth } from '../health/use-health';
 import { centerPoint, formatLoad, issueText, targetName } from '../health/present';
 import { centerOnWorld } from '../canvas/fit-to-content';
 import type { HealthIssue, LoadSummary } from '../health';
 import type { InternalModel } from '../compiler/internal-model';
 
-/** Set once the user has acknowledged the first-run explanation (Got it /
- *  Show / opening the panel): until then it may come back on a later visit. */
-const INTRO_KEY = 'ole-health-intro-seen';
-/** How long the drawing must sit unchanged before the explanation appears:
- *  the 10-25 walkthrough saw it pop up mid-wire, about a breaker that was
- *  unwired only because the user had not finished drawing yet. */
-const INTRO_IDLE_MS = 4000;
-
-function introSeen(): boolean {
-  try {
-    return window.localStorage.getItem(INTRO_KEY) === '1';
-  } catch {
-    return true; // no storage: never nag
-  }
-}
-function markIntroSeen(): void {
-  try {
-    window.localStorage.setItem(INTRO_KEY, '1');
-  } catch {
-    // ignore
-  }
-}
-
 export function HealthMenuBtn() {
-  const t = useT();
-  const report = useHealth();
-  const internal = useEditorStore((s) => s.internal);
   const open = usePanels((s) => s.healthOpen);
   const setOpen = usePanels((s) => s.setHealthOpen);
-  const onboarding = !useOnboarding((s) => s.dismissed);
-  const count = openProblems(report).length;
+  const count = openProblems(useTimelyHealth()).length;
   const anchorRef = useRef<HTMLDivElement>(null);
-  const [intro, setIntro] = useState(false);
-  // Something worth checking: a wire, or a handful of symbols. A lone symbol
-  // just dropped on the canvas is "unwired" only because drawing has begun.
-  const drawn = internal.wireRenders.size > 0 || internal.elements.size >= 4;
-
-  // The first time a drawing shows problems, explain once what the dots
-  // are — after the user pauses, never while the quick-start card is up, and
-  // only when the button is actually on screen (a host may hide it, e.g. in
-  // a marketing demo). Every edit restarts the wait.
-  useEffect(() => {
-    if (intro || open || onboarding || count === 0 || !drawn || introSeen()) return;
-    const timer = setTimeout(() => {
-      const btn = anchorRef.current?.querySelector<HTMLElement>('.ole-health-btn');
-      if (btn && btn.offsetParent !== null) setIntro(true);
-    }, INTRO_IDLE_MS);
-    return () => clearTimeout(timer);
-  }, [internal, count, drawn, intro, open, onboarding]);
-  // Problems all fixed before the user read it: nothing left to explain.
-  useEffect(() => {
-    if (intro && count === 0) setIntro(false);
-  }, [intro, count]);
-
-  const ack = (show: boolean) => {
-    markIntroSeen();
-    setIntro(false);
-    if (show) setOpen(true);
-  };
-
   return (
     <div ref={anchorRef} className="relative">
-      {intro && !open && (
-        <div
-          role="status"
-          className="ole-glass ole-health-intro ole-health-panel absolute bottom-full end-0 mb-2 w-64 rounded-xl border border-border p-3 text-xs shadow-md"
-        >
-          <div className="text-[12px] font-medium">{t('health.title')}</div>
-          <p className="mt-1 leading-snug text-muted-foreground">{t('health.intro', { n: count })}</p>
-          <div className="mt-2 flex justify-end gap-1.5">
-            <button
-              type="button"
-              className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-              onClick={() => ack(false)}
-            >
-              {t('health.introOk')}
-            </button>
-            <button
-              type="button"
-              className="rounded-md bg-primary px-2 py-1 text-[11px] text-primary-foreground hover:opacity-90"
-              onClick={() => ack(true)}
-            >
-              {t('health.introShow')}
-            </button>
-          </div>
-        </div>
-      )}
-      <HealthMenuPopover
-        anchorRef={anchorRef}
-        open={open}
-        setOpen={(v) => {
-          if (v && intro) ack(false);
-          setOpen(v);
-        }}
-        count={count}
-      />
+      <HealthMenuPopover anchorRef={anchorRef} open={open} setOpen={setOpen} count={count} />
     </div>
   );
 }

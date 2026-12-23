@@ -52,6 +52,7 @@ import type {
   Placement,
   RectAnnotation,
   TableAnnotation,
+  TerminalRef,
   TextAnnotation,
   Wire,
   WireEnd,
@@ -60,14 +61,18 @@ import type {
 import {
   newAnnotationId,
   newBusId,
-  newElementId,
   newJunctionId,
   newPlacedElement,
   wireIdFromEnds,
 } from './id-allocator';
 import { normalizePath } from '../model/wire-path';
+import { arrange, type ArrangeOp } from './arrange';
+import { autoArranged } from './auto-arrange';
+import { busReaching, duplicateOffset, pasteOffset, withCopies, type ClipboardData, type Copied } from './copies';
+import { keepPlaces } from './keep-places';
+import { withKind, type KindChange } from './replace-kind';
 import { showEditedBus } from './bus-label';
-import { cableOf, healSeries } from './series';
+import { DELETE_CLOSES_WIRE, healSeries } from './series';
 import { annotationKind, clampSymbolScale } from '../model';
 import { numberWiresByPotential } from '../model/wire-numbers';
 import { isCircuitDiagram } from '../model/diagram-type';
@@ -91,11 +96,10 @@ import {
 } from '../model/sheet';
 import { computeContentBbox } from '../lib/export-image';
 import { sheetContentIds } from '../canvas/sheet-hit';
-import { libraryById } from '../element-library';
 import { familyOf } from '../lib/kind-families';
 import { endOwner, translateManualWirePaths } from './group-move';
 import { planSheetFit, sheetContentBox, type PrintPlan } from '../lib/print-check';
-import { mergeWires, withMergedJunction, withNewWire, withWireEnd, type WireEndSpec } from './connect-wire';
+import { withMergedJunction, withNewWire, withWireEnd, type WireEndSpec } from './connect-wire';
 import { connectTouchingPins } from './touching-pins';
 import { pruneOrphanedJunctions } from './prune-junctions';
 import { pruneStaleLayout } from '../model/stale-layout';
@@ -147,23 +151,6 @@ function defaultTool(): ToolId {
   } catch {
     return 'select';
   }
-}
-
-/**
- * Self-contained snapshot of a copied selection. Placements are pre-resolved
- * (auto-layout positions baked in) so paste survives later edits to the
- * source diagram. Wires only include those whose endpoints are all within
- * the selection.
- */
-export interface ClipboardData {
-  elements: Element[];
-  buses: Bus[];
-  junctions: Junction[];
-  placements: Record<ElementId, Placement>;
-  busLayouts: Record<BusId, BusLayout>;
-  wires: Wire[];
-  /** Copied free annotations (from the `selectedAnnotations` channel). */
-  annotations: Annotation[];
 }
 
 export type ToolId =
@@ -337,7 +324,14 @@ export interface EditorState {
   // ---- Clipboard actions ----------------------------------------------
   copySelection: () => void;
   cutSelection: () => void;
-  pasteClipboard: () => void;
+  /** Paste with the middle at `at`, or as near to it as there is room.
+   *  Without `at`: a little right of and below the original, further each time.
+   *  `grid`: the step positions stay on, 0 for none. */
+  pasteClipboard: (opts?: { at?: [number, number]; grid?: number }) => void;
+  /** Another one of what is selected, beside it: in a row of feeders at the
+   *  next place, on the same bus. Again after moving the copy: the same move
+   *  once more. The clipboard stays as it is. */
+  duplicateSelection: () => void;
 
   // ---- Auto-layout actions --------------------------------------------
   autoArrangeAll: () => void;
@@ -361,9 +355,19 @@ export interface EditorState {
     annotationDeltas?: ReadonlyMap<AnnotationId, [number, number]>,
     opts?: { connect?: boolean },
   ) => [number, number][];
+  /**
+   * Move everything selected (or the selected sheet with what is on it) by one
+   * press of an arrow key. Presses in quick succession are one undo step.
+   * Returns the points where pins met and were connected.
+   */
+  nudgeSelection: (dx: number, dy: number) => [number, number][];
+  /** Align or distribute what is selected, in one undo step (see `arrange`).
+   *  `grid`: the step positions stay on, 0 for none. */
+  arrangeSelection: (op: ArrangeOp, grid?: number) => void;
   /** Delete everything selected — elements, buses, junctions *and*
-   *  annotations — in one undo entry. */
-  deleteSelection: () => void;
+   *  annotations — in one undo entry. The wire a device sat in is closed again
+   *  unless `closeWires` says otherwise (default: `DELETE_CLOSES_WIRE`). */
+  deleteSelection: (opts?: { closeWires?: boolean }) => void;
   /** Drop a single wire by id. */
   deleteSelectedWire: () => void;
   /** Drop every wire touching the currently selected ConnectivityNode. */
@@ -523,12 +527,13 @@ export interface EditorState {
   updateWire: (id: WireId, patch: Partial<Pick<Wire, 'label' | 'color' | 'params' | 'labelParams'>>) => void;
   updateElement: (id: ElementId, patch: Partial<Element>) => void;
   /**
-   * Swap an element to another kind of the same family (see
-   * `lib/kind-families.ts`) in place: id, name, colour, placement and wires
-   * stay. State is dropped (its fields belong to the old kind) and params the
-   * new kind does not declare are dropped with it. One undo entry.
+   * Make an element another kind in place, in one undo entry: id, name,
+   * colour, position, the ratings and states both kinds have, and the wires
+   * stay. Within a family (`lib/kind-families.ts`) the pins are the same ones
+   * and the state goes; otherwise see `replace-kind.ts`. Returns how many
+   * wires have no pin any more and end free, and which params went.
    */
-  changeKind: (id: ElementId, kind: string) => void;
+  changeKind: (id: ElementId, kind: string) => { loose: number; dropped: string[] };
   /**
    * Mark a health-check issue intentional (or undo that). Stored in
    * `meta.healthDismissed` so it travels with the document; one undo entry.
@@ -581,18 +586,20 @@ function withoutObjects(
   internal: InternalModel,
   ids: ReadonlySet<string>,
   annIds: ReadonlySet<AnnotationId>,
+  closeWires = DELETE_CLOSES_WIRE,
 ): DiagramFile {
+  // A device taken out of a conductor closes it back up, pole by pole — the
+  // inverse of dropping one onto a wire.
+  const healed = closeWires ? healSeries(d, internal, ids) : { wires: [], junctions: [] };
+  if (healed.wires.length) d = keepPlaces(d, internal);
   const elements = d.elements.filter((e) => !ids.has(e.id));
   const buses = (d.buses ?? []).filter((b) => !ids.has(b.id));
-  const junctions = (d.junctions ?? []).filter((j) => !ids.has(j.id));
-  // Circuit diagrams: a device taken out of a conductor closes it back
-  // up, pole by pole — the inverse of dropping one onto a wire.
-  const healed = isCircuitDiagram(d) ? healSeries(d, internal, ids) : [];
+  const junctions = [...(d.junctions ?? []).filter((j) => !ids.has(j.id)), ...healed.junctions];
   const wires = [
     ...(d.wires ?? []).filter(
       (w) => !ids.has(endOwner(w.ends[0])) && !ids.has(endOwner(w.ends[1])),
     ),
-    ...healed,
+    ...healed.wires,
   ];
   // Annotations are a separate channel but share the gesture, so they go
   // in the same dispatch — one undo entry for the whole mixed selection.
@@ -742,7 +749,156 @@ export function wiresOfNode(d: DiagramFile, internal: InternalModel, nodeId: Nod
   return (d.wires ?? []).filter((w) => members.has(w.ends[0]) || members.has(w.ends[1]));
 }
 
-const createEditorState: StateCreator<EditorState> = (set, get) => ({
+/** `diagram` after `mutator`, with its wires settled and compiled; null when
+ *  that changed nothing. */
+function edited(
+  diagram: DiagramFile,
+  internal: InternalModel,
+  mutator: (d: DiagramFile) => DiagramFile,
+): { diagram: DiagramFile; internal: InternalModel } | null {
+  // The mutator gets the document with its wires' routing written down, so
+  // whatever it adds is told apart from the lines that were there.
+  const base = keepWireRoutes(diagram, internal);
+  const mutated = mutator(base);
+  if (mutated === base || mutated === diagram) return null;
+  // Whatever the mutator removed takes its placement with it, even when it
+  // came from a host that edits the document directly.
+  const next = seen.has(mutated)
+    ? { diagram: mutated, internal: compile(mutated) }
+    : settleWires(diagram, internal, pruneStaleLayout(settleLabelParams(base, mutated)));
+  opened(next.diagram);
+  return next;
+}
+
+/** `d` with a sheet and everything drawn on it moved. */
+function withSheetMoved(d: DiagramFile, internal: InternalModel, id: string, [dx, dy]: [number, number]): DiagramFile {
+  const sheet = d.sheets?.find((sh) => sh.id === id);
+  if (!sheet) return d;
+  const { elements, annotations } = sheetContentIds(d, internal, sheet);
+  const deltas = new Map<ElementId, [number, number]>(elements.map((e) => [e, [dx, dy]]));
+  const annDeltas = new Map<AnnotationId, [number, number]>(annotations.map((a) => [a, [dx, dy]]));
+  const moved = applyMoves(d, internal, deltas, annDeltas);
+  return {
+    ...moved,
+    sheets: (moved.sheets ?? []).map((sh) =>
+      sh.id === id ? { ...sh, at: [sh.at[0] + dx, sh.at[1] + dy] as [number, number] } : sh,
+    ),
+  };
+}
+
+/** The selection as a clipboard; null when nothing that can be copied is
+ *  selected. */
+function snapshot(
+  diagram: DiagramFile,
+  internal: InternalModel,
+  selection: readonly ElementId[],
+  selectedAnnotations: readonly AnnotationId[],
+): ClipboardData | null {
+  const sel = new Set(selection);
+  const notes = new Set(selectedAnnotations);
+  const placements: Record<ElementId, Placement> = {};
+  const busLayouts: Record<BusId, BusLayout> = {};
+  for (const id of selection) {
+    const bus = internal.buses.get(id);
+    const explicit = diagram.layout?.[id];
+    const resolved = internal.layout.get(id);
+    if (bus) busLayouts[id] = compactBusLayout(bus.geometry);
+    else if (explicit) placements[id] = structuredClone(explicit);
+    else if (resolved) placements[id] = compactPlacement(resolved);
+  }
+  // With its wires' routing written down, and what is in the document but not
+  // on the drawing marked so: a copy looks like the original.
+  const drawn = keepWireRoutes(diagram, internal);
+  const clip: ClipboardData = {
+    elements: drawn.elements.filter((e) => sel.has(e.id)).map(userCopy),
+    buses: (drawn.buses ?? []).filter((b) => sel.has(b.id)).map(userCopy),
+    junctions: (diagram.junctions ?? [])
+      .filter((j) => sel.has(j.id))
+      .map((j) => {
+        const cloned = userCopy(j);
+        const world = internal.junctions.get(j.id)?.world;
+        if (!cloned.layout && world) cloned.layout = { at: [world[0], world[1]] };
+        return cloned;
+      }),
+    placements,
+    busLayouts,
+    wires: sel.size
+      ? (drawn.wires ?? []).filter((w) => w.ends.every((e) => sel.has(endOwner(e)))).map(userCopy)
+      : [],
+    annotations: (diagram.annotations ?? []).filter((a) => notes.has(a.id)).map(userCopy),
+  };
+  return clip.elements.length + clip.buses.length + clip.junctions.length + clip.annotations.length ? clip : null;
+}
+
+/** Where something stands, whatever it is. */
+function placeOf(d: DiagramFile, m: InternalModel, id: string): readonly [number, number] | undefined {
+  return (
+    m.layout.get(id)?.at ??
+    m.buses.get(id)?.geometry.at ??
+    m.junctions.get(id)?.world ??
+    d.annotations?.find((a) => a.id === id)?.at
+  );
+}
+
+/** Presses of the arrow keys closer together than this are one undo step. */
+const NUDGE_RUN_MS = 1000;
+
+/**
+ * The arrow presses that are still one step. They are not added up edit by
+ * edit: each one moves the selection from where the run began, as a drag would,
+ * so that what it passes on the way leaves no trace.
+ */
+interface NudgeRun {
+  base: DiagramFile;
+  baseModel: InternalModel;
+  by: [number, number];
+  /** What the last press left behind; anything else done since ends the run. */
+  after: DiagramFile;
+  of: string;
+  at: number;
+  /** It has a step on the undo stack (not when it is back where it began). */
+  entered: boolean;
+}
+
+const createEditorState: StateCreator<EditorState> = (set, get) => {
+  let nudging: NudgeRun | null = null;
+  /** The last duplicate: originals and copies, how far apart they were put, and
+   *  whether that was a move of the user's done again. */
+  let lastCopy: { of: ReadonlyMap<string, string>; by: [number, number]; again: boolean } | null = null;
+
+  /** Put a copy down as one step and select it. `taps`: wires it shares with
+   *  its original, to buses. */
+  const put = (clip: ClipboardData, by: [number, number], taps: readonly Wire[] = []): ReadonlyMap<string, string> => {
+    const { internal } = get();
+    let made: Copied | null = null;
+    get().dispatch((d) => {
+      // A new feeder changes what auto-layout sees: what is drawn stays.
+      let base = taps.length ? keepPlaces(d, internal) : d;
+      const at = (end: WireEnd) => internal.terminals.get(end as TerminalRef)?.world ?? internal.junctions.get(end)?.world;
+      const onBus = (list: readonly Wire[], bus: BusId) =>
+        list.filter((w) => w.ends.includes(bus)).flatMap((w) => {
+          const p = at(w.ends[w.ends[0] === bus ? 1 : 0]);
+          return p ? [p] : [];
+        });
+      for (const bus of new Set(taps.flatMap((w) => w.ends.filter((e) => internal.buses.has(e))))) {
+        const now = onBus(taps, bus).map(([x, y]): [number, number] => [x + by[0], y + by[1]]);
+        base = busReaching(base, internal, bus, now, onBus(d.wires ?? [], bus));
+      }
+      made = withCopies(base, clip, by, taps);
+      return made.diagram;
+    });
+    const { ids, annotations } = made as unknown as Copied;
+    set({
+      selection: [...ids.values()],
+      selectedAnnotations: annotations,
+      selectedWire: null,
+      selectedNode: null,
+      selectedSheet: null,
+    });
+    return new Map([...ids, ...clip.annotations.map((a, i): [string, string] => [a.id, annotations[i]])]);
+  };
+
+  return {
   diagram: EMPTY_DIAGRAM,
   internal: compile(EMPTY_DIAGRAM),
   fileSession: null,
@@ -839,17 +995,9 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
 
   dispatch: (mutator) => {
     const { diagram, internal, past, gestureBase } = get();
-    // The mutator gets the document with its wires' routing written down, so
-    // whatever it adds is told apart from the lines that were there.
-    const base = keepWireRoutes(diagram, internal);
-    const mutated = mutator(base);
-    if (mutated === base || mutated === diagram) return;
-    // Whatever the mutator removed takes its placement with it, even when it
-    // came from a host that edits the document directly.
-    const { diagram: next, internal: model } = seen.has(mutated)
-      ? { diagram: mutated, internal: compile(mutated) }
-      : settleWires(diagram, internal, pruneStaleLayout(settleLabelParams(base, mutated)));
-    opened(next);
+    const made = edited(diagram, internal, mutator);
+    if (!made) return;
+    const { diagram: next, internal: model } = made;
     // A preview gesture still open (a size-grip drag) is closed here: what it
     // previewed so far becomes its own undo entry, and the drag — if it is
     // still going — starts a fresh base from this commit. Keeping the old
@@ -1059,91 +1207,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
 
   copySelection: () => {
     const { selection, selectedAnnotations, diagram, internal } = get();
-    if (selection.length === 0 && selectedAnnotations.length === 0) return;
-    const annSet = new Set(selectedAnnotations);
-    const copiedAnnotations = (diagram.annotations ?? [])
-      .filter((a) => annSet.has(a.id))
-      .map((a) => userCopy(a));
-    // Annotations live in their own channel, so an annotation-only selection
-    // produces an annotations-only clipboard (see the paste fast path).
-    if (selection.length === 0) {
-      if (copiedAnnotations.length === 0) return;
-      set({
-        clipboard: {
-          elements: [],
-          buses: [],
-          junctions: [],
-          placements: {},
-          busLayouts: {},
-          wires: [],
-          annotations: copiedAnnotations,
-        },
-        clipboardPasteIndex: 0,
-      });
-      return;
-    }
-    const sel = new Set(selection);
-
-    // With what is not on the drawing marked so: a copy looks like the original.
-    const asDrawn = keepWireRoutes(diagram, internal);
-    const elements = asDrawn.elements
-      .filter((e) => sel.has(e.id))
-      .map((e) => userCopy(e));
-
-    const buses = (asDrawn.buses ?? [])
-      .filter((b) => sel.has(b.id))
-      .map((b) => userCopy(b));
-
-    const junctions = (diagram.junctions ?? [])
-      .filter((j) => sel.has(j.id))
-      .map((j) => {
-        const cloned = userCopy(j);
-        if (!cloned.layout) {
-          const world = internal.junctions.get(j.id)?.world;
-          if (world) cloned.layout = { at: [world[0], world[1]] };
-        }
-        return cloned;
-      });
-
-    const placements: Record<ElementId, Placement> = {};
-    for (const id of selection) {
-      if (sel.has(id) && !internal.buses.has(id)) {
-        const explicit = diagram.layout?.[id];
-        if (explicit) {
-          placements[id] = structuredClone(explicit);
-          continue;
-        }
-        const resolved = internal.layout.get(id);
-        if (resolved) placements[id] = compactPlacement(resolved);
-      }
-    }
-
-    const busLayouts: Record<BusId, BusLayout> = {};
-    for (const id of selection) {
-      const rb = internal.buses.get(id);
-      if (!rb) continue;
-      busLayouts[id] = compactBusLayout(rb.geometry);
-    }
-
-    // With their routing written down: a copy looks like the original.
-    const wires = (asDrawn.wires ?? [])
-      .filter((w) =>
-        w.ends.every((e) => sel.has(endOwner(e))),
-      )
-      .map((w) => userCopy(w));
-
-    set({
-      clipboard: {
-        elements,
-        buses,
-        junctions,
-        placements,
-        busLayouts,
-        wires,
-        annotations: copiedAnnotations,
-      },
-      clipboardPasteIndex: 0,
-    });
+    const clipboard = snapshot(diagram, internal, selection, selectedAnnotations);
+    if (clipboard) set({ clipboard, clipboardPasteIndex: 0 });
   },
 
   cutSelection: () => {
@@ -1153,240 +1218,53 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     get().deleteSelection();
   },
 
-  pasteClipboard: () => {
-    const { clipboard, clipboardPasteIndex, diagram } = get();
+  pasteClipboard: (opts) => {
+    const { clipboard, clipboardPasteIndex, diagram, internal } = get();
     if (!clipboard) return;
-    // Annotations-only clipboard: paste with the same cascade offset and
-    // select the pasted copy (mirrors the element flow below).
-    if (
-      clipboard.elements.length === 0 &&
-      clipboard.buses.length === 0 &&
-      clipboard.junctions.length === 0
-    ) {
-      const anns = clipboard.annotations ?? [];
-      if (anns.length === 0) return;
-      const step = clipboardPasteIndex + 1;
-      const off = PASTE_OFFSET * step;
-      const newIds: AnnotationId[] = [];
-      get().dispatch((d) => {
-        let working = d;
-        for (const ann of anns) {
-          const id = newAnnotationId(working);
-          newIds.push(id);
-          const moved = {
-            ...structuredClone(ann),
-            id,
-            at: [ann.at[0] + off, ann.at[1] + off] as [number, number],
-          };
-          working = {
-            ...working,
-            annotations: [...(working.annotations ?? []), moved],
-          };
-        }
-        return working;
-      });
-      if (newIds.length) {
-        set({
-          selectedAnnotations: newIds,
-          selection: [],
-          selectedWire: null,
-          selectedNode: null,
-          clipboardPasteIndex: step,
-        });
-      }
-      return;
-    }
+    if (clipboard.elements.length + clipboard.buses.length + clipboard.junctions.length + clipboard.annotations.length === 0) return;
     const step = clipboardPasteIndex + 1;
-    const dx = PASTE_OFFSET * step;
-    const dy = PASTE_OFFSET * step;
-
-    const idMap = new Map<ElementId, ElementId>();
-    let working = diagram;
-    for (const el of clipboard.elements) {
-      const newId = newElementId(working, el.kind);
-      idMap.set(el.id, newId);
-      working = {
-        ...working,
-        elements: [...working.elements, { id: newId, kind: el.kind }],
-      };
-    }
-    for (const bus of clipboard.buses) {
-      const newId = newBusId(working);
-      idMap.set(bus.id, newId);
-      working = {
-        ...working,
-        buses: [...(working.buses ?? []), { id: newId }],
-      };
-    }
-    for (const junction of clipboard.junctions) {
-      const newId = newJunctionId(working);
-      idMap.set(junction.id, newId);
-      working = {
-        ...working,
-        junctions: [...(working.junctions ?? []), { id: newId }],
-      };
-    }
-
-    // Mixed clipboard: annotations ride along with the elements, offset by the
-    // same cascade step so the pasted copy keeps its relative arrangement.
-    const newAnnotations: Annotation[] = [];
-    for (const ann of clipboard.annotations ?? []) {
-      const id = newAnnotationId(working);
-      const moved = {
-        ...structuredClone(ann),
-        id,
-        at: [ann.at[0] + dx, ann.at[1] + dy] as [number, number],
-      };
-      newAnnotations.push(moved);
-      working = {
-        ...working,
-        annotations: [...(working.annotations ?? []), moved],
-      };
-    }
-
-    const remapEnd = (end: WireEnd): WireEnd => {
-      const dot = end.indexOf('.');
-      const head = dot < 0 ? end : end.slice(0, dot);
-      const remapped = idMap.get(head);
-      if (!remapped) return end;
-      return (dot < 0 ? remapped : `${remapped}${end.slice(dot)}`) as WireEnd;
-    };
-
-    get().dispatch((d) => {
-      const newElements: Element[] = clipboard.elements.map((e) => {
-        const cloned = structuredClone(e);
-        cloned.id = idMap.get(e.id)!;
-        return cloned;
-      });
-
-      const newBuses: Bus[] = clipboard.buses.map((b) => {
-        const cloned = structuredClone(b);
-        cloned.id = idMap.get(b.id)!;
-        const layout = clipboard.busLayouts[b.id];
-        if (layout) {
-          cloned.layout = {
-            ...layout,
-            at: [layout.at[0] + dx, layout.at[1] + dy],
-          };
-        }
-        return cloned;
-      });
-
-      const newJunctions: Junction[] = clipboard.junctions.map((j) => {
-        const cloned = structuredClone(j);
-        cloned.id = idMap.get(j.id)!;
-        if (cloned.layout) {
-          cloned.layout = {
-            at: [cloned.layout.at[0] + dx, cloned.layout.at[1] + dy],
-          };
-        }
-        return cloned;
-      });
-
-      const newLayout: Record<ElementId, Placement> = { ...(d.layout ?? {}) };
-      for (const [oldId, newId] of idMap) {
-        const p = clipboard.placements[oldId];
-        if (!p) continue;
-        newLayout[newId] = {
-          ...p,
-          at: [p.at[0] + dx, p.at[1] + dy],
-        };
-      }
-
-      const newWires: Wire[] = clipboard.wires.map((w) => {
-        const ends: [WireEnd, WireEnd] = [
-          remapEnd(w.ends[0]),
-          remapEnd(w.ends[1]),
-        ];
-        return {
-          id: wireIdFromEnds(ends[0], ends[1]),
-          ends,
-          ...(w.label ? { label: w.label } : {}),
-          ...cableOf(w),
-          ...(w.route ? { route: w.route } : {}),
-        };
-      });
-
-      const wires = mergeWires(d.wires ?? [], newWires);
-
-      return {
-        ...d,
-        elements: [...d.elements, ...newElements],
-        buses: newBuses.length
-          ? [...(d.buses ?? []), ...newBuses]
-          : d.buses,
-        junctions: newJunctions.length
-          ? [...(d.junctions ?? []), ...newJunctions]
-          : d.junctions,
-        wires: wires.length ? wires : undefined,
-        layout: Object.keys(newLayout).length ? newLayout : undefined,
-        annotations: newAnnotations.length
-          ? [...(d.annotations ?? []), ...newAnnotations]
-          : d.annotations,
-      };
-    });
-
-    set({
-      selection: Array.from(idMap.values()),
-      selectedAnnotations: newAnnotations.map((a) => a.id),
-      clipboardPasteIndex: step,
-    });
+    const by: [number, number] = opts?.at
+      ? pasteOffset(clipboard, diagram, internal, opts.at, opts.grid ?? 10)
+      : [PASTE_OFFSET * step, PASTE_OFFSET * step];
+    put(clipboard, by);
+    set({ clipboardPasteIndex: step });
   },
 
-  autoArrangeAll: () => {
-    get().dispatch((d) => {
-      // Circuit diagrams have no auto-layout: dropping positions would only
-      // pile the drawing onto the placement grid.
-      if (isCircuitDiagram(d)) return d;
-      const hasDeviceLayout = d.layout && Object.keys(d.layout).length > 0;
-      const hasBusLayout = (d.buses ?? []).some((b) => b.layout);
-      if (!hasDeviceLayout && !hasBusLayout) return d;
-      const { layout: _layout, ...rest } = d;
-      void _layout;
-      const buses = d.buses?.map((b) => {
-        const { layout: _bl, ...bRest } = b;
-        void _bl;
-        return bRest;
-      });
-      return { ...rest, buses };
+  duplicateSelection: () => {
+    const { selection, selectedAnnotations, diagram, internal } = get();
+    const clip = snapshot(diagram, internal, selection, selectedAnnotations);
+    if (!clip) return;
+    // The copy the last duplicate made, still selected. If it was moved since,
+    // do that move again, and again after that.
+    let again: [number, number] | null = null;
+    if (lastCopy && [...selection, ...selectedAnnotations].sort().join() === [...lastCopy.of.values()].sort().join()) {
+      const [from, to] = [...lastCopy.of][0];
+      const [p, q] = [placeOf(diagram, internal, from), placeOf(diagram, internal, to)];
+      const by: [number, number] = p && q ? [q[0] - p[0], q[1] - p[1]] : lastCopy.by;
+      const moved = by[0] !== lastCopy.by[0] || by[1] !== lastCopy.by[1];
+      if ((moved || lastCopy.again) && (by[0] || by[1])) again = by;
+    }
+    // Feeders of a board: the copy is one too.
+    const mine = new Set(selection);
+    const taps = (keepWireRoutes(diagram, internal).wires ?? []).filter((w) => {
+      const [a, b] = w.ends.map(endOwner);
+      return (mine.has(a) && !mine.has(b) && internal.buses.has(b)) || (mine.has(b) && !mine.has(a) && internal.buses.has(a));
     });
+    const by = again ?? duplicateOffset(clip, diagram, internal, selection);
+    lastCopy = { of: put(clip, by, taps), by, again: !!again };
+  },
+
+  // Circuit diagrams have no auto-layout: dropping positions would only pile
+  // the drawing onto the placement grid.
+  autoArrangeAll: () => {
+    const { internal } = get();
+    get().dispatch((d) => (isCircuitDiagram(d) || d.elements.length === 0 ? d : autoArranged(d, internal)));
   },
 
   autoArrangeSelection: () => {
-    const { selection } = get();
+    const { selection, internal } = get();
     if (selection.length === 0) return;
-    const drop = new Set(selection);
-    get().dispatch((d) => {
-      if (isCircuitDiagram(d)) return d; // see autoArrangeAll
-      let changed = false;
-      let layout = d.layout;
-      if (layout) {
-        const next: Record<ElementId, Placement> = {};
-        for (const [id, p] of Object.entries(layout)) {
-          if (drop.has(id)) {
-            changed = true;
-            continue;
-          }
-          next[id] = p;
-        }
-        if (changed) layout = Object.keys(next).length ? next : undefined;
-      }
-      let buses = d.buses;
-      if (buses) {
-        const next = buses.map((b) => {
-          if (drop.has(b.id) && b.layout) {
-            changed = true;
-            const { layout: _bl, ...rest } = b;
-            void _bl;
-            return rest;
-          }
-          return b;
-        });
-        if (changed) buses = next;
-      }
-      if (!changed) return d;
-      return { ...d, layout, buses };
-    });
+    get().dispatch((d) => (isCircuitDiagram(d) ? d : autoArranged(d, internal, new Set(selection))));
   },
 
   fillUnplacedAll: () => {
@@ -1477,11 +1355,57 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     return joined;
   },
 
-  deleteSelection: () => {
+  nudgeSelection: (dx, dy) => {
+    const s = get();
+    const { selection, selectedAnnotations, selectedSheet } = s;
+    if (selection.length + selectedAnnotations.length === 0 && !selectedSheet) return [];
+    if (s.gestureBase) s.endGesture(true);
+    const { diagram, internal, past } = get();
+    const of = JSON.stringify([selection, selectedAnnotations, selectedSheet]);
+    const now = Date.now();
+    const run = nudging && nudging.after === diagram && nudging.of === of && now - nudging.at <= NUDGE_RUN_MS ? nudging : null;
+    const base = run?.base ?? diagram;
+    const baseModel = run?.baseModel ?? internal;
+    const by: [number, number] = [(run?.by[0] ?? 0) + dx, (run?.by[1] ?? 0) + dy];
+    const steps = run?.entered ? past.slice(0, -1) : past.length >= HISTORY_LIMIT ? past.slice(1) : past;
+    let joined: [number, number][] = [];
+    const made =
+      by[0] || by[1]
+        ? edited(base, baseModel, (d) => {
+            if (selectedSheet) return withSheetMoved(d, baseModel, selectedSheet, by);
+            const deltas = new Map(selection.map((id) => [id, by]));
+            const moved = applyMoves(d, baseModel, deltas, new Map(selectedAnnotations.map((id) => [id, by])));
+            // Pins that meet connect, as when they are dragged there. No pull
+            // onto a pin: a press goes one step and no further.
+            const met = connectTouchingPins(baseModel, moved, selection);
+            joined = met.points;
+            return met.diagram;
+          })
+        : null;
+    // Back where it began: as if nothing had been pressed. The run goes on.
+    const next = made ?? { diagram: base, internal: baseModel };
+    if (!made && !run) return [];
+    nudging = { base, baseModel, by, after: next.diagram, of, at: now, entered: !!made };
+    set({
+      ...next,
+      past: made ? [...steps, base] : steps,
+      future: [],
+      annotationPreview: null,
+    });
+    return joined;
+  },
+
+  arrangeSelection: (op, grid = 10) => {
+    const { diagram, internal, selection, selectedAnnotations } = get();
+    const { deltas, annotations } = arrange(diagram, internal, selection, selectedAnnotations, op, grid);
+    get().moveElements(deltas, annotations);
+  },
+
+  deleteSelection: (opts) => {
     const { selection, selectedAnnotations } = get();
     if (selection.length === 0 && selectedAnnotations.length === 0) return;
     const { internal } = get();
-    get().dispatch((d) => withoutObjects(d, internal, new Set(selection), new Set(selectedAnnotations)));
+    get().dispatch((d) => withoutObjects(d, internal, new Set(selection), new Set(selectedAnnotations), opts?.closeWires));
     set({
       selection: [],
       selectedAnnotations: [],
@@ -1867,20 +1791,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   moveSheet: (id, dx, dy) => {
     if (dx === 0 && dy === 0) return;
     const { diagram, internal } = get();
-    const sheet = diagram.sheets?.find((sh) => sh.id === id);
-    if (!sheet) return;
-    const { elements, annotations } = sheetContentIds(diagram, internal, sheet);
-    const deltas = new Map<ElementId, [number, number]>(elements.map((e) => [e, [dx, dy]]));
-    const annDeltas = new Map<AnnotationId, [number, number]>(annotations.map((a) => [a, [dx, dy]]));
-    get().dispatch((d) => {
-      const moved = applyMoves(d, internal, deltas, annDeltas);
-      return {
-        ...moved,
-        sheets: (moved.sheets ?? []).map((sh) =>
-          sh.id === id ? { ...sh, at: [sh.at[0] + dx, sh.at[1] + dy] as [number, number] } : sh,
-        ),
-      };
-    });
+    if (!diagram.sheets?.some((sh) => sh.id === id)) return;
+    get().dispatch((d) => withSheetMoved(d, internal, id, [dx, dy]));
   },
 
   fitSheet: (id) => {
@@ -2062,11 +1974,21 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
   },
 
   changeKind: (id, kind) => {
-    const def = libraryById[kind];
-    if (!def) return;
-    const keep = new Set((def.params ?? []).map((p) => p.name));
+    const none = { loose: 0, dropped: [] };
+    const { internal } = get();
+    const def = internal.library.get(kind);
     const from = get().diagram.elements.find((e) => e.id === id)?.kind;
-    if (!from || from === kind) return;
+    if (!def || !from || from === kind) return none;
+    if (!familyOf(kind)?.kinds.includes(from)) {
+      let made: KindChange | null = null;
+      get().dispatch((d) => {
+        made = withKind(d, internal, id, kind);
+        return made?.diagram ?? d;
+      });
+      const { loose, dropped } = (made as KindChange | null) ?? none;
+      return { loose, dropped };
+    }
+    const keep = new Set((def.params ?? []).map((p) => p.name));
     const fam = familyOf(kind);
     const flip = !!fam?.mirrorOnSwap && fam.kinds.includes(from);
     get().dispatch((d) => {
@@ -2086,6 +2008,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
       const next = mirror ? rest : { ...rest, mirror: true };
       return { ...d, elements, layout: { ...d.layout, [id]: next } };
     });
+    return none;
   },
 
   updateElement: (id, patch) => {
@@ -2212,7 +2135,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
       set({ annotationPreview: null });
     }
   },
-});
+  };
+};
 
 /** The empty text note the last step has put on the canvas, if it did: its
  *  editor is open and nothing has been written yet. */

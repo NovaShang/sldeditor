@@ -23,3 +23,4 @@ export {
 } from './id-allocator';
 export { EditorStoreContext, useCanvasStore, useCanvasStoreApi } from './context';
 export { hasDiagramContent, listDraftBackups, withBackupRoom, type DraftBackup } from './drafts';
+export { arrangeable, type ArrangeOp } from './arrange';

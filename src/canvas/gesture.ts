@@ -19,6 +19,9 @@
  * The view can pan and zoom under a held pointer. The last move is then given
  * again (`replayGesture`), so what is dragged stays under the pointer, and a
  * release where the pointer already is changes nothing.
+ *
+ * Shift locks the direction of a drag. It can be pressed and let go while the
+ * pointer stands still, so it is followed here and the last move given again.
  */
 
 import { getViewportApi } from './viewport-bus';
@@ -69,6 +72,12 @@ const SCREEN: Pick<ViewportApi, 'screenToSvg' | 'getViewport'> = {
 const view = () => getViewportApi() ?? SCREEN;
 
 let active: ActiveGesture | null = null;
+let shift = false;
+
+/** Shift is held, in the gesture in progress or the one just released. */
+export function isShiftHeld(): boolean {
+  return shift;
+}
 
 /** True from the press to the release, moved or not. */
 export function isPressed(): boolean {
@@ -127,11 +136,13 @@ export function trackGesture(down: PointerEvent, host: Element, handlers: Gestur
       cancelGesture();
       return;
     }
+    shift = e.shiftKey;
     follow(gesture, e);
     run(gesture, e);
   };
   const onUp = (e: PointerEvent) => {
     if (!mine(e)) return;
+    shift = e.shiftKey;
     // A fast flick can be released before any move was seen.
     follow(gesture, e, false);
     // Ended first: a handler that switches tools must not cancel it. What
@@ -158,6 +169,11 @@ export function trackGesture(down: PointerEvent, host: Element, handlers: Gestur
     e.stopImmediatePropagation();
     cancelGesture();
   };
+  const onShift = (e: KeyboardEvent) => {
+    if (e.key !== 'Shift' || shift === (e.type === 'keydown')) return;
+    shift = e.type === 'keydown';
+    replayGesture();
+  };
 
   const gesture: ActiveGesture = {
     ...handlers,
@@ -176,15 +192,20 @@ export function trackGesture(down: PointerEvent, host: Element, handlers: Gestur
       window.removeEventListener('lostpointercapture', onLostCapture, true);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keydown', onShift, true);
+      window.removeEventListener('keyup', onShift, true);
     },
   };
   active = gesture;
+  shift = down.shiftKey;
   window.addEventListener('pointermove', onMove, true);
   window.addEventListener('pointerup', onUp, true);
   window.addEventListener('pointercancel', onCancel, true);
   window.addEventListener('lostpointercapture', onLostCapture, true);
   window.addEventListener('blur', onBlur);
   window.addEventListener('keydown', onKeyDown, true);
+  window.addEventListener('keydown', onShift, true);
+  window.addEventListener('keyup', onShift, true);
 }
 
 /** Cancel the gesture in progress. False when there is none. */
