@@ -16,11 +16,11 @@
  *   free annotation → TEXT (one per line)
  *   element label   → TEXT (one per line, ID + showOnCanvas params)
  *   wire label      → TEXT (mid-wire, phase designation etc.)
+ *   connection dot  → filled donut POLYLINE (layer WIRES)
  *
  * Circuit diagrams only (`diagramType: 'circuit'`):
  *   pin designation → TEXT (layer LABELS, beside each terminal)
  *   rail (bus) name → TEXT (layer LABELS, at the start of the rail)
- *   solder dot      → filled donut POLYLINE (layer WIRES)
  *
  *   PE (green-yellow) wire → green POLYLINE + yellow (ACI 2) dash LINEs
  *
@@ -85,7 +85,8 @@ import {
 } from './annotation-geom';
 import { dxfColor } from './colors';
 import {
-  circuitSolderDots,
+  CONNECTION_DOT_R,
+  connectionDots,
   pinLabelFontSize,
   placeBusNames,
   placePinLabels,
@@ -154,8 +155,6 @@ const ANNOTATION_LINE_HEIGHT = 1.25;
 const TEXT_FONT_SIZE_DEFAULT = 6;
 /** ACI 2 — the yellow of a PE conductor's stripes. */
 const ACI_YELLOW = 2;
-/** Solder-dot radius, as in the SVG export. */
-const DOT_RADIUS = 3.5;
 
 export function buildExportDxf(
   model: InternalModel,
@@ -245,15 +244,10 @@ export function buildExportDxf(
   }
   w.setColor(undefined);
 
-  // Solder dots — circuit diagrams only. (Single-line DXF has never carried
-  // junction dots, and keeps not doing so.)
-  if (model.diagramType === 'circuit') {
-    const dots: [number, number][] = [];
-    for (const rj of model.junctions.values()) if (rj.degree >= 3) dots.push(rj.world);
-    dots.push(...circuitSolderDots(model));
-    for (const d of dots) {
-      if (keep(pointsBox([d]))) w.dot(LAYER_WIRES, worldToDxf(d), DOT_RADIUS);
-    }
+  // Connection dots, those of the SVG export: without one, a connection reads
+  // as a crossover.
+  for (const { at } of connectionDots(model)) {
+    if (keep(pointsBox([at]))) w.dot(LAYER_WIRES, worldToDxf(at), CONNECTION_DOT_R);
   }
 
   // Buses (drawn after wires so a busbar sits on top of its taps).
@@ -1140,7 +1134,7 @@ function triangles(points: [number, number][]): [number, number][][] {
   return out;
 }
 
-function worldToDxf(p: [number, number]): [number, number] {
+function worldToDxf(p: readonly [number, number]): [number, number] {
   return [p[0], -p[1]];
 }
 
