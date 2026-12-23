@@ -146,6 +146,10 @@ What the keyboard, the menu and the selection toolbar do is on the store, each a
 
 "Not finished yet" hints appear after a pause in the work, when the checks are opened and when the built-in export menu is. If your app has its own export button, call `showHealthNow()` when it is pressed.
 
+### New drawings and drawing settings
+
+`newDrawing(type?, standard?)` returns the empty document File → New starts from: wire hops on, and ANSI symbols where `defaultSymbolStandard()` says so (US, Canada, Puerto Rico, by browser language and time zone; IEC anywhere else). `openDrawingSettings()` opens the panel with drawing type, symbol standard, labels and wire crossings, for an entry in the host's own menu.
+
 ### Drafts and previous drawings
 
 The store saves its document in the browser whenever the document changes. Each tab keeps its own draft across a reload (`sessionStorage`); a new tab starts from the latest one (`localStorage`). When `setDiagram`, File > Open or File > New replaces a drawing, or another tab takes over the shared draft, the drawing that would be lost goes into a ring of the last 30. Nothing is saved while the editor is `readOnly`.

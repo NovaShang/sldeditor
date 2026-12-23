@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  Check,
   Eye,
   Grid2x2,
   Magnet,
@@ -196,7 +197,7 @@ function ZoomDisplayBtn() {
       <button
         type="button"
         onClick={() => zoomTo(FULL_SIZE)}
-        className="min-w-12 rounded-md px-2 py-1 text-center text-xs tabular-nums text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+        className="min-w-11 rounded-md px-1 py-1 text-center text-xs tabular-nums text-muted-foreground hover:bg-accent hover:text-accent-foreground"
         aria-label={t('view.reset')}
       >
         {percent}%
@@ -252,6 +253,52 @@ function GridBtns() {
         </Button>
       </Tooltip>
     </>
+  );
+}
+
+/** The same two on the wide bar, behind one button: a second button there cost
+ *  the tools their labels on a common laptop width. */
+function GridMenuBtn() {
+  const t = useT();
+  const { shown, snap, toggle } = useGrid();
+  const [open, setOpen] = useState(false);
+  const row = (what: 'shown' | 'snap', name: string, keys: string, on: boolean, hint?: string) => (
+    <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={on}
+      title={hint}
+      onClick={() => toggle(what)}
+      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-xs hover:bg-accent hover:text-accent-foreground"
+    >
+      <Check aria-hidden className={cn('size-3.5 shrink-0', !on && 'invisible')} />
+      <span className="flex-1">{name}</span>
+      <kbd className="font-sans text-[11px] text-muted-foreground">{shortcut(keys)}</kbd>
+    </button>
+  );
+  return (
+    <UpwardPopover
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <Tooltip content={<Tip name={t('view.grid')} hint={`${t('view.gridShow')} · ${t('view.snap')}`} />}>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setOpen(!open)}
+            aria-label={t('view.grid')}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            className={cn(!shown && OFF)}
+          >
+            <Grid2x2 />
+          </Button>
+        </Tooltip>
+      }
+    >
+      {row('shown', t('view.gridShow'), 'G', shown)}
+      {row('snap', t('view.snap'), 'shift+G', snap, t('view.snapHint'))}
+    </UpwardPopover>
   );
 }
 
@@ -557,7 +604,7 @@ function DrawingSettingsBtn({ iconOnly }: { iconOnly: boolean }) {
             aria-label={t('view.settings')}
             aria-haspopup="menu"
             aria-expanded={open}
-            className={cn(!iconOnly && 'gap-1.5 px-2 text-xs')}
+            className={cn(!iconOnly && 'gap-1 px-1.5 text-xs')}
           >
             <SlidersHorizontal />
             {!iconOnly && t(standard === 'ansi' ? 'view.standardAnsi' : 'view.standardIec')}
@@ -705,9 +752,9 @@ function ViewToolbarExpanded({ mode }: { mode: BarMode }) {
         <ZoomOutBtn />
         {!hidePercentPill && <ZoomDisplayBtn />}
         <ZoomInBtn />
-        <div aria-hidden className="mx-1 h-4 w-px bg-border" />
+        <div aria-hidden className="mx-0.5 h-4 w-px bg-border" />
         <FitBtn />
-        <GridBtns />
+        <GridMenuBtn />
         {/* These change the document — omit them in view-only mode. */}
         {!readOnly && <DrawingSettingsBtn iconOnly={hidePercentPill} />}
         {!readOnly && <HealthMenuBtn />}
