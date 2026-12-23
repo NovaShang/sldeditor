@@ -2,8 +2,8 @@
  * Keeps the selection toolbar beside the selection.
  *
  * Choosing a place and following the drawing are separate. The place is chosen
- * when the selection or the drawing changes and once the view has come to
- * rest; in between the bar keeps its side and moves with the drawing, so
+ * when the selection, the drawing or the page around it changes, and once the
+ * view has come to rest; in between the bar keeps its side and moves with the drawing, so
  * nothing jumps under a pan or a zoom. It also stays put while the pointer is
  * on it: rotating three times must not need three different targets.
  *
@@ -14,7 +14,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { getViewportApi } from '../canvas';
 import { isDragging, subscribeDragging } from '../canvas/gesture';
 import { useEditorStore } from '../store';
-import { boxesOverCanvas } from './canvas-cover';
+import { createCoverReader, watchCanvasCover, type Cover } from './canvas-cover';
 import {
   isUpright,
   placeContextualToolbar,
@@ -36,20 +36,25 @@ const SETTLE_MS = 140;
 /** Farthest the bar goes from the selection, bar included. */
 const REACH_PX = 360;
 
-/** Panels open and close beside the selection; look again this often. */
-const COVER_CHECK_MS = 300;
+/** A panel that slides or grows is followed for this long. */
+const FOLLOW_MS = 500;
 /** Air between the bar and anything over the canvas. */
 const COVER_GAP_PX = 6;
 
-function coverObstacles(canvas: Element, bar: Element): Obstacle[] {
-  return boxesOverCanvas(canvas, bar).map((b) => ({
-    left: b.left - COVER_GAP_PX,
-    right: b.right + COVER_GAP_PX,
-    top: b.top - COVER_GAP_PX,
-    bottom: b.bottom + COVER_GAP_PX,
-    weight: WEIGHT.chrome,
-  }));
-}
+/** Sent to the bar when its surroundings were looked at again, for what is
+ *  attached to it. */
+export const TOOLBAR_PLACED = 'ole-toolbar-placed';
+
+const withGap = (b: ScreenBox): Obstacle => ({
+  left: b.left - COVER_GAP_PX,
+  right: b.right + COVER_GAP_PX,
+  top: b.top - COVER_GAP_PX,
+  bottom: b.bottom + COVER_GAP_PX,
+  weight: WEIGHT.chrome,
+});
+
+const meet = (a: ScreenBox, b: ScreenBox) =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 const signature = (boxes: readonly ScreenBox[]) =>
   boxes.map((b) => `${b.left},${b.top},${b.right},${b.bottom}`).join(' ');
@@ -61,6 +66,8 @@ export function useToolbarPlacement(
 ): void {
   const { elements, wire, node } = target;
   const spot = useRef<ToolbarSpot | null>(null);
+  // Outlives a selection: it knows the page from before a dialog opened.
+  const reader = useRef<ReturnType<typeof createCoverReader> | null>(null);
 
   // Before paint: a new selection never shows the bar where the last one was.
   useLayoutEffect(() => {
@@ -79,11 +86,16 @@ export function useToolbarPlacement(
     let held = false;
     let stale = true;
     let settleAt = 0;
-    let seen = '';
+    let seenView = '';
+    let seenArea = '';
     let model = useEditorStore.getState().internal;
     let shown: ScreenBox | null = null;
-    let cover: Obstacle[] = [];
-    let coverAt = -Infinity;
+    let cover: Cover[] = [];
+    /** The page changed since the cover was read. */
+    let coverStale = true;
+    let followUntil = 0;
+    let readThisFrame = false;
+    const read = (reader.current ??= createCoverReader());
 
     const hide = () => {
       el.style.visibility = 'hidden';
@@ -97,36 +109,55 @@ export function useToolbarPlacement(
       // A dragged selection is where its preview is, not where the model has
       // it, and the spot beside it is wanted for the drop.
       if (isDragging()) {
-        stale = true;
+        stale = coverStale = true;
         return hide();
       }
       const r = root.getBoundingClientRect();
       const vp = api.getViewport();
       const view: ToScreen = { x: r.left + vp.tx, y: r.top + vp.ty, scale: vp.scale };
       const now = performance.now();
-      const key = `${view.x} ${view.y} ${view.scale} ${r.width} ${r.height}`;
+      const viewKey = `${vp.tx} ${vp.ty} ${vp.scale}`;
+      const areaKey = `${r.left} ${r.top} ${r.width} ${r.height}`;
       const { diagram, internal } = useEditorStore.getState();
-      if (key !== seen) {
+      if (viewKey !== seenView) {
         // Not the first look at it: something moves.
-        if (seen) settleAt = now + SETTLE_MS;
-        seen = key;
+        if (seenView) settleAt = now + SETTLE_MS;
+        seenView = viewKey;
         held = false;
+      }
+      if (areaKey !== seenArea) {
+        // The page gave the canvas another place.
+        seenArea = areaKey;
+        held = false;
+        stale = coverStale = true;
       }
       if (internal !== model) {
         model = internal;
-        stale = true;
+        stale = coverStale = true;
       }
       if (settleAt && now >= settleAt) {
         settleAt = 0;
-        stale = true;
+        stale = coverStale = true;
       }
-      if (stale || now - coverAt > COVER_CHECK_MS) {
-        const next = coverObstacles(root, el);
-        coverAt = now;
-        if (signature(next) !== signature(cover)) stale = true;
-        cover = next;
+      // Not while the view moves: its readout changes with every step.
+      let looked = false;
+      if ((coverStale || now < followUntil) && !(settleAt && spot.current)) {
+        looked = true;
+        const next = read(root, el, now);
+        readThisFrame = true;
+        coverStale = next.leaving;
+        if (signature(next.covers) !== signature(cover)) {
+          stale = true;
+          // The pointer rests on a bar that something has come to lie over.
+          if (shown && next.covers.some((c) => meet(c, shown!))) held = false;
+        }
+        cover = next.covers;
+        watch?.track(cover);
       }
-      if (held && shown) return;
+      if (held && shown) {
+        if (looked) el.dispatchEvent(new Event(TOOLBAR_PLACED));
+        return;
+      }
 
       const area: ScreenBox = {
         left: Math.max(r.left, 0),
@@ -153,7 +184,7 @@ export function useToolbarPlacement(
           box,
           size,
           area,
-          [...toolbarObstacles(diagram, internal, wanted, view, reach), ...cover],
+          [...toolbarObstacles(diagram, internal, wanted, view, reach), ...cover.map(withGap)],
           before,
         );
         moved = before !== null && before !== spot.current;
@@ -170,11 +201,22 @@ export function useToolbarPlacement(
       if (!shown) el.style.visibility = '';
       else if (moved) el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
       shown = at;
+      if (looked) el.dispatchEvent(new Event(TOOLBAR_PLACED));
     };
     const tick = () => {
       raf = requestAnimationFrame(tick);
+      readThisFrame = false;
       place();
     };
+    const root = document.querySelector('.ole-canvas-root');
+    const watch =
+      root &&
+      watchCanvasCover(root, el, (moving) => {
+        coverStale = true;
+        if (moving) followUntil = performance.now() + FOLLOW_MS;
+        // In the frame of the change; the rest of a burst waits for the next.
+        if (!readThisFrame) place();
+      });
 
     const hold = () => {
       held = true;
@@ -194,7 +236,7 @@ export function useToolbarPlacement(
     // back once the drop is in the model.
     const offDrag = subscribeDragging((dragging) => {
       if (dragging) hide();
-      stale = true;
+      stale = coverStale = true;
       place();
     });
     hide();
@@ -202,6 +244,7 @@ export function useToolbarPlacement(
     return () => {
       cancelAnimationFrame(raf);
       offDrag();
+      watch?.stop();
       el.removeEventListener('pointerenter', hold);
       el.removeEventListener('pointerleave', release);
       window.removeEventListener('pointerdown', elsewhere, true);

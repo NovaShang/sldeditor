@@ -6,7 +6,10 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Palette } from 'lucide-react';
-import { boxesOverCanvas } from './canvas-cover';
+import { scanCanvasCover } from './canvas-cover';
+import { placePalette, type PalettePlace } from './color-palette-place';
+import type { ToolbarSide } from './contextual-toolbar-place';
+import { TOOLBAR_PLACED } from './use-toolbar-placement';
 import { Button } from './ui/button';
 import { Tooltip } from './ui/tooltip';
 import { useT } from '../i18n';
@@ -69,9 +72,6 @@ function useSelectionColor(): DiagramColor | null {
   });
 }
 
-const GAP_PX = 6;
-const EDGE_PX = 8;
-
 export function ColorMenu({ selectionKey }: { selectionKey: string }) {
   const t = useT();
   const setColor = useEditorStore((s) => s.setSelectionColor);
@@ -88,42 +88,38 @@ export function ColorMenu({ selectionKey }: { selectionKey: string }) {
     const panel = panelRef.current;
     const bar = btn?.closest<HTMLElement>('[role="toolbar"]');
     if (!open || !btn || !panel || !bar) return;
-    const b = bar.getBoundingClientRect();
-    const k = btn.getBoundingClientRect();
-    const [w, h] = [panel.offsetWidth, panel.offsetHeight];
-    const places = {
-      top: [k.left + k.width / 2 - w / 2, b.top - GAP_PX - h],
-      bottom: [k.left + k.width / 2 - w / 2, b.bottom + GAP_PX],
-      left: [b.left - GAP_PX - w, k.top + k.height / 2 - h / 2],
-      right: [b.right + GAP_PX, k.top + k.height / 2 - h / 2],
+    let at: PalettePlace | null = null;
+    let away: ToolbarSide = 'top';
+    const place = () => {
+      const side = (bar.dataset.side as ToolbarSide | undefined) ?? 'top';
+      if (side !== away) at = null;
+      away = side;
+      const canvas = document.querySelector('.ole-canvas-root');
+      const c = canvas?.getBoundingClientRect();
+      const b = bar.getBoundingClientRect();
+      at = placePalette(
+        b,
+        btn.getBoundingClientRect(),
+        { width: panel.offsetWidth, height: panel.offsetHeight },
+        {
+          left: Math.max(c?.left ?? 0, 0),
+          right: Math.min(c?.right ?? Infinity, window.innerWidth),
+          top: Math.max(c?.top ?? 0, 0),
+          bottom: Math.min(c?.bottom ?? Infinity, window.innerHeight),
+        },
+        (canvas && scanCanvasCover(canvas, bar).covers) || [],
+        away,
+        at,
+      );
+      // Inside the bar's border: absolute children start at the padding edge.
+      panel.style.left = `${at.dx - bar.clientLeft}px`;
+      panel.style.top = `${at.dy - bar.clientTop}px`;
+      panel.style.visibility = '';
     };
-    const away = (bar.dataset.side ?? 'top') as keyof typeof places;
-    const upright = away === 'left' || away === 'right';
-    const order = upright ? [away, 'top', 'bottom'] : [away, 'top', 'bottom', 'left', 'right'];
-    const slid = (name: string): number[] => {
-      const [x, y] = places[name as keyof typeof places];
-      // Along the bar it may slide; across it, it would cover the buttons.
-      return name === 'top' || name === 'bottom'
-        ? [Math.max(EDGE_PX, Math.min(x, window.innerWidth - EDGE_PX - w)), y]
-        : [x, Math.max(EDGE_PX, Math.min(y, window.innerHeight - EDGE_PX - h))];
-    };
-    const canvas = document.querySelector('.ole-canvas-root');
-    const cover = canvas ? boxesOverCanvas(canvas, bar) : [];
-    /** Px of the palette lost under panels or off the screen. */
-    const lost = ([x, y]: number[]) => {
-      const seen = (l: number, t: number, r: number, b: number) =>
-        Math.max(0, Math.min(x + w, r) - Math.max(x, l)) *
-        Math.max(0, Math.min(y + h, b) - Math.max(y, t));
-      const off =
-        w * h -
-        seen(EDGE_PX, EDGE_PX, window.innerWidth - EDGE_PX, window.innerHeight - EDGE_PX);
-      return cover.reduce((sum, c) => sum + seen(c.left, c.top, c.right, c.bottom), off);
-    };
-    const [x, y] = order.map(slid).reduce((a, b) => (lost(b) < lost(a) ? b : a));
-    // Inside the bar's border: absolute children start at the padding edge.
-    panel.style.left = `${x - b.left - bar.clientLeft}px`;
-    panel.style.top = `${y - b.top - bar.clientTop}px`;
-    panel.style.visibility = '';
+    place();
+    // The bar moved, or a panel opened beside it.
+    bar.addEventListener(TOOLBAR_PLACED, place);
+    return () => bar.removeEventListener(TOOLBAR_PLACED, place);
   }, [open]);
 
   useEffect(() => {
