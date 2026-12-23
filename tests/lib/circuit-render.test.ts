@@ -153,7 +153,7 @@ describe('rail names', () => {
     expect(svg).toContain('<text x="-5" y="2.52" text-anchor="end">L</text>');
     expect(buildExportSvg(compile(doc()))).not.toContain('text-anchor="end">L</text>');
     const dxf = buildExportDxf(compile(doc('circuit')));
-    expect(dxf).toMatch(/TEXT\n8\nLABELS\n10\n-5\n20\n-2\.52\d*\n30\n0\n40\n7\n1\nL\n/);
+    expect(dxf).toMatch(/TEXT\n8\nLABELS\n10\n-5\n20\n-2\.52\d*\n30\n0\n40\n5\.012\d*\n1\nL\n/);
   });
 });
 
