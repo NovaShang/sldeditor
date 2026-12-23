@@ -862,7 +862,7 @@ const base = {
 
     'mode.selectWithSel': 'Drag elements · drag terminals to wire · right-click for menu',
     'mode.selectEmpty': 'Click to pick · drag to move · marquee for multiple · right-click for menu',
-    'mode.pan': 'Drag the canvas · scroll to zoom · hold Space to pan in any tool',
+    'mode.pan': 'Drag the canvas · mouse wheel to zoom · hold Space to pan in any tool',
     'mode.wireDragging': 'Release on a pin/bus/junction; release in empty space drops a junction',
     'mode.wireDraggingCircuit': 'Release on a pin/rail/junction; release in empty space drops a junction',
     'mode.wireInit': 'Press on any connection point or empty space, drag to a target and release',

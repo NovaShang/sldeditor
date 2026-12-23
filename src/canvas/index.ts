@@ -4,6 +4,7 @@ export { useTools } from './useTools';
 export { useKeyboardShortcuts } from './useKeyboardShortcuts';
 export { transformAttr } from './transform-attr';
 export { hitElement, hitTerminal, hitNode } from './hit-test';
+export { FULL_SIZE } from './full-size';
 export { getScale, subscribeScale } from './zoom-bus';
 export { getViewportApi, setViewportApi } from './viewport-bus';
 export { fitToContent, fitToContentSoon, fitToContentWith } from './fit-to-content';

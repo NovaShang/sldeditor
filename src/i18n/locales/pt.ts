@@ -338,7 +338,7 @@ export const ui: UiTable = {
   'tool.tableHint': 'Arraste para definir colunas × linhas (contagem em tempo real), ou clique para uma tabela padrão; clique duas vezes nas células para digitar',
   'mode.selectWithSel': 'Arraste elementos para mover · arraste terminais para conectar · botão direito para o menu',
   'mode.selectEmpty': 'Clique para selecionar · arraste para mover · seleção múltipla por área · botão direito para o menu',
-  'mode.pan': 'Arraste a tela · role para o zoom · segure Espaço para deslocar em qualquer ferramenta',
+  'mode.pan': 'Arraste a tela · roda do mouse para o zoom · segure Espaço para deslocar em qualquer ferramenta',
   'mode.wireDragging': 'Solte em um pino/barramento/junção; soltar em espaço vazio cria uma junção',
   'mode.wireDraggingCircuit': 'Solte em um pino/trilho/junção; soltar em espaço vazio cria uma junção',
   'mode.wireInit': 'Pressione em qualquer ponto de conexão ou espaço vazio, arraste até o destino e solte',

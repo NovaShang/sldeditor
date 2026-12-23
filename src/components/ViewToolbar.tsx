@@ -12,6 +12,7 @@ import { Tooltip } from './ui/tooltip';
 import { UpwardPopover } from './ui/upward-popover';
 import { HealthControls, HealthMenuBtn } from './HealthPanel';
 import {
+  FULL_SIZE,
   fitToContent,
   getViewportApi,
   getScale,
@@ -36,7 +37,8 @@ import { cn } from '../lib/utils';
 import { useEditorStore } from '../store';
 import { diagramTypeOf, type DiagramType, type LabelMode, type SymbolStandard } from '../model';
 
-const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8] as const;
+/** Stops of the zoom buttons, as shown (1 = 100%). */
+const ZOOM_STEPS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4].map((z) => z * FULL_SIZE);
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 8;
 
@@ -250,24 +252,25 @@ function ZoomDisplayBtn() {
   const t = useT();
   const [scale, setScale] = useState(getScale);
   useEffect(() => subscribeScale(setScale), []);
+  const percent = Math.round((scale / FULL_SIZE) * 100);
   return (
     <Tooltip
       content={
         <div className="space-y-0.5">
           <div className="font-medium">{t('view.reset')}</div>
           <div className="text-muted-foreground">
-            {t('view.current', { z: Math.round(scale * 100) })}
+            {t('view.current', { z: percent })}
           </div>
         </div>
       }
     >
       <button
         type="button"
-        onClick={() => zoomTo(1)}
+        onClick={() => zoomTo(FULL_SIZE)}
         className="min-w-12 rounded-md px-2 py-1 text-center text-xs tabular-nums text-muted-foreground hover:bg-accent hover:text-accent-foreground"
         aria-label={t('view.reset')}
       >
-        {Math.round(scale * 100)}%
+        {percent}%
       </button>
     </Tooltip>
   );

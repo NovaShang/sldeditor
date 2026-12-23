@@ -65,6 +65,7 @@ import { exitDrawingState } from './useKeyboardShortcuts';
 import { useHoverHighlight } from './useHoverHighlight';
 import { useTools } from './useTools';
 import { useViewport } from './useViewport';
+import { FULL_SIZE } from './full-size';
 import { isInTextEntry } from '../lib/text-entry';
 
 const DRAWING_TOOLS: ReadonlySet<ToolId> = new Set(['wire', 'busbar', 'junction', 'place']);
@@ -88,12 +89,15 @@ function pickGridStep(scale: number): number {
   return GRID_STEPS[GRID_STEPS.length - 1];
 }
 
+/** Until the first fit, a frame or two after mounting. */
+const START_VIEW = { tx: 0, ty: 0, scale: FULL_SIZE };
+
 export function CanvasSvg() {
   const t = useT();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const groupRef = useRef<SVGGElement | null>(null);
   const gridPatternRef = useRef<SVGPatternElement | null>(null);
-  const viewport = useViewport(hostRef, groupRef);
+  const viewport = useViewport(hostRef, groupRef, START_VIEW);
   useTools(hostRef, viewport);
   useHoverHighlight(hostRef);
   useRefitOnRotate(hostRef, viewport);

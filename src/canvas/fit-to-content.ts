@@ -10,6 +10,7 @@
  */
 
 import { getViewportApi } from './viewport-bus';
+import { FULL_SIZE } from './full-size';
 import type { ViewportApi } from './useViewport';
 import { BREAKPOINTS } from '../hooks/editor-tier';
 import { isCoarsePointer } from '../hooks/use-media-query';
@@ -21,11 +22,9 @@ const PHONE_SIDE_PADDING_PX = 16;
 /** Clearance kept between the fitted drawing and the bottom toolbar row. */
 const CHROME_GAP_PX = 16;
 const MIN_SCALE = 0.1;
-/**
- * Fit never zooms in past this. Manual zoom still goes to 8×, but a fit of a
- * lone symbol at 800% reads as a bug, not as "the whole drawing".
- */
-const MAX_FIT_SCALE = 2;
+/** A fit never zooms in past 100%: a lone symbol filling the screen reads as a
+ *  bug, not as "the whole drawing". */
+const MAX_FIT_SCALE = FULL_SIZE;
 const READY_RETRY_FRAMES = 8;
 
 /**
@@ -184,7 +183,7 @@ export function fitToContentWith(api: ViewportApi, root: HTMLElement): boolean {
   const nodes = root.querySelectorAll(FIT_CONTENT_SELECTOR);
   if (nodes.length === 0) {
     const { x0, x1 } = visibleSpan(rect);
-    api.setViewport({ tx: (x0 + x1) / 2, ty: rect.height / 2, scale: 1 });
+    api.setViewport({ tx: (x0 + x1) / 2, ty: rect.height / 2, scale: FULL_SIZE });
     fitScales.set(api, api.getViewport().scale);
     return true;
   }
