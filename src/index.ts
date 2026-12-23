@@ -164,6 +164,9 @@ export {
 export { COLOR_ORDER, NAMED_COLORS, dxfColor, exportInk, inkClass } from './lib/colors';
 export { useHostActions } from './hooks/use-host-actions';
 export { showHealthNow } from './health/pace';
+/** 'mod+shift+S' as the user's keyboard and the editor's language write it:
+ *  "⌘⇧S", "Strg+Umschalt+S". For the shortcuts in a host's own menus. */
+export { shortcut as shortcutLabel } from './i18n';
 /** Open the drawing settings (type, symbol standard, labels, wire crossings),
  *  for an entry in the host's own menu. */
 export const openDrawingSettings = (): void => usePanels.getState().setSettingsOpen(true);

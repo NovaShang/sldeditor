@@ -337,7 +337,7 @@ export const ui: UiTable = {
   'view.wireCrossingHop': 'Bogen',
   'view.wireCrossingHint': 'Zeichnet einen kleinen Bogen, wo sich nicht verbundene Leitungen kreuzen (die senkrechte springt), auch im Export. Verbindungspunkte und T-Abzweige bleiben unverändert.',
   'view.diagramType': 'Zeichnungsart',
-  'view.diagramTypeSld': 'Übersichtsplan',
+  'view.diagramTypeSld': 'Übersichtsschaltplan',
   'view.diagramTypeCircuit': 'Stromlaufplan',
   'view.diagramTypeHint': 'Ändert die angebotenen Symbole, Werkzeuge und Prüfungen sowie die Darstellung von Sammelschienen und Anschlussnummern. Nichts verschiebt sich.',
   'view.labelSizeReset': 'Schriftgröße zurücksetzen',

@@ -1100,7 +1100,7 @@
 
 /* Junctions — free-standing point connection nodes. A wider transparent circle
    always catches clicks, but the visible dot follows the schematic solder-dot
-   convention: shown at rest only where 3+ conductors meet (`data-solder`).
+   convention: shown at rest where 3+ conductors meet, or none (`data-solder`).
    Corners / pass-throughs stay hidden until the user needs them (see reveal
    rules below), so the canvas isn't peppered with unnecessary dots. */
 .ole-junction-layer {

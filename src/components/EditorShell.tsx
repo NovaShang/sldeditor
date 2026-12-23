@@ -5,7 +5,7 @@ import { tierForWidth, useObservedWidth } from '../hooks/editor-tier';
 import { BottomBarProvider } from '../hooks/bottom-bar-provider';
 import { EditorTierProvider } from '../hooks/use-editor-tier';
 import { usePhoneLandscape } from '../hooks/use-media-query';
-import { finishTextEditBy, openTextEditNode, releaseHeldKey } from '../canvas/text-edit';
+import { finishTextEdit, openTextEditNode, releaseHeldKey } from '../canvas/text-edit';
 import { isTextEntry } from '../lib/text-entry';
 import { useEditorStore } from '../store';
 import { ContextMenuHost, useContextMenu } from './ContextMenu';
@@ -69,7 +69,7 @@ function useFocusGuards() {
       // A press anywhere but in the open in-canvas editor (or on its own
       // buttons) finishes it and keeps the text, whatever has the focus.
       if (!openTextEditNode()?.contains(t) && !t.closest('[data-text-edit-toolbar]')) {
-        finishTextEditBy(e);
+        finishTextEdit();
       }
       releaseHeldKey();
       if (!t.closest('.ole-canvas-root')) return;

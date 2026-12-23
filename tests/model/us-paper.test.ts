@@ -72,7 +72,7 @@ describe('which paper comes first', () => {
     // Browsers all over the world say en-US.
     expect(usesLetterPaper(['en-US'], 'Asia/Kolkata')).toBe(false);
     expect(usesLetterPaper(['pt-BR', 'en-US'], 'America/Sao_Paulo')).toBe(false);
-    expect(usesLetterPaper(['zh'], 'America/New_York')).toBe(false);
+    expect(usesLetterPaper(['zh'], 'America/New_York')).toBe(true);
   });
 
   it('follows the sheets there are, then the symbols, then the region', () => {

@@ -656,6 +656,8 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
       height={H}
       data-annotation-id={ann.id}
       className="ole-free-annotation-edit-fo"
+      // The box is only room to grow into; what is beside the text is canvas.
+      style={{ pointerEvents: 'none', overflow: 'visible' }}
     >
       <div
         ref={node as React.RefObject<HTMLDivElement | null>}
@@ -669,6 +671,8 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
         style={{
+          pointerEvents: 'auto',
+          width: 'fit-content',
           fontSize: `${fs}px`,
           lineHeight: LINE_HEIGHT,
           fontFamily: 'ui-sans-serif, system-ui, sans-serif',
@@ -678,8 +682,8 @@ function EditingAnnotation({ ann }: { ann: TextAnnotation }) {
           padding: '0 2px',
           minWidth: `${fs}px`,
           minHeight: `${fs * LINE_HEIGHT}px`,
-          whiteSpace: 'pre-wrap',
-          wordBreak: 'break-word',
+          // One line stays one line, as it is drawn.
+          whiteSpace: 'pre',
           cursor: 'text',
         }}
       >
