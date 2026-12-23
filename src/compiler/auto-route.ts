@@ -47,7 +47,7 @@ export function plainRoutes(wires: readonly Wire[], model: InternalModel): Map<W
  */
 export function routeWires(
   wires: readonly Wire[],
-  settled: readonly { wire: Wire; path: readonly Pt[] }[],
+  settled: readonly { wire: Wire; path: readonly Pt[]; late?: boolean }[],
   model: InternalModel,
   labelBoxes?: () => Iterable<Rect>,
 ): RoutedWires {
@@ -56,7 +56,7 @@ export function routeWires(
   if (routes.size === 0) return { routes, unclear };
   const scene = buildScene(model, labelBoxes);
   const node = (w: Wire) => model.terminalToNode.get(w.ends[0]);
-  for (const { wire, path } of settled) addRuns(scene, path, node(wire));
+  for (const { wire, path, late } of settled) if (!late) addRuns(scene, path, node(wire));
   const blocked: Wire[] = [];
   for (const wire of wires) {
     const plain = routes.get(wire.id);
@@ -67,6 +67,7 @@ export function routeWires(
       blocked.push(wire);
     } else addRuns(scene, plain, node(wire));
   }
+  for (const { wire, path, late } of settled) if (late) addRuns(scene, path, node(wire));
   const kept = (w: Wire) => w.route === 'plain';
   for (const wire of blocked) if (kept(wire)) addRuns(scene, routes.get(wire.id)!, node(wire));
   for (const wire of blocked) {

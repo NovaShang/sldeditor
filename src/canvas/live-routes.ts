@@ -32,14 +32,18 @@ export interface NewWirePreview {
   misread: boolean;
   /** The wires that are there already, as the new one leaves them. */
   others: InternalModel['wireRenders'];
+  /** The others are still as they were; ask again when the pointer rests. */
+  rough?: boolean;
 }
 
-/** The wire a release would draw, or null when it would draw none. */
+/** The wire a release would draw, or null when it would draw none. With
+ *  `rough` the wires that are there stay as they are. */
 export function previewNewWire(
   d: DiagramFile,
   from: Pick<WireDragFrom, 'spec' | 'world' | 'ref' | 'moves'>,
   to: WireEndSpec,
   path?: Pt[],
+  rough = false,
 ): NewWirePreview | null {
   const open = useEditorStore.getState();
   const before = open.diagram === d ? open.internal : compile(d);
@@ -50,8 +54,10 @@ export function previewNewWire(
     : withNewWire(kept, from.spec, to, path ? { path } : undefined);
   const wireId = added?.wireId;
   if (!added || !wireId) return null;
+  const still = rough ? new Map(before.wireRenders) : undefined;
+  if (moves) still?.delete(moves.wireId);
   const m =
-    modelWhenMoved(added.diagram, before, new Map()) ?? settleWires(d, before, added.diagram).internal;
+    modelWhenMoved(added.diagram, before, new Map(), still) ?? settleWires(d, before, added.diagram).internal;
   const wire = added.diagram.wires!.find((w) => w.id === wireId)!;
   const route = m.wireRenders.get(wireId)?.path.map((p) => [p[0], p[1]] as Pt);
   if (!route || route.length < 2) return null;
@@ -74,7 +80,34 @@ export function previewNewWire(
     // where the pin will be, not where the pointer pressed.
     if (gap(route[0]) > 0.5) return null;
   }
-  return { path: route, misread: findMisreadWires([wire], m).length > 0, others };
+  return { path: route, misread: findMisreadWires([wire], m).length > 0, others, ...(rough ? { rough } : {}) };
+}
+
+/** Like `slow`, for a wire being pulled. */
+let slowPull = 0;
+
+/**
+ * `previewNewWire`, in step with the pointer: where drawing all wires again
+ * takes too long, the pulled one alone runs along and the others follow when
+ * the pointer rests (`rested`).
+ */
+export function previewPulled(
+  d: DiagramFile,
+  from: Pick<WireDragFrom, 'spec' | 'world' | 'ref' | 'moves'>,
+  to: WireEndSpec,
+  path: Pt[] | undefined,
+  rested: boolean,
+): NewWirePreview | null {
+  if (!rested && slowPull >= 2) return previewNewWire(d, from, to, path, true);
+  const at = performance.now();
+  const out = previewNewWire(d, from, to, path);
+  slowPull = slower(slowPull, performance.now() - at);
+  return out;
+}
+
+/** The wire is let go. */
+export function endPull(): void {
+  slowPull = 0;
 }
 
 // ---- Dragging what is there ----------------------------------------------
@@ -114,7 +147,8 @@ const tell = () => {
  * drawn out to where the device now is.
  */
 const BUDGET = 6; // ms
-const REST = 60; // ms
+export const REST = 60; // ms
+const slower = (slow: number, took: number) => (took <= BUDGET ? 0 : took > 3 * BUDGET ? 2 : slow + 1);
 /** Steps in a row that took too long; 2 or more: in a hurry. */
 let slow = 0;
 /** In a hurry: how many wires are routed at a step, and whose turn it is. */
@@ -151,7 +185,7 @@ export function previewDrop(host: Element, drop: Drop | null): void {
       const at = performance.now();
       const after = keepingRenders(modelAfter(drop, false), live?.after ?? internal);
       const took = performance.now() - at;
-      slow = took <= BUDGET ? 0 : took > 3 * BUDGET ? 2 : slow + 1;
+      slow = slower(slow, took);
       live = { base: internal, after, key };
     };
     if (slow < 2) all();

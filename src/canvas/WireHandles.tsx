@@ -23,7 +23,7 @@ import { wireEndWorld } from '../compiler/auto-route';
 import type { WireEnd, WireId } from '../model';
 import { isLooseEnd, withWireEnd } from '../store/connect-wire';
 import { releasedOffCanvas } from './touch';
-import { elementUnder, resolveDragTarget, toWireTarget, worldTolAt, type DragTarget } from './wire-drag';
+import { toWireTarget, wireLanding, type DragTarget } from './wire-drag';
 import { publishWireTarget } from './wire-target-bus';
 import { trackGrip } from './gesture';
 import { getViewportApi } from './viewport-bus';
@@ -316,15 +316,7 @@ function startEndDrag(
   // The wire tool shows the pins all the time; the others only now.
   const reveal = !host.classList.contains('tool-wire');
   let pulled = false;
-  const landing = (ev: PointerEvent) => {
-    const cursor = viewport.screenToSvg(ev.clientX, ev.clientY);
-    return resolveDragTarget(
-      elementUnder(ev.clientX, ev.clientY),
-      cursor,
-      worldTolAt(ctx, ev.clientX, ev.clientY),
-      { from: fixed, moves: wireId },
-    );
-  };
+  const landing = (ev: PointerEvent) => wireLanding(ev, viewport, { from: fixed, moves: wireId });
   /** Whether the wire can end there. Empty canvas is no place to end, unless
    *  this end lies loose on it anyway. */
   const joins = ({ spec }: DragTarget): boolean => {

@@ -1,7 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { isPressed, subscribePressed } from '../canvas/gesture';
 import { useCoarsePointer, usePhoneLandscape } from '../hooks/use-media-query';
-import { getInspectorSheetTop, inspectorAsSheet, trackPointers } from './inspector-sheet';
+import { arePointersDown, getInspectorSheetTop, inspectorAsSheet, subscribePointers, trackPointers } from './inspector-sheet';
 import { InspectorSheet } from './InspectorSheet';
 import { libraryById } from '../element-library';
 import { atLeast, useEditorTier } from '../hooks/editor-tier';
@@ -45,10 +44,10 @@ export function RightPanel() {
   );
 
   // The press that selects may go on as a drag: a sheet that is not open yet
-  // would come up over what is being dragged.
+  // would come up over what is being dragged. It waits for every finger.
   const held = useSyncExternalStore(
-    subscribePressed,
-    () => isPressed() && getInspectorSheetTop() === null,
+    subscribePointers,
+    () => arePointersDown() && getInspectorSheetTop() === null,
     () => false,
   );
 

@@ -24,10 +24,10 @@ import { useEditorStore } from '../../store';
 import {
   pinOfPressedDevice,
   resolveDragTarget,
+  wireLanding,
   worldTolAt,
   toWireTarget,
   sameLanding,
-  elementUnder,
   type DragTarget,
 } from '../wire-drag';
 import { publishWireTarget } from '../wire-target-bus';
@@ -67,7 +67,7 @@ export const WireTool: Tool = {
     const cursor = ctx.viewport.screenToSvg(e.clientX, e.clientY);
     const tol = worldTolAt(ctx, e.clientX, e.clientY);
     const pressed = e.target instanceof Element ? e.target : null;
-    const from = pinOfPressedDevice(pressed, cursor) ?? resolveDragTarget(pressed, cursor, tol);
+    const from = pinOfPressedDevice(pressed, cursor, tol) ?? resolveDragTarget(pressed, cursor, tol);
     const store = useEditorStore.getState();
     store.setWireDragFrom({ spec: from.spec, world: from.world, ref: from.ref });
     store.setWireFromTerminal(from.ref);
@@ -81,10 +81,7 @@ export const WireTool: Tool = {
     const cursor = ctx.viewport.screenToSvg(e.clientX, e.clientY);
     store.setCursorSvg(cursor);
 
-    // Pointer capture pins `e.target` to the origin — sample what's actually
-    // under the cursor instead.
-    const under = elementUnder(e.clientX, e.clientY);
-    const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY), { from: from.ref });
+    const to = wireLanding(e, ctx.viewport, { from: from.ref });
     const fromTarget: DragTarget = {
       spec: from.spec,
       world: from.world,
@@ -98,15 +95,9 @@ export const WireTool: Tool = {
   onPointerUp(e, ctx) {
     const store = useEditorStore.getState();
     const from = store.wireDragFrom;
-    store.setWireFromTerminal(null);
-    store.setWireDragFrom(null);
-    store.setCursorSvg(null);
-    publishWireTarget(null);
-    if (!from) return;
-
-    const cursor = ctx.viewport.screenToSvg(e.clientX, e.clientY);
-    const under = elementUnder(e.clientX, e.clientY) ?? (e.target instanceof Element ? e.target : null);
-    const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY), { from: from.ref });
+    const to = from && wireLanding(e, ctx.viewport, { from: from.ref });
+    dropWireDrag();
+    if (!from || !to) return;
     const fromTarget: DragTarget = {
       spec: from.spec,
       world: from.world,
