@@ -661,7 +661,7 @@ export const library: Record<string, string> = {
   'param.ulType': 'Тип (UL 1449)',
   'param.Ur': 'Номинальное напряжение (Ur)',
   'param.Uc': 'Длительное рабочее напряжение (Uc)',
-  'param.Inom': 'Номинальный разрядный ток (In)',
+  'param.Inom': 'Номиналь­ный разрядный ток (In)',
   'param.Imax': 'Макс. разрядный ток (Imax)',
   'param.Iimp': 'Импульсный ток (Iimp)',
   'param.Up': 'Уровень защиты (Up)',
