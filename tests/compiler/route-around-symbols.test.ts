@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compile, wiresWhenMoved } from '../../src/compiler';
+import { compile, modelWhenMoved } from '../../src/compiler';
 import { routeWire } from '../../src/compiler/auto-route';
 import { findMisreadWires } from '../../src/compiler/wire-clearance';
 import { checkHealth } from '../../src/health';
@@ -190,11 +190,11 @@ describe('wires while devices are dragged', () => {
     const deltas = new Map(moves);
     const before = compile(d);
     const after = applyMoves(d, before, deltas);
-    expect(wiresWhenMoved(after, before, deltas)).toEqual(compile(after).wireRenders);
+    expect(modelWhenMoved(after, before, deltas)!.wireRenders).toEqual(compile(after).wireRenders);
   });
   it('leaves it to the whole pipeline when auto-layout has a say', () => {
     const loose = { ...d, layout: { ...d.layout } };
     delete loose.layout.X;
-    expect(wiresWhenMoved(loose, compile(loose), new Map([['QF1', [10, 0]]]))).toBeNull();
+    expect(modelWhenMoved(loose, compile(loose), new Map([['QF1', [10, 0]]]))).toBeNull();
   });
 });

@@ -108,9 +108,8 @@ export function avoidRoute(scene: Scene, from: RouteEnd, to: RouteEnd): Pt[] | n
 }
 
 /** Answers of the last searches, by everything they depended on. */
-const recent = new Map<string, Pt[]>();
+const recent = new Map<string, { ox: number; oy: number; path: Pt[] }>();
 const RECENT_MAX = 2000;
-const copy = (path: readonly Pt[]): Pt[] => path.map((p) => [p[0], p[1]]);
 
 function middle(a: number, b: number): number {
   const m = (a + b) / 2;
@@ -166,17 +165,33 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
       p.ref !== to.end &&
       ![s, g].some((e) => Math.hypot(e[0] - p.at[0], e[1] - p.at[1]) <= AT_END),
   );
-  // Same surroundings, same answer: while one device is dragged, or on the
-  // next edit, only the wires near it are searched again.
-  const key = [
-    s, g, leave, reach, to.bus ? [to.bus.axis, to.bus.from, to.bus.to] : '',
-    '|', ...bodies.map((b) => [b.rect.x1, b.rect.y1, b.rect.x2, b.rect.y2]),
-    '|', ...labels.map((r) => [r.x1, r.y1, r.x2, r.y2]),
-    '|', ...points.map((p) => p.at),
-    '|', ...runs.map((r) => [r.a, r.b, r.bus ? 1 : 0]),
-  ].join(' ');
+  // Same surroundings, same answer: while devices are dragged, or on the next
+  // edit, only the wires near them are searched again. Measured from the grid
+  // cell the wire starts in, so a group carries its routes along.
+  const ox = Math.floor(s[0] / GRID) * GRID;
+  const oy = Math.floor(s[1] / GRID) * GRID;
+  const k: (number | string)[] = [reach, s[0] - ox, s[1] - oy, g[0] - ox, g[1] - oy, ...leave[0], ...leave[1]];
+  if (to.bus) {
+    const o = to.bus.axis === 'x' ? ox : oy;
+    k.push(to.bus.axis, to.bus.from - o, to.bus.to - o);
+  }
+  for (const { rect: r } of bodies) k.push(r.x1 - ox, r.y1 - oy, r.x2 - ox, r.y2 - oy);
+  k.push('|');
+  for (const r of labels) k.push(r.x1 - ox, r.y1 - oy, r.x2 - ox, r.y2 - oy);
+  k.push('|');
+  for (const p of points) k.push(p.at[0] - ox, p.at[1] - oy);
+  k.push('|');
+  for (const r of runs) k.push(r.a[0] - ox, r.a[1] - oy, r.b[0] - ox, r.b[1] - oy, r.bus ? 1 : 0);
+  const key = k.join(' ');
   const known = recent.get(key);
-  if (known) return copy(known);
+  if (known) {
+    // To the last digit: level with an end stays level with it.
+    const dx = ox - known.ox;
+    const dy = oy - known.oy;
+    const at = (v: number, d: number, was: Pt[], u: 0 | 1) =>
+      v === was[0][u] ? s[u] : v === was[was.length - 1][u] && !to.bus ? g[u] : v + d;
+    return known.path.map((p) => [at(p[0], dx, known.path, 0), at(p[1], dy, known.path, 1)]);
+  }
   // A lane somebody else already runs in: offer the ones beside it.
   const takenX = new Set<number>();
   const takenY = new Set<number>();
@@ -254,19 +269,18 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
   for (const r of runs) priceRun(r, X, Y, east, south, turn);
 
   // ---- A* ------------------------------------------------------------------
-  const start = lowerBound(Y, s[1]) * W + lowerBound(X, s[0]);
-  const isGoal = (i: number, j: number) =>
-    to.bus
-      ? to.bus.axis === 'x'
-        ? Y[j] === g[1] && X[i] >= to.bus.from && X[i] <= to.bus.to
-        : X[i] === g[0] && Y[j] >= to.bus.from && Y[j] <= to.bus.to
-      : X[i] === g[0] && Y[j] === g[1];
-  const off = (v: number, lo: number, hi: number) => (v < lo ? lo - v : v > hi ? v - hi : 0);
+  // The hot loop of every drag: whatever depends on a line only is worked out
+  // per line first, and the arrays are kept between searches.
+  const [si, sj] = [lowerBound(X, s[0]), lowerBound(Y, s[1])];
+  const start = sj * W + si;
   const bx = to.bus?.axis === 'x' ? to.bus : { from: g[0], to: g[0] };
   const by = to.bus?.axis === 'y' ? to.bus : { from: g[1], to: g[1] };
+  const [gi0, gi1] = [lowerBound(X, bx.from), upperBound(X, bx.to) - 1];
+  const [gj0, gj1] = [lowerBound(Y, by.from), upperBound(Y, by.to) - 1];
   /** What arriving in direction `d` costs. Into a bus: square on, not along it. */
-  const arrive = (d: number) =>
-    to.bus ? ((to.bus.axis === 'x') === (DX[d] !== 0) ? COST.sideways : 0) : leave[1][(d + 2) % 4];
+  const arrive = [0, 1, 2, 3].map((d) =>
+    to.bus ? ((to.bus.axis === 'x') === (DX[d] !== 0) ? COST.sideways : 0) : leave[1][(d + 2) % 4],
+  );
   // Least cost of the corners still to come, by where the goal lies (sign of
   // the offset per axis) and the direction of travel.
   const corners = new Float64Array(36);
@@ -274,44 +288,50 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
     for (let sy = -1; sy <= 1; sy++) {
       for (let d = 0; d < 4; d++) {
         let least = Infinity;
-        for (let a = 0; a < 4; a++) least = Math.min(least, minBends(d, a, sx, sy) * COST.bend + arrive(a));
+        for (let a = 0; a < 4; a++) least = Math.min(least, minBends(d, a, sx, sy) * COST.bend + arrive[a]);
         corners[((sx + 1) * 3 + sy + 1) * 4 + d] = least;
       }
     }
   }
-  /** Lower bound of the cost from a node, travelling in direction `d`. */
-  const left = (i: number, j: number, d: number) => {
-    const dx = off(X[i], bx.from, bx.to);
-    const dy = off(Y[j], by.from, by.to);
-    if (dx === 0 && dy === 0) return 0;
-    const sx = dx === 0 ? 0 : X[i] < bx.from ? 1 : -1;
-    const sy = dy === 0 ? 0 : Y[j] < by.from ? 1 : -1;
-    return dx + dy + corners[((sx + 1) * 3 + sy + 1) * 4 + d];
-  };
-  const tight = (p: Pt, x: number, y: number) => {
-    const d = Math.abs(x - p[0]) + Math.abs(y - p[1]);
-    if (d === 0 || d >= STUB || (x !== p[0] && y !== p[1])) return 0;
-    return d < GRID ? COST.tightTurn : COST.earlyTurn;
-  };
+  corners.fill(0, 16, 20); // there
+  // How far off the goal each line is, and on which side: the lower bound of
+  // the cost from a node is `goX + goY + corners[sideX + sideY + direction]`.
+  const goX = X.map((x) => (x < bx.from ? bx.from - x : x > bx.to ? x - bx.to : 0));
+  const goY = Y.map((y) => (y < by.from ? by.from - y : y > by.to ? y - by.to : 0));
+  const sideX = X.map((x, i) => (goX[i] === 0 ? 1 : x < bx.from ? 2 : 0) * 12);
+  const sideY = Y.map((y, j) => (goY[j] === 0 ? 1 : y < by.from ? 2 : 0) * 4);
+  /** Turning `d` along a pin's own line, away from it. */
+  const tight = (d: number) => (d === 0 || d >= STUB ? 0 : d < GRID ? COST.tightTurn : COST.earlyTurn);
+  const [tightSX, tightSY] = [X.map((x) => tight(Math.abs(x - s[0]))), Y.map((y) => tight(Math.abs(y - s[1])))];
+  const [tightGX, tightGY] = [X.map((x) => tight(Math.abs(x - g[0]))), Y.map((y) => tight(Math.abs(y - g[1])))];
+  const [ggi, ggj] = to.bus ? [-1, -1] : [gi0, gj0];
   const [midX, midY] = [(s[0] + g[0]) / 2, (s[1] + g[1]) / 2];
+  const offX = X.map((x) => COST.offMiddle * Math.abs(x - midX));
+  const offY = Y.map((y) => COST.offMiddle * Math.abs(y - midY));
 
-  const best = new Float64Array(W * H * 4).fill(Infinity);
-  const prev = new Int32Array(W * H * 4).fill(-1);
-  const heap = new Heap();
+  const states = W * H * 4;
+  if (states > best.length) {
+    best = new Float64Array(states * 2);
+    prev = new Int32Array(states * 2);
+  }
+  best.fill(Infinity, 0, states);
+  heap.clear();
   for (let d = 0; d < 4; d++) {
     const st = start * 4 + d;
     best[st] = leave[0][d];
-    heap.push(best[st] + left(start % W, (start / W) | 0, d), st);
+    prev[st] = -1;
+    heap.push(best[st] + goX[si] + goY[sj] + corners[sideX[si] + sideY[sj] + d], st);
   }
   while (heap.size > 0) {
-    const [f, st] = heap.pop();
+    const st = heap.pop();
+    const f = heap.key;
     const n = st >> 2;
     const dir = st & 3;
-    const i = n % W;
     const j = (n / W) | 0;
+    const i = n - j * W;
     const cost = best[st];
-    if (f > cost + left(i, j, dir) + 1e-6) continue;
-    if (n !== start && isGoal(i, j)) {
+    if (f > cost + (goX[i] + goY[j] + corners[sideX[i] + sideY[j] + dir]) + 1e-6) continue;
+    if (n !== start && i >= gi0 && i <= gi1 && j >= gj0 && j <= gj1) {
       const path: Pt[] = [];
       for (let q = st; q >= 0; q = prev[q]) {
         const p: Pt = [X[(q >> 2) % W], Y[((q >> 2) / W) | 0]];
@@ -322,31 +342,44 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
       }
       path.reverse();
       if (recent.size >= RECENT_MAX) recent.delete(recent.keys().next().value!);
-      recent.set(key, copy(path));
+      recent.set(key, { ox, oy, path: path.map((p) => [p[0], p[1]]) });
       return path;
     }
+    // Turning here, beyond the corner itself.
+    let corner = COST.bend + turn[n];
+    if (i === si) corner += tightSY[j];
+    else if (j === sj) corner += tightSX[i];
+    if (i === ggi) corner += tightGY[j];
+    else if (j === ggj) corner += tightGX[i];
     for (let d = 0; d < 4; d++) {
-      if (d === (dir + 2) % 4 || (n === start && d !== dir)) continue;
-      const [ni, nj] = [i + DX[d], j + DY[d]];
+      if (d === (dir ^ 2) || (n === start && d !== dir)) continue;
+      const ni = i + DX[d];
+      const nj = j + DY[d];
       if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
       const m = nj * W + ni;
       let c = cost;
       if (d !== dir) {
-        c += COST.bend + turn[n] + tight(s, X[i], Y[j]) + (to.bus ? 0 : tight(g, X[i], Y[j]));
-        c += COST.offMiddle * (DX[d] ? Math.abs(Y[j] - midY) : Math.abs(X[i] - midX));
+        c += corner;
+        c += (d & 1) === 0 ? offY[j] : offX[i];
       }
-      c += DX[d] ? X[Math.max(i, ni)] - X[Math.min(i, ni)] : Y[Math.max(j, nj)] - Y[Math.min(j, nj)];
-      c += DX[d] ? east[d === 0 ? n : m] : south[d === 1 ? n : m];
-      if (isGoal(ni, nj)) c += arrive(d);
+      if (d === 0) c = c + (X[ni] - X[i]) + east[n];
+      else if (d === 1) c = c + (Y[nj] - Y[j]) + south[n];
+      else if (d === 2) c = c + (X[i] - X[ni]) + east[m];
+      else c = c + (Y[j] - Y[nj]) + south[m];
+      if (ni >= gi0 && ni <= gi1 && nj >= gj0 && nj <= gj1) c += arrive[d];
       const next = m * 4 + d;
       if (c >= best[next] - 1e-9) continue;
       best[next] = c;
       prev[next] = st;
-      heap.push(c + left(ni, nj, d), next);
+      heap.push(c + (goX[ni] + goY[nj] + corners[sideX[ni] + sideY[nj] + d]), next);
     }
   }
   return null;
 }
+
+/** Cost and predecessor per node and direction, for the search running. */
+let best = new Float64Array(0);
+let prev = new Int32Array(0);
 
 /** Fewest corners from travelling in `d` to arriving in `a`, when the goal
  *  lies in the direction (`sx`, `sy`). */
@@ -398,22 +431,32 @@ function lowerBound(list: number[], v: number): number {
   return lo;
 }
 
-/** Binary min-heap; equal keys come out in the order they went in, so the
- *  same drawing always gets the same route. */
+/** First index with `list[i] > v`. */
+function upperBound(list: number[], v: number): number {
+  const i = lowerBound(list, v);
+  return list[i] === v ? i + 1 : i;
+}
+
+/** Min-heap with four children to a node; equal keys come out in the order
+ *  they went in, so the same drawing always gets the same route. */
 class Heap {
-  private keys: number[] = [];
-  private seqs: number[] = [];
-  private vals: number[] = [];
+  private keys = new Float64Array(1024);
+  private seqs = new Int32Array(1024);
+  private vals = new Int32Array(1024);
   private seq = 0;
-  get size(): number {
-    return this.vals.length;
+  size = 0;
+  /** Key of what `pop` returned last. */
+  key = 0;
+  clear(): void {
+    this.size = 0;
+    this.seq = 0;
   }
   push(key: number, val: number): void {
+    if (this.size === this.keys.length) this.grow();
     const { keys, seqs, vals } = this;
-    const seq = this.seq++;
-    let i = vals.length;
+    let i = this.size++;
     while (i > 0) {
-      const p = (i - 1) >> 1;
+      const p = (i - 1) >> 2;
       if (keys[p] <= key) break;
       keys[i] = keys[p];
       seqs[i] = seqs[p];
@@ -421,22 +464,23 @@ class Heap {
       i = p;
     }
     keys[i] = key;
-    seqs[i] = seq;
+    seqs[i] = this.seq++;
     vals[i] = val;
   }
-  pop(): [number, number] {
+  pop(): number {
     const { keys, seqs, vals } = this;
-    const out: [number, number] = [keys[0], vals[0]];
-    const key = keys.pop()!;
-    const seq = seqs.pop()!;
-    const val = vals.pop()!;
-    const n = vals.length;
-    if (n === 0) return out;
+    const out = vals[0];
+    this.key = keys[0];
+    const n = --this.size;
+    const key = keys[n];
+    const seq = seqs[n];
     let i = 0;
     for (;;) {
-      let c = 2 * i + 1;
+      let c = 4 * i + 1;
       if (c >= n) break;
-      if (c + 1 < n && (keys[c + 1] < keys[c] || (keys[c + 1] === keys[c] && seqs[c + 1] < seqs[c]))) c++;
+      for (let k = c + 1, end = Math.min(c + 4, n); k < end; k++) {
+        if (keys[k] < keys[c] || (keys[k] === keys[c] && seqs[k] < seqs[c])) c = k;
+      }
       if (keys[c] > key || (keys[c] === key && seqs[c] > seq)) break;
       keys[i] = keys[c];
       seqs[i] = seqs[c];
@@ -445,7 +489,15 @@ class Heap {
     }
     keys[i] = key;
     seqs[i] = seq;
-    vals[i] = val;
+    vals[i] = vals[n];
     return out;
   }
+  private grow(): void {
+    const n = this.keys.length * 2;
+    const bigger = <T extends Float64Array | Int32Array>(to: T, from: T): T => (to.set(from), to);
+    this.keys = bigger(new Float64Array(n), this.keys);
+    this.seqs = bigger(new Int32Array(n), this.seqs);
+    this.vals = bigger(new Int32Array(n), this.vals);
+  }
 }
+const heap = new Heap();

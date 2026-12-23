@@ -11,6 +11,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OneLineEditor } from '../../src/OneLineEditor';
 import { isDragging } from '../../src/canvas/gesture';
+import { getViewportApi } from '../../src/canvas/viewport-bus';
 import { useEditorStore } from '../../src/store';
 import type { DiagramFile } from '../../src/model';
 
@@ -66,6 +67,13 @@ const ENDS: [string, () => void][] = [
 
 const pinOf = () => box.querySelector('[data-terminal-id="QF1.t1"]')!;
 
+/** Where that pin is on the screen: the press counts by its place as well. */
+const atPin = (): [number, number] => {
+  const { tx, ty, scale } = getViewportApi()!.getViewport();
+  const [x, y] = S().internal.terminals.get('QF1.t1')!.world;
+  return [x * scale + tx, y * scale + ty];
+};
+
 const GESTURES: [string, () => Element, () => void][] = [
   ['a wire from a selected pin', pinOf, () => S().setSelection(['QF1'])],
   ['a bus end', () => box.querySelectorAll('.ole-bus-handle')[1], () => S().setSelection(['B1'])],
@@ -80,8 +88,10 @@ describe('cancelling a gesture', () => {
     it.each(ENDS)(`${what}: %s`, async (_name, end) => {
       await act(async () => prepare());
       const { diagram, past, selection, activeTool } = S();
-      await ptr(target(), 'pointerdown', 0, 0);
-      await ptr(window, 'pointermove', 60, 60);
+      const [x, y] = target === pinOf ? atPin() : [0, 0];
+      await ptr(target(), 'pointerdown', x, y);
+      await ptr(window, 'pointermove', x + 60, y + 60);
+      if (target === pinOf) expect(S().wireDragFrom).not.toBeNull();
       expect(isDragging()).toBe(true);
       await act(async () => end());
       expect(isDragging()).toBe(false);
@@ -105,7 +115,7 @@ describe('releasing', () => {
   it('ends a wire wherever the pointer is, and the floating toolbar is out of the way', async () => {
     await act(async () => S().setSelection(['QF1']));
     const bar = box.querySelector<HTMLElement>('[role="toolbar"].fixed:not([data-text-edit-toolbar])')!;
-    await ptr(pinOf(), 'pointerdown', 0, 0);
+    await ptr(pinOf(), 'pointerdown', ...atPin());
     await ptr(bar, 'pointermove', 0, -100);
     expect(bar.style.visibility).toBe('hidden');
     await ptr(bar, 'pointerup', 0, -100);
@@ -117,7 +127,7 @@ describe('releasing', () => {
   it('over a panel draws no wire underneath it', async () => {
     await act(async () => S().setSelection(['QF1']));
     document.elementFromPoint = () => chrome();
-    await ptr(pinOf(), 'pointerdown', 0, 0);
+    await ptr(pinOf(), 'pointerdown', ...atPin());
     await ptr(chrome(), 'pointermove', 0, -100);
     await ptr(chrome(), 'pointerup', 0, -100);
     expect(S().wireDragFrom).toBeNull();

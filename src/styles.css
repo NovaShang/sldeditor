@@ -316,10 +316,33 @@
   display: inline;
   pointer-events: auto;
 }
-.ole-terminal[data-on-selected='true']:hover {
+
+/* Select tool: the cursor says what a drag from here does. A device moves;
+   from a pin, which swells once the pointer is on it, it pulls a wire. */
+.ole-canvas-root[data-tool='select'] .ole-element,
+.ole-canvas-root[data-tool='select'] .ole-bus,
+.ole-canvas-root[data-tool='select'] .ole-junction,
+.ole-canvas-root[data-tool='select'] .ole-terminal,
+.ole-canvas-root[data-moving] {
+  cursor: move !important;
+}
+.ole-canvas-root[data-tool='select'] .ole-wire-hit {
+  cursor: pointer;
+}
+.ole-canvas-root[data-tool='select'] .ole-terminal.ole-hover-terminal-on {
+  pointer-events: auto;
+}
+.ole-terminal.ole-pin-ready {
   r: 5;
-  stroke: var(--selection);
-  cursor: crosshair;
+}
+.ole-canvas-root[data-pin-ready] .ole-element,
+.ole-canvas-root[data-pin-ready] .ole-terminal,
+.ole-canvas-root.tool-wire {
+  cursor: crosshair !important;
+}
+/* While something moves, what belongs to a wire's old line stays away. */
+.ole-canvas-root[data-moving] .ole-health-marker[data-on-wire] {
+  display: none;
 }
 
 /* Terminal-number glyphs (pin digits, e.g. the breaker's "1"/"2") — split
@@ -917,6 +940,24 @@
   pointer-events: all;
 }
 
+/* The ends of the selected wire: drag one onto another pin, bus or wire. */
+.ole-wire-end {
+  fill: var(--canvas-bg);
+  stroke: var(--selection);
+  stroke-width: 2;
+  cursor: grab;
+}
+.ole-wire-end:hover {
+  fill: var(--selection);
+}
+.ole-wire-ends[data-busy] {
+  display: none;
+}
+/* Nothing to join here: letting go puts the wire back. */
+.ole-wire-preview[data-idle] {
+  opacity: 0.55;
+}
+
 /* Marquee selection box — translucent fill + dashed selection-color stroke. */
 .ole-marquee {
   fill: color-mix(in oklch, var(--selection) 8%, transparent);
@@ -939,9 +980,24 @@
 }
 
 /* Buses inherit `currentColor` so they track light/dark theme like wires. */
-/* Circuit diagrams: an unselected rail pulls a branch wire (select tool). */
+/* Circuit diagrams: a rail pulls a branch wire; its grip moves it. */
 .ole-root:not(.ole-viewer) .ole-bus[data-rail-branch='true'] {
-  cursor: crosshair;
+  cursor: crosshair !important;
+}
+.ole-bus-move {
+  cursor: move;
+}
+.ole-bus-move rect {
+  fill: var(--canvas-bg);
+  stroke: var(--selection);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.ole-bus-move circle {
+  fill: var(--selection);
+}
+.ole-bus-move:hover rect {
+  fill: color-mix(in oklch, var(--selection) 25%, var(--canvas-bg));
 }
 .ole-bus-layer {
   color: var(--foreground);

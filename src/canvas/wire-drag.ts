@@ -108,6 +108,45 @@ export function touchPinAt(
   return best;
 }
 
+/** Reach of the mouse beside a pin's dot, screen px. */
+const MOUSE_PIN_REACH = 8;
+
+/**
+ * The pin a mouse is on: a drag from here pulls a wire, and from anywhere else
+ * on the device moves it, selected or not. The hover shows the answer
+ * (`useHoverHighlight`) and the select tool's press asks the same question.
+ *
+ * On the device a pin has a third of the way to the middle, dot or no
+ * dot, so that even the smallest symbol keeps a part to move it by.
+ */
+export function pinUnder(
+  target: EventTarget | null,
+  client: readonly [number, number],
+  viewport: Pick<ToolContext['viewport'], 'screenToSvg' | 'getViewport'>,
+): TerminalRef | null {
+  if (!(target instanceof Element)) return null;
+  const dot = target.closest('[data-terminal-id]')?.getAttribute('data-terminal-id') as TerminalRef | null | undefined;
+  const { internal } = useEditorStore.getState();
+  const id = hitElement(target);
+  const box = id && internal.elements.has(id) ? targetBox(internal, id) : null;
+  if (!id || !box) return dot ?? null;
+  const [x, y] = viewport.screenToSvg(client[0], client[1]);
+  // The part of a dot that sticks out is the pin's alone.
+  if (dot && (x < box.minX || x > box.maxX || y < box.minY || y > box.maxY)) return dot;
+  const middle = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2];
+  const side = Math.max(box.maxX - box.minX, box.maxY - box.minY);
+  let best: TerminalRef | null = null;
+  let bestD = Infinity;
+  for (const ref of dot ? [dot] : (internal.elementToTerminals.get(id) ?? [])) {
+    const [px, py] = internal.terminals.get(ref)!.world;
+    const d = Math.hypot(px - x, py - y);
+    const share = Math.max(Math.hypot(px - middle[0], py - middle[1]) / 3, side / 8);
+    const reach = dot ? share : Math.min(MOUSE_PIN_REACH / viewport.getViewport().scale, share);
+    if (d <= reach && d < bestD) [best, bestD] = [ref, d];
+  }
+  return best;
+}
+
 /** Where a press/release at `cursor` would land, for both preview and commit. */
 export interface DragTarget {
   spec: WireEndSpec;
@@ -150,12 +189,13 @@ export function elementUnder(clientX: number, clientY: number): Element | null {
 function nearestWireWithin(
   cursor: [number, number],
   worldTol: number,
+  skip?: string,
 ): { wireId: string; at: [number, number] } | null {
   const renders = useEditorStore.getState().internal.wireRenders;
   let best: { wireId: string; at: [number, number] } | null = null;
   let bestD = worldTol;
   for (const r of renders.values()) {
-    if (r.path.length < 2) continue;
+    if (r.path.length < 2 || r.wireId === skip) continue;
     const p = nearestOnPath(r.path, cursor);
     const d = Math.hypot(p[0] - cursor[0], p[1] - cursor[1]);
     if (d <= bestD) {
@@ -224,11 +264,13 @@ export function pinOfPressedDevice(under: Element | null, cursor: [number, numbe
 
 /** Resolve the landing under the cursor into a spec + preview info. A press or
  *  release just off a pin, junction or bus snaps onto it; on/near an existing
- *  wire it taps a junction into it; empty space drops one. */
+ *  wire it taps a junction into it; empty space drops one. `skip`: a wire
+ *  that is not there for this, since its own end is being put elsewhere. */
 export function resolveDragTarget(
   under: Element | null,
   cursor: [number, number],
   worldTol: number,
+  skip?: string,
 ): DragTarget {
   let ref = under ? hitTerminal(under) : null;
   if (!ref) {
@@ -236,7 +278,7 @@ export function resolveDragTarget(
     // body taps that wire, unless the pin is where that wire ends anyway.
     const tol = screenTolerances();
     const near = nearestConnectableWithin(cursor, (worldTol * tol.pin) / tol.tap);
-    const onWire = under ? hitWire(under) : null;
+    const onWire = under && hitWire(under) !== skip ? hitWire(under) : null;
     const wire = onWire
       ? useEditorStore.getState().diagram.wires?.find((w) => w.id === onWire)
       : undefined;
@@ -248,13 +290,13 @@ export function resolveDragTarget(
   }
   // Tap an existing wire: prefer the exact DOM hit, else snap to the nearest
   // wire within tolerance (forgiving "drop on the line" gesture).
-  let wireId = under ? hitWire(under) : null;
+  let wireId = under && hitWire(under) !== skip ? hitWire(under) : null;
   let tapRaw: [number, number] | null = null;
   if (wireId) {
     const render = useEditorStore.getState().internal.wireRenders.get(wireId);
     tapRaw = render ? nearestOnPath(render.path, cursor) : cursor;
   } else {
-    const near = nearestWireWithin(cursor, worldTol);
+    const near = nearestWireWithin(cursor, worldTol, skip);
     if (near) {
       wireId = near.wireId;
       tapRaw = near.at;

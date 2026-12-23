@@ -223,10 +223,10 @@ for (const [name, tool] of [
       expect(S().diagram).toBe(before);
     });
 
-    it('leaves the mouse as it was', () => {
+    it('with the mouse only the select tool does the same', () => {
       drag(tool, pin('A.t1'), pin('B.t1'), dots.get('A.t1'), 'mouse');
-      expect(wires()).toEqual([]);
-      expect(at('A')).toEqual([200, 300]);
+      expect(wires()).toEqual(tool === SelectTool ? ['A.t1>B.t1'] : []);
+      expect(at('A')).toEqual([tool === SelectTool ? 100 : 200, 300]);
     });
   });
 }

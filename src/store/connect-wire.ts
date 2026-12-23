@@ -5,7 +5,10 @@
 
 import type { DiagramFile, JunctionId, Wire, WireEnd, WireId } from '../model';
 import { normalizePath } from '../model/wire-path';
+import type { InternalModel } from '../compiler/internal-model';
+import { endOwner } from './group-move';
 import { wireIdFromEnds } from './id-allocator';
+import { pruneOrphanedJunctions } from './prune-junctions';
 
 /**
  * How one end of a freshly-drawn wire should resolve at commit time. The wire
@@ -32,6 +35,24 @@ export function withNewWire(
   const onOwnWire = (a: WireEndSpec, b: WireEndSpec) =>
     'end' in a && 'onWire' in b && !!d.wires?.find((w) => w.id === b.onWire)?.ends.includes(a.end);
   if (onOwnWire(from, to) || onOwnWire(to, from)) return { diagram: d, wireId: null };
+  const land = landing(d);
+  const a = land.on(from);
+  const b = land.on(to);
+  const working = land.diagram();
+  if (a === b) return { diagram: working, wireId: null };
+  const id = wireIdFromEnds(a, b);
+  const existing = working.wires ?? [];
+  // By its ends too: a wire from a host or an old file has an id of its own.
+  const same = (w: Wire) =>
+    (w.ends[0] === a && w.ends[1] === b) || (w.ends[0] === b && w.ends[1] === a);
+  if (existing.some((w) => w.id === id || same(w))) return { diagram: working, wireId: null };
+  const path = opts?.path && opts.path.length >= 2 ? normalizePath(opts.path) : null;
+  const wire: Wire = { id, ends: [a, b], ...(path && path.length > 2 ? { path } : {}) };
+  return { diagram: { ...working, wires: [...existing, wire] }, wireId: id };
+}
+
+/** Turns specs into wire ends on a copy of `d`, making the joints they need. */
+function landing(d: DiagramFile): { on(spec: WireEndSpec): WireEnd; diagram(): DiagramFile } {
   let working = d;
   const usedIds = new Set<string>([
     ...working.elements.map((e) => e.id),
@@ -55,7 +76,7 @@ export function withNewWire(
   };
   // Resolve a spec to a concrete WireEnd, performing any junction mint /
   // wire split as a side effect on `working`.
-  const resolve = (spec: WireEndSpec): WireEnd | null => {
+  const resolve = (spec: WireEndSpec): WireEnd => {
     if ('end' in spec) return spec.end;
     if ('junctionAt' in spec) return addJunctionAt(spec.junctionAt);
     // onWire: split the host wire at the tap point.
@@ -63,11 +84,12 @@ export function withNewWire(
     const jid = addJunctionAt(spec.at);
     if (!host) return jid;
     const rest = (working.wires ?? []).filter((w) => w.id !== spec.onWire);
-    // Both halves stay the same conductor, so each keeps the host's label.
+    // Both halves stay the same conductor, so each keeps the host's label and colour.
     const half = (a: WireEnd, b: WireEnd): Wire => ({
       id: wireIdFromEnds(a, b),
       ends: [a, b],
       ...(host.label ? { label: host.label } : {}),
+      ...(host.color ? { color: host.color } : {}),
     });
     working = {
       ...working,
@@ -78,18 +100,66 @@ export function withNewWire(
     };
     return jid;
   };
-  const a = resolve(from);
-  const b = resolve(to);
-  if (a === null || b === null || a === b) return { diagram: working, wireId: null };
-  const id = wireIdFromEnds(a, b);
-  const existing = working.wires ?? [];
-  // By its ends too: a wire from a host or an old file has an id of its own.
-  const same = (w: Wire) =>
-    (w.ends[0] === a && w.ends[1] === b) || (w.ends[0] === b && w.ends[1] === a);
-  if (existing.some((w) => w.id === id || same(w))) return { diagram: working, wireId: null };
-  const path = opts?.path && opts.path.length >= 2 ? normalizePath(opts.path) : null;
-  const wire: Wire = { id, ends: [a, b], ...(path && path.length > 2 ? { path } : {}) };
-  return { diagram: { ...working, wires: [...existing, wire] }, wireId: id };
+  return { on: resolve, diagram: () => working };
+}
+
+/**
+ * Wire `id` with its end `k` taken off and put on `to`. Null when there is
+ * nothing to do or it cannot end there: on its own other end, or where a wire
+ * joins the two already. Label and colour stay; the route is the router's
+ * again, since the old one ran elsewhere. Devices stay where `m` draws them,
+ * also those auto-layout placed by this very wire.
+ */
+export function withWireEnd(
+  d: DiagramFile,
+  m: InternalModel,
+  id: WireId,
+  k: 0 | 1,
+  to: WireEndSpec,
+): { diagram: DiagramFile; wireId: WireId } | null {
+  const wire = d.wires?.find((w) => w.id === id);
+  if (!wire) return null;
+  const [old, fixed] = [wire.ends[k], wire.ends[1 - k]];
+  if ('end' in to && (to.end === old || to.end === fixed)) return null;
+  if ('onWire' in to && (to.onWire === id || d.wires!.find((w) => w.id === to.onWire)?.ends.includes(fixed))) return null;
+  // A loose end put down elsewhere is the same loose end.
+  if ('junctionAt' in to && isLooseEnd(d, old)) {
+    const junctions = d.junctions!.map((j) => (j.id === old ? { ...j, layout: { at: to.junctionAt } } : j));
+    const { path: _path, route: _route, ...rest } = wire;
+    return { diagram: { ...d, junctions, wires: d.wires!.map((w) => (w.id === id ? rest : w)) }, wireId: id };
+  }
+  const land = landing(d);
+  const end = land.on(to);
+  const working = land.diagram();
+  const ends: [WireEnd, WireEnd] = k === 0 ? [end, fixed] : [fixed, end];
+  const same = (w: Wire) => w.id !== id && ends.every((e) => w.ends.includes(e));
+  if (working.wires!.some(same)) return null;
+  const { path: _path, route: _route, ...rest } = wire;
+  const next: Wire = { ...rest, id: wireIdFromEnds(...ends), ends };
+  // Another wire may still carry this id from ends it has since left.
+  if (working.wires!.some((w) => w.id === next.id && w.id !== id)) return null;
+  const wires = working.wires!.map((w) => (w.id === id ? next : w));
+  const junctions = pruneOrphanedJunctions(working.wires!, wires, working.junctions ?? []);
+  const layout = { ...(working.layout ?? {}) };
+  for (const e of [old, ...ends]) {
+    const owner = endOwner(e);
+    const at = m.layout.get(owner);
+    if (layout[owner] || !at) continue;
+    const { rot, mirror, scale } = at;
+    layout[owner] = {
+      at: [at.at[0], at.at[1]],
+      ...(rot ? { rot } : {}),
+      ...(mirror ? { mirror } : {}),
+      ...(scale && scale !== 1 ? { scale } : {}),
+    };
+  }
+  return { diagram: { ...working, layout, wires, junctions: junctions.length ? junctions : undefined }, wireId: next.id };
+}
+
+/** A joint only one wire ends on. */
+export function isLooseEnd(d: DiagramFile, end: WireEnd): boolean {
+  if (!d.junctions?.some((j) => j.id === end)) return false;
+  return (d.wires ?? []).filter((w) => w.ends.includes(end)).length === 1;
 }
 
 /** Concatenate two wire lists, dropping duplicates (by content-hash id). */
@@ -102,4 +172,26 @@ export function mergeWires(a: Wire[], b: Wire[]): Wire[] {
     out.push(w);
   }
   return out;
+}
+
+/** `d` with junction `id` gone and its wires ending on `target` instead. */
+export function withMergedJunction(d: DiagramFile, id: JunctionId, target: WireEnd): DiagramFile {
+  const all = d.wires ?? [];
+  const ids = new Set(all.filter((w) => !w.ends.includes(id)).map((w) => w.id));
+  const wires: Wire[] = [];
+  for (const w of all) {
+    if (!w.ends.includes(id)) {
+      wires.push(w);
+      continue;
+    }
+    const ends = w.ends.map((e) => (e === id ? target : e)) as [WireEnd, WireEnd];
+    if (ends[0] === ends[1]) continue;
+    const nid = wireIdFromEnds(ends[0], ends[1]);
+    if (ids.has(nid)) continue;
+    ids.add(nid);
+    // The old route ran to where the junction was; let the router redo it.
+    const { path: _path, route: _route, ...rest } = w;
+    wires.push({ ...rest, id: nid, ends });
+  }
+  return { ...d, wires, junctions: (d.junctions ?? []).filter((j) => j.id !== id) };
 }

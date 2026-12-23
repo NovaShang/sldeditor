@@ -46,7 +46,7 @@ import {
 import { placeWireLabels } from '../lib/wire-labels';
 import { inkClass } from '../lib/colors';
 import { useRuntime } from '../runtime/runtime-context';
-import { useWireRenders } from './live-routes';
+import { useLiveModel } from './live-routes';
 import { NameEditor } from './NameEditor';
 
 export function AnnotationLayer() {
@@ -161,7 +161,7 @@ export function AnnotationLayer() {
  *  own because it redraws at every step of a drag, and the device labels need
  *  not. */
 function WireLabels({ fontSize }: { fontSize: number }) {
-  const wireRenders = useWireRenders();
+  const { wireRenders } = useLiveModel();
   const wireLabels = useMemo(
     () => placeWireLabels(wireRenders, fontSize),
     [wireRenders, fontSize],
