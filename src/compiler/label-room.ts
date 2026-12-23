@@ -18,7 +18,7 @@
  */
 
 import type { CablePlace, DiagramFile, Element, ElementId, Wire, WireId } from '../model';
-import { elementLabelBoxes, labelLineHeight, labelTextWidth, labelLines, resolveLabelFontSize, type LabelBox } from '../lib/element-labels';
+import { elementLabelBoxes, LABEL_FONT_SIZE, labelLineHeight, labelTextWidth, labelLines, resolveLabelFontSize, type LabelBox } from '../lib/element-labels';
 import { givenParam, isParamPrinted } from '../lib/param-labels';
 import { placeWireLabels, WIRE_LABEL_OFFSET, wireTextBox, wrapWords, type PlacedWireLabelBlock } from '../lib/wire-labels';
 import { busNameBox, pinLabelFontSize, placeBusNames, placePinLabels } from '../lib/circuit-marks';
@@ -46,6 +46,35 @@ function printsNewParam(re: ResolvedElement): boolean {
       (f) => f.showOnCanvas === 'listed' && isParamPrinted(f, element) && givenParam(element.params, f.name) !== undefined,
     )
   );
+}
+
+/** Devices whose label ran into another label or symbol when it grew from the
+ *  usual size to `labelFontSize`. What touched before is the drawing's own. */
+function crowded(m: InternalModel, d: DiagramFile): Set<ElementId> {
+  const { labelMode = 'all', labelFontSize } = d.meta ?? {};
+  const fs = resolveLabelFontSize(labelFontSize);
+  const out = new Set<ElementId>();
+  if (fs <= LABEL_FONT_SIZE) return out;
+  const at = (size: number) => elementLabelBoxes(m, { labelMode, labelFontSize: size, sheets: d.sheets });
+  const [usual, now] = [at(LABEL_FONT_SIZE), at(fs)];
+  const symbols = [...m.elements.keys()].flatMap((id) => {
+    const b = symbolBox(m, id);
+    return b ? [[id, b] as const] : [];
+  });
+  /** Ink two texts may share and still read. */
+  const slack = 0.15 * fs;
+  const meet = (a: LabelBox | undefined, b: LabelBox | undefined) =>
+    !!a && !!b && Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) > slack && Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) > slack;
+  for (const [id, box] of now) {
+    const before = usual.get(id);
+    if (
+      [...now].some(([o, b]) => o !== id && meet(box, b) && !meet(before, usual.get(o))) ||
+      symbols.some(([o, b]) => o !== id && meet(box, b) && !meet(before, b))
+    ) {
+      out.add(id);
+    }
+  }
+  return out;
 }
 
 function symbolBox(m: InternalModel, id: ElementId): LabelBox | null {
@@ -473,16 +502,23 @@ export function settleLabels(
     return !!p && !!q && (p.rot !== q.rot || !p.mirror !== !q.mirror || (p.scale ?? 1) !== (q.scale ?? 1));
   };
 
+  // Labels made larger by the user make room for each other.
+  const pressed = labelFontSize !== wasMeta?.labelFontSize ? crowded(m, d) : new Set<ElementId>();
+
   /** Without the place found before: it was beside another shape. */
   const afresh = new Set<ElementId>();
   const devices: ElementId[] = [];
   for (const re of m.elements.values()) {
     const { id } = re.element;
+    const was = old.elements.get(id);
     if (labelMode !== 'all' || !printsNewParam(re)) {
-      if (re.element.labelPlace && !re.element.labelOffset && !re.element.labelHidden && labelMode === 'all') afresh.add(id);
+      if (re.element.labelOffset || re.element.labelHidden) continue;
+      // A place found for its size stays until size, shape or text change it.
+      const reshaped = turned(id) || (was && (was.element.kind !== re.element.kind || printsNewParam(was)));
+      if (re.element.labelPlace && labelMode === 'all' && (all || reshaped)) afresh.add(id);
+      if (pressed.has(id)) devices.push(id);
       continue;
     }
-    const was = old.elements.get(id);
     if (all || turned(id) || (was && was.element.kind !== re.element.kind)) afresh.add(id);
     // A copy brings its place along.
     else if (!was ? re.element.labelPlace : text(was) === text(re) && printsNewParam(was) && (moves || pins(old, id) === pins(m, id))) continue;
