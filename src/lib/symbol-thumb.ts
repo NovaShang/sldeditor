@@ -41,7 +41,7 @@ function fit(entry: LibraryEntry, w: number, h: number): string {
 }
 
 function bodyBox(entry: LibraryEntry): [number, number, number, number] | null {
-  const ink = [...inkOf(entry), ...textCorners(entry.svg)];
+  const ink = placed(entry.svg, [...inkOf(entry), ...arcPoints(entry.svg), ...textCorners(entry.svg)]);
   const pins = entry.terminals;
   const onLead = ([x, y]: [number, number]) =>
     pins.some((p) =>
@@ -66,6 +66,44 @@ function bodyBox(entry: LibraryEntry): [number, number, number, number] | null {
     );
   }
   return [x0, y0, x1, y1];
+}
+
+/** Some symbols are mirrored as a whole by one group around everything. */
+function placed(svg: string, pts: [number, number][]): [number, number][] {
+  const m = /^<g transform="matrix\(([^)]*)\)">/.exec(svg)?.[1].trim().split(/[\s,]+/).map(Number);
+  if (m?.length !== 6) return pts;
+  const [a, b, c, d, e, f] = m;
+  return pts.map(([x, y]) => [a * x + c * y + e, b * x + d * y + f]);
+}
+
+const NUM = '(-?[\\d.]+)';
+const ARC = new RegExp(`M ${NUM} ${NUM} A ${NUM} ${NUM} 0 ([01]) ([01]) ${NUM} ${NUM}`, 'g');
+
+/** Points along the arcs (`inkOf` has their chords only). Every arc in the
+ *  library is an upright one written `M x y A rx ry 0 large sweep x y`. */
+function arcPoints(svg: string): [number, number][] {
+  const out: [number, number][] = [];
+  for (const m of svg.matchAll(ARC)) {
+    const [x0, y0, rx, ry, large, sweep, x1, y1] = m.slice(1).map(Number);
+    if (!rx || !ry) continue;
+    // On the unit circle: the centre lies beside the middle of the chord.
+    const [ax, ay, bx, by] = [x0 / rx, y0 / ry, x1 / rx, y1 / ry];
+    const half = Math.hypot(bx - ax, by - ay) / 2;
+    if (half === 0) continue;
+    const off = Math.sqrt(Math.max(0, 1 - half * half)) * (large === sweep ? -1 : 1);
+    const r = Math.max(1, half);
+    const cx = (ax + bx) / 2 - ((by - ay) / (2 * half)) * off;
+    const cy = (ay + by) / 2 + ((bx - ax) / (2 * half)) * off;
+    const from = Math.atan2(ay - cy, ax - cx);
+    let turn = Math.atan2(by - cy, bx - cx) - from;
+    if (sweep && turn < 0) turn += 2 * Math.PI;
+    if (!sweep && turn > 0) turn -= 2 * Math.PI;
+    for (let i = 0; i <= 16; i++) {
+      const t = from + (turn * i) / 16;
+      out.push([(cx + r * Math.cos(t)) * rx, (cy + r * Math.sin(t)) * ry]);
+    }
+  }
+  return out;
 }
 
 /** Roughly where the lettering is: a letter is about 0.6 em wide. */

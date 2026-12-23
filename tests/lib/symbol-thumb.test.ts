@@ -20,6 +20,18 @@ describe('library pictures', () => {
       expect(h, e.id).toBeGreaterThan(0);
     }
   });
+
+  it('take in arcs, and symbols mirrored as a whole', () => {
+    // A three-quarter circle of radius 30 around (-30, -30).
+    const [x, y, w, h] = box('shunt-reactor');
+    expect(x).toBeLessThan(-60);
+    expect(x + w).toBeGreaterThan(0);
+    expect(y).toBeLessThan(-60);
+    expect(y + h).toBeGreaterThan(0);
+    // The outgoing lines of a panelboard are at its foot.
+    const board = box('panelboard');
+    expect(board[1] + board[3]).toBeGreaterThan(-1);
+  });
 });
 
 it('the library begins with sources and breakers, bus ducts come last', () => {

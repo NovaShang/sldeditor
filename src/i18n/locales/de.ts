@@ -421,7 +421,7 @@ export const ui: UiTable = {
   'tool.redoHint': 'Letzte rückgängig gemachte Änderung wiederherstellen',
 
   'layout.label': 'Layout',
-  'layout.hint': 'Gesamtes Diagramm oder nur die Auswahl automatisch anordnen, Lücken auffüllen',
+  'layout.hint': 'Die ganze Zeichnung oder nur die Auswahl automatisch anordnen, Lücken auffüllen',
   'layout.allAuto': 'Alles automatisch anordnen',
   'layout.selAuto': 'Auswahl automatisch anordnen',
   'layout.allFill': 'Nicht platzierte auffüllen',
