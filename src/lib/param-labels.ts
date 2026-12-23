@@ -79,10 +79,14 @@ export function isPrintedAnew(field: LibraryParamField, v: ParamValue | undefine
 }
 
 /** The label lines of an object's params, in the order they are declared. */
-export function paramLines(fields: readonly LibraryParamField[], host: ParamHost): string[] {
+export const paramLines = (fields: readonly LibraryParamField[], host: ParamHost): string[] =>
+  printedParams(fields, host).map((p) => p.text);
+
+/** The same lines, each with the name of its param. */
+export function printedParams(fields: readonly LibraryParamField[], host: ParamHost): { name: string; text: string }[] {
   const { params } = host;
   if (!params) return [];
-  const lines: string[] = [];
+  const lines: { name: string; text: string }[] = [];
   for (const p of fields) {
     if (!isParamPrinted(p, host)) continue;
     const v = givenParam(params, p.name);
@@ -92,7 +96,8 @@ export function paramLines(fields: readonly LibraryParamField[], host: ParamHost
     if (p.prefixes && givenParam(params, p.prefixes) !== undefined) continue;
     const front = fields.find((q) => q.prefixes === p.name && q.showOnCanvas);
     const prefix = front && givenParam(params, front.name);
-    lines.push(prefix !== undefined ? `${prefix}${v}` : paramText(p, v, p.showOnCanvas === true && !host.labelParams?.includes(p.name)));
+    const text = prefix !== undefined ? `${prefix}${v}` : paramText(p, v, p.showOnCanvas === true && !host.labelParams?.includes(p.name));
+    lines.push({ name: p.name, text });
   }
   return lines;
 }

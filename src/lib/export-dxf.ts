@@ -26,6 +26,12 @@
  *
  *   drawing sheet   → POLYLINE borders + LINE grid + TEXT (layer SHEETS)
  *
+ * With `blocks: true` a symbol is not loose lines but one INSERT of a BLOCK per
+ * kind, and its label lines are attributes of that INSERT (NAME, then one tag
+ * per rating). Values the label leaves out come along as invisible attributes.
+ * Inside a block everything is on layer 0 with colour BYBLOCK, so the symbol
+ * follows the layer and colour of its INSERT.
+ *
  * Y is flipped to CAD convention (Y up). 4 layers: WIRES, ELEMENTS, LABELS,
  * ANNOTATIONS — plus SHEETS, declared only when the drawing has sheets, so a
  * sheet-less file is byte-for-byte what it was before sheets existed.
@@ -42,6 +48,7 @@ import { saveFile } from './file-saver';
 import {
   transformPoint,
   type InternalModel,
+  type ResolvedElement,
   type ResolvedPlacement,
 } from '../compiler';
 import {
@@ -50,6 +57,7 @@ import {
   type EllipseAnnotation,
   type EnclosureAnnotation,
   type LabelMode,
+  type LibraryEntry,
   type LineAnnotation,
   type RectAnnotation,
   type TableAnnotation,
@@ -84,9 +92,12 @@ import {
   labelLineHeight,
   labelLines,
   labelOffsetOf,
+  nameLines,
   placeLabel,
   resolveLabelFontSize,
 } from './element-labels';
+import { formatParamValue } from './power-units';
+import { givenParam, printedParams } from './param-labels';
 import { placeWireTexts } from './wire-labels';
 
 export interface DxfExportOptions {
@@ -112,8 +123,13 @@ export interface DxfExportOptions {
   /** Keep only what lies within this world rect (one sheet). See the file
    *  header for what "within" means. */
   region?: ExportRegion;
+  /** Write each symbol as a block reference with attributes. Default false:
+   *  loose lines and texts. */
+  blocks?: boolean;
 }
 
+/** The layer of block content: it takes the layer of what it is inserted on. */
+const LAYER_0 = '0';
 const LAYER_WIRES = 'WIRES';
 const LAYER_ELEMENTS = 'ELEMENTS';
 const LAYER_LABELS = 'LABELS';
@@ -146,6 +162,7 @@ export function buildExportDxf(
 
   w.header(opts.title);
   w.tables([
+    ...(opts.blocks ? [{ name: LAYER_0, color: 7 }] : []),
     { name: LAYER_WIRES, color: 7 },
     { name: LAYER_ELEMENTS, color: 7 },
     { name: LAYER_LABELS, color: 8 },
@@ -155,6 +172,22 @@ export function buildExportDxf(
       ? [{ name: LAYER_ENCLOSURES, color: 7 }]
       : []),
   ]);
+
+  const keptElements = new Set<string>();
+  for (const re of model.elements.values()) {
+    const place = model.layout.get(re.element.id);
+    if (!place || !re.libraryDef) continue;
+    if (keep(symbolBox(re.libraryDef.viewBox, place))) keptElements.add(re.element.id);
+  }
+  const mode: LabelMode = opts.labelMode ?? 'all';
+  const labelFs = resolveLabelFontSize(opts.labelFontSize);
+  // Off-page connectors' "→ n/N", as on the canvas.
+  const sheetRefs =
+    mode === 'off' ? new Map<string, string>() : continuationSheetRefs(model.elements.values(), model.layout, sheets);
+  const symbols = opts.blocks
+    ? new SymbolBlocks([...model.elements.values()].filter((re) => keptElements.has(re.element.id)), model, mode, labelFs, sheetRefs)
+    : null;
+  symbols?.define(w);
   w.beginEntities();
 
   // Sheets first — they sit beneath the drawing on the canvas. Numbering
@@ -177,7 +210,7 @@ export function buildExportDxf(
       w.line(LAYER_SHEETS, worldToDxf([l.x1, l.y1]), worldToDxf([l.x2, l.y2]));
     }
     for (const t of p.texts) {
-      w.text(LAYER_SHEETS, worldToDxf([t.x, t.y]), t.text, t.size, 0, false);
+      w.text(LAYER_SHEETS, worldToDxf([t.x, t.y]), t.text, t.size, 0, false, t.anchor);
     }
   });
 
@@ -187,13 +220,6 @@ export function buildExportDxf(
   for (const [id, r] of model.wireRenders) {
     if (keep(pointsBox(r.path))) keptWires.add(id);
   }
-  const keptElements = new Set<string>();
-  for (const re of model.elements.values()) {
-    const place = model.layout.get(re.element.id);
-    if (!place || !re.libraryDef) continue;
-    if (keep(symbolBox(re.libraryDef.viewBox, place))) keptElements.add(re.element.id);
-  }
-
   // Wires (already in world coordinates).
   for (const [id, r] of model.wireRenders) {
     if (r.path.length < 2 || !keptWires.has(id)) continue;
@@ -248,41 +274,20 @@ export function buildExportDxf(
     const lib = re.libraryDef;
     if (!place || !lib || !keptElements.has(re.element.id)) continue;
     w.setColor(dxfColor(re.element.color));
-    emitLibrarySvg(w, lib.svg, place);
+    if (symbols) symbols.insert(w, re, place);
+    else emitLibrarySvg(w, lib.svg, place);
   }
   w.setColor(undefined);
 
   // Element structural labels (ID + showOnCanvas params).
-  const mode: LabelMode = opts.labelMode ?? 'all';
-  const labelFs = resolveLabelFontSize(opts.labelFontSize);
-  const lineHeight = labelLineHeight(labelFs);
   if (mode !== 'off') {
-    // Off-page connectors' "→ n/N", as on the canvas.
-    const sheetRefs = continuationSheetRefs(model.elements.values(), model.layout, sheets);
-    for (const re of model.elements.values()) {
+    for (const re of symbols ? [] : model.elements.values()) {
       const place = model.layout.get(re.element.id);
       if (!place || !re.libraryDef || !keptElements.has(re.element.id)) continue;
       const lines = labelLines(re, mode, sheetRefs.get(re.element.id));
       if (lines.length === 0) continue;
-      const anchor = re.libraryDef.label ?? fallbackAnchor(re.libraryDef, labelFs);
-      const {
-        world: [ax, ay],
-        textAnchor,
-        dy,
-      } = placeLabel(
-        anchor,
-        re.libraryDef,
-        place,
-        lines.length,
-        labelFs,
-        labelOffsetOf(re.element),
-      );
-      // Lines stack downward in screen-space → upward separation in DXF Y-up
-      // becomes negative spacing on the screen-Y, i.e. positive when flipped.
-      for (let i = 0; i < lines.length; i++) {
-        const [x, y] = worldToDxf([ax, ay + dy + i * lineHeight]);
-        w.text(LAYER_LABELS, [x, y], lines[i], labelFs, 0, false, textAnchor);
-      }
+      const label = labelSpots(re.libraryDef, re.element, place, lines.length, labelFs);
+      label.spots.forEach((p, i) => w.text(LAYER_LABELS, p, lines[i], labelFs, 0, false, label.halign));
     }
     // Wire labels (phase designations etc.) — anchored mid-wire, matching
     // the canvas / SVG-export placement, and taking the wire's ink the way
@@ -483,6 +488,166 @@ export function buildExportDxf(
   return w.toString();
 }
 
+/** Where the lines of a device's label go. Lines stack downward on the screen,
+ *  so towards smaller y in the file. */
+function labelSpots(
+  lib: LibraryEntry,
+  element: Parameters<typeof labelOffsetOf>[0],
+  place: ResolvedPlacement,
+  count: number,
+  fs: number,
+): { spots: [number, number][]; halign: HAlign } {
+  const { world, textAnchor, dy } = placeLabel(
+    lib.label ?? fallbackAnchor(lib, fs), lib, place, count, fs, labelOffsetOf(element),
+  );
+  const lineHeight = labelLineHeight(fs);
+  return {
+    spots: Array.from({ length: count }, (_, i) => worldToDxf([world[0], world[1] + dy + i * lineHeight])),
+    halign: textAnchor,
+  };
+}
+
+// -----------------------------------------------------------------------------
+// Symbols as blocks
+// -----------------------------------------------------------------------------
+
+type HAlign = 'start' | 'middle' | 'end';
+interface Attribute {
+  tag: string;
+  value: string;
+  /** Not on the label: kept as data. */
+  hidden?: boolean;
+}
+interface Block {
+  name: string;
+  lib: LibraryEntry;
+  /** What is drawn into the block already; the INSERT adds the rest. */
+  rot: ResolvedPlacement['rot'];
+  mirror: boolean;
+  tags: Map<string, { hidden: boolean }>;
+}
+
+/** `ratedCurrent` → RATED_CURRENT. Tags and R12 block names take only these signs. */
+const cadName = (s: string): string =>
+  s.replace(/([a-z\d])([A-Z])/g, '$1_$2').replace(/[^A-Za-z\d]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase();
+/** The longest name R12 reads. */
+const MAX_NAME = 31;
+
+/** A CAD program mirrors text along with its block, and turns it upside down;
+ *  the drawing does neither (`symbol-text.ts`). A symbol with text in it is
+ *  therefore a block of its own for each of these. */
+function drawnIn(lib: LibraryEntry, place: ResolvedPlacement): { rot: ResolvedPlacement['rot']; mirror: boolean } {
+  if (!/<text\b/.test(lib.svg)) return { rot: 0, mirror: false };
+  return { rot: symbolTextUpsideDown(place.rot) ? place.rot : 0, mirror: !!place.mirror };
+}
+
+class SymbolBlocks {
+  private blocks = new Map<string, Block>();
+  private readonly mode: LabelMode;
+  private readonly labelFs: number;
+  private readonly sheetRefs: ReadonlyMap<string, string>;
+
+  constructor(
+    elements: ResolvedElement[],
+    model: InternalModel,
+    mode: LabelMode,
+    labelFs: number,
+    sheetRefs: ReadonlyMap<string, string>,
+  ) {
+    this.mode = mode;
+    this.labelFs = labelFs;
+    this.sheetRefs = sheetRefs;
+    const names = new Set<string>();
+    for (const re of elements) {
+      const lib = re.libraryDef!;
+      const place = model.layout.get(re.element.id)!;
+      const { rot, mirror } = drawnIn(lib, place);
+      const key = this.key(re, place);
+      let block = this.blocks.get(key);
+      if (!block) {
+        const suffix = `${mirror ? '_M' : ''}${rot ? `_R${rot}` : ''}`;
+        const base = cadName(re.element.kind) || 'SYMBOL';
+        let name = '';
+        for (let n = 1; !name || names.has(name); n++) {
+          const end = `${suffix}${n > 1 ? `_${n}` : ''}`;
+          name = base.slice(0, MAX_NAME - end.length) + end;
+        }
+        names.add(name);
+        block = { name, lib, rot, mirror, tags: new Map() };
+        this.blocks.set(key, block);
+      }
+      for (const a of this.attributes(re)) {
+        const tag = block.tags.get(a.tag);
+        if (!tag) block.tags.set(a.tag, { hidden: !!a.hidden });
+        else if (!a.hidden) tag.hidden = false;
+      }
+    }
+  }
+
+  private key(re: ResolvedElement, place: ResolvedPlacement): string {
+    const { rot, mirror } = drawnIn(re.libraryDef!, place);
+    // The drawing of a kind can differ with the symbol standard.
+    return JSON.stringify([re.element.kind, rot, mirror, re.libraryDef!.svg]);
+  }
+
+  /** The label, line by line, then the values it does not show. */
+  private attributes(re: ResolvedElement): Attribute[] {
+    const fields = re.libraryDef!.params ?? [];
+    const shown = this.mode !== 'off' && !re.element.labelHidden;
+    const out: Attribute[] = nameLines(re.element.name, re.element.id).map((value, i) => ({
+      tag: i ? `NAME_${i + 1}` : 'NAME',
+      value,
+      hidden: !shown,
+    }));
+    const add = (name: string, value: string, hidden: boolean) => {
+      const tag = cadName(name).slice(0, MAX_NAME);
+      if (tag && value && !out.some((a) => a.tag === tag)) out.push({ tag, value, hidden });
+    };
+    for (const p of printedParams(fields, re.element)) add(p.name, p.text, !shown || this.mode !== 'all');
+    const ref = this.sheetRefs.get(re.element.id);
+    if (ref) add('SHEET_REF', ref, !shown || this.mode !== 'all');
+    for (const f of fields) {
+      const v = givenParam(re.element.params ?? {}, f.name);
+      if (v !== undefined) add(f.name, formatParamValue(v, f.unit), true);
+    }
+    return out;
+  }
+
+  define(w: DxfWriter): void {
+    w.beginBlocks();
+    for (const b of this.blocks.values()) {
+      w.beginBlock(b.name);
+      const place: ResolvedPlacement = { at: [0, 0], rot: b.rot, mirror: b.mirror };
+      emitLibrarySvg(w, b.lib.svg, place);
+      const tags = [...b.tags];
+      const { spots, halign } = labelSpots(b.lib, {}, place, tags.length, this.labelFs);
+      tags.forEach(([tag, { hidden }], i) => w.attdef(LAYER_LABELS, spots[i], tag, this.labelFs, halign, hidden));
+      w.endBlock();
+    }
+    w.endBlocks();
+  }
+
+  insert(w: DxfWriter, re: ResolvedElement, place: ResolvedPlacement): void {
+    const b = this.blocks.get(this.key(re, place))!;
+    const attributes = this.attributes(re);
+    const shown = attributes.filter((a) => !a.hidden);
+    const { spots, halign } = labelSpots(re.libraryDef!, re.element, place, Math.max(1, shown.length), this.labelFs);
+    // Turns are clockwise on the screen and counter-clockwise in the file.
+    w.insert(LAYER_ELEMENTS, b.name, worldToDxf(place.at), {
+      scale: place.scale ?? 1,
+      mirror: !!place.mirror && !b.mirror,
+      rotation: (360 - place.rot + b.rot) % 360,
+    });
+    const ink = w.setColor(undefined);
+    attributes.forEach((a) => {
+      const i = shown.indexOf(a);
+      w.attrib(LAYER_LABELS, spots[Math.max(0, i)], a.tag, a.value, this.labelFs, halign, !!a.hidden);
+    });
+    w.setColor(ink);
+    w.endInsert(LAYER_ELEMENTS);
+  }
+}
+
 export async function downloadDxf(
   model: InternalModel,
   filename = 'diagram.dxf',
@@ -500,10 +665,29 @@ export async function downloadDxf(
 // SVG fragment → DXF entities
 // -----------------------------------------------------------------------------
 
+type Matrix = [number, number, number, number, number, number];
+/** A placement, after the matrix of the SVG groups around what is drawn. */
+type Frame = ResolvedPlacement & { matrix?: Matrix };
+
+function withTransform(place: Frame, transform: string | null): Frame | null {
+  if (!transform) return place;
+  const n = /^\s*matrix\(([^)]*)\)\s*$/.exec(transform)?.[1].trim().split(/[\s,]+/).map(Number);
+  const move = /^\s*translate\(([^)]*)\)\s*$/.exec(transform)?.[1].trim().split(/[\s,]+/).map(Number);
+  const [a, b, c, d, e, f] = n?.length === 6 ? n : move ? [1, 0, 0, 1, move[0], move[1] ?? 0] : [NaN];
+  if (![a, b, c, d, e, f].every(Number.isFinite)) return null;
+  const [A, B, C, D, E, F] = place.matrix ?? [1, 0, 0, 1, 0, 0];
+  return {
+    ...place,
+    matrix: [A * a + C * b, B * a + D * b, A * c + C * d, B * c + D * d, A * e + C * f + E, B * e + D * f + F],
+  };
+}
+const frameScale = ({ scale = 1, matrix: m }: Frame): number =>
+  scale * (m ? Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) : 1);
+
 function emitLibrarySvg(
   w: DxfWriter,
   svg: string,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   // Wrap so DOMParser sees a single root element.
   const wrapped = `<svg xmlns="http://www.w3.org/2000/svg">${svg}</svg>`;
@@ -516,18 +700,20 @@ function emitLibrarySvg(
 function emitChildren(
   w: DxfWriter,
   parent: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   for (const el of Array.from(parent.children)) {
     const tag = el.tagName.toLowerCase();
     switch (tag) {
       case 'g':
         // A plain grouping wrapper (document-defined symbols commonly put
-        // their whole drawing in one to share stroke/fill). A transformed
-        // group would need its matrix threaded through every emitter; the
-        // shipped library has none, so those are still skipped rather than
-        // exported in the wrong place.
-        if (!el.hasAttribute('transform')) emitChildren(w, el, place);
+        // their whole drawing in one to share stroke/fill), or one with a
+        // matrix, as some of the shipped symbols have. Other transforms are
+        // left out rather than drawn in the wrong place.
+        {
+          const inner = withTransform(place, el.getAttribute('transform'));
+          if (inner) emitChildren(w, el, inner);
+        }
         break;
       case 'line':
         emitLine(w, el, place);
@@ -562,7 +748,7 @@ function emitChildren(
 function emitLine(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const x1 = numAttr(el, 'x1');
   const y1 = numAttr(el, 'y1');
@@ -570,25 +756,25 @@ function emitLine(
   const y2 = numAttr(el, 'y2');
   const a = worldToDxf(localToWorld([x1, y1], place));
   const b = worldToDxf(localToWorld([x2, y2], place));
-  w.line(LAYER_ELEMENTS, a, b);
+  w.line(w.symbolLayer, a, b);
 }
 
 function emitPoly(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
   closed: boolean,
 ): void {
   const pts = parsePoints(el.getAttribute('points') ?? '');
   if (pts.length < 2) return;
   const out = pts.map((p) => worldToDxf(localToWorld(p, place)));
-  w.polyline(LAYER_ELEMENTS, out, closed);
+  w.polyline(w.symbolLayer, out, closed);
 }
 
 function emitRect(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const x = numAttr(el, 'x');
   const y = numAttr(el, 'y');
@@ -601,25 +787,25 @@ function emitRect(
     [x, y + hh],
   ];
   const out = corners.map((p) => worldToDxf(localToWorld(p, place)));
-  w.polyline(LAYER_ELEMENTS, out, true);
+  w.polyline(w.symbolLayer, out, true);
 }
 
 function emitCircle(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const cx = numAttr(el, 'cx');
   const cy = numAttr(el, 'cy');
   const r = numAttr(el, 'r');
   const center = worldToDxf(localToWorld([cx, cy], place));
-  w.circle(LAYER_ELEMENTS, center, r * (place.scale ?? 1));
+  w.circle(w.symbolLayer, center, r * frameScale(place));
 }
 
 function emitEllipse(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const cx = numAttr(el, 'cx');
   const cy = numAttr(el, 'cy');
@@ -637,10 +823,10 @@ function emitCircleRaw(
   cx: number,
   cy: number,
   r: number,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const center = worldToDxf(localToWorld([cx, cy], place));
-  w.circle(LAYER_ELEMENTS, center, r * (place.scale ?? 1));
+  w.circle(w.symbolLayer, center, r * frameScale(place));
 }
 
 function sampleEllipse(
@@ -649,7 +835,7 @@ function sampleEllipse(
   cy: number,
   rx: number,
   ry: number,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const pts: [number, number][] = [];
   for (let i = 0; i < ELLIPSE_SAMPLES; i++) {
@@ -660,13 +846,13 @@ function sampleEllipse(
       ),
     );
   }
-  w.polyline(LAYER_ELEMENTS, pts, true);
+  w.polyline(w.symbolLayer, pts, true);
 }
 
 function emitText(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const x = numAttr(el, 'x');
   const y = numAttr(el, 'y');
@@ -684,7 +870,7 @@ function emitText(
   // (`uprightSymbolText`): the anchor point mirrors with the symbol, the
   // justification swaps so the text occupies the mirrored box, and the
   // glyphs are NOT written backwards (no group-71 flag).
-  // Unmirrored text keeps its historical left justification: single-line
+  // Unmirrored loose text keeps its historical left justification: single-line
   // DXF output is pinned byte-for-byte (tests/lib/sld-export-identity).
   const swap = { start: 'end', end: 'start', middle: 'middle' } as const;
   if (symbolTextUpsideDown(place.rot)) {
@@ -693,13 +879,13 @@ function emitText(
     // anchor and hangs below it, so the text is top-aligned there and its
     // justification swapped — unless a mirror already swapped it back.
     const halign = place.mirror ? anchor : swap[anchor];
-    w.text(LAYER_ELEMENTS, p, txt, fs * (place.scale ?? 1), 0, false, halign, 'top');
+    w.text(w.symbolLayer, p, txt, fs * frameScale(place), 0, false, halign, 'top');
     return;
   }
-  const halign = place.mirror ? swap[anchor] : 'start';
+  const halign = place.mirror ? swap[anchor] : w.inBlock ? anchor : 'start';
   // place.rot is CCW in math frame (see transforms.ts); after flipping Y we
   // are in DXF's CCW frame, so the same numeric angle maps directly.
-  w.text(LAYER_ELEMENTS, p, txt, fs * (place.scale ?? 1), place.rot, false, halign);
+  w.text(w.symbolLayer, p, txt, fs * frameScale(place), place.rot, false, halign);
 }
 
 // -----------------------------------------------------------------------------
@@ -709,7 +895,7 @@ function emitText(
 function emitPath(
   w: DxfWriter,
   el: Element,
-  place: ResolvedPlacement,
+  place: Frame,
 ): void {
   const d = el.getAttribute('d') ?? '';
   const cmds = tokenizePath(d);
@@ -720,7 +906,7 @@ function emitPath(
   const flush = () => {
     if (buffer.length >= 2) {
       w.polyline(
-        LAYER_ELEMENTS,
+        w.symbolLayer,
         buffer.map((p) => worldToDxf(localToWorld(p, place))),
         false,
       );
@@ -860,9 +1046,13 @@ function arcEndpointToCenter(
 
 function localToWorld(
   local: [number, number],
-  place: ResolvedPlacement,
+  place: Frame,
 ): [number, number] {
-  return transformPoint(local, place);
+  const m = place.matrix;
+  const p: [number, number] = m
+    ? [m[0] * local[0] + m[2] * local[1] + m[4], m[1] * local[0] + m[3] * local[1] + m[5]]
+    : local;
+  return transformPoint(p, place);
 }
 
 type Box = { minX: number; minY: number; maxX: number; maxY: number };
@@ -934,6 +1124,11 @@ class DxfWriter {
 
   private track(x: number, y: number): void {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (this.box) {
+      const b = this.box;
+      [b.minX, b.maxX, b.minY, b.maxY] = [Math.min(b.minX, x), Math.max(b.maxX, x), Math.min(b.minY, y), Math.max(b.maxY, y)];
+      return;
+    }
     if (x < this.minX) this.minX = x;
     if (x > this.maxX) this.maxX = x;
     if (y < this.minY) this.minY = y;
@@ -1053,14 +1248,136 @@ class DxfWriter {
    */
   private currentColor: number | undefined;
 
-  setColor(aci: number | undefined): void {
+  /** Returns the colour it replaces. */
+  setColor(aci: number | undefined): number | undefined {
+    const was = this.currentColor;
     this.currentColor = aci;
+    return was;
   }
 
   /** Emit the colour override, if any. Called right after the layer code,
    *  which is where readers expect group 62 on an entity. */
   private color(): void {
     if (this.currentColor !== undefined) this.g(62, this.currentColor);
+  }
+
+  // --- blocks ---
+
+  /** Content of a block has no place in the drawing yet: its extents count
+   *  where it is inserted. */
+  private box: Box | null = null;
+  private blockBoxes = new Map<string, Box>();
+
+  get inBlock(): boolean {
+    return this.box !== null;
+  }
+  get symbolLayer(): string {
+    return this.inBlock ? LAYER_0 : LAYER_ELEMENTS;
+  }
+
+  beginBlocks(): void {
+    this.g(0, 'SECTION');
+    this.g(2, 'BLOCKS');
+  }
+  endBlocks(): void {
+    this.g(0, 'ENDSEC');
+  }
+
+  beginBlock(name: string): void {
+    this.g(0, 'BLOCK');
+    this.g(8, LAYER_0);
+    this.g(2, name);
+    this.g(70, 2); // it has attributes
+    this.g(10, 0);
+    this.g(20, 0);
+    this.g(30, 0);
+    this.g(3, name);
+    this.g(1, '');
+    this.box = pointsBox([]);
+    this.blockBoxes.set(name, this.box);
+    this.setColor(0); // BYBLOCK
+  }
+  endBlock(): void {
+    this.setColor(undefined);
+    this.box = null;
+    this.g(0, 'ENDBLK');
+    this.g(8, LAYER_0);
+  }
+
+  /** Followed by its attributes and `endInsert`. */
+  insert(
+    layer: string,
+    name: string,
+    at: [number, number],
+    { scale, mirror, rotation }: { scale: number; mirror: boolean; rotation: number },
+  ): void {
+    this.g(0, 'INSERT');
+    this.g(8, layer);
+    this.color();
+    this.g(66, 1);
+    this.g(2, name);
+    this.g(10, at[0]);
+    this.g(20, at[1]);
+    this.g(30, 0);
+    this.g(41, mirror ? -scale : scale);
+    this.g(42, scale);
+    this.g(43, scale);
+    this.g(50, rotation);
+    const b = this.blockBoxes.get(name);
+    if (!b || !Number.isFinite(b.minX)) return;
+    const turn = (rotation * Math.PI) / 180;
+    const [cos, sin] = [Math.round(Math.cos(turn)), Math.round(Math.sin(turn))];
+    for (const x of [b.minX, b.maxX]) {
+      for (const y of [b.minY, b.maxY]) {
+        const [sx, sy] = [x * (mirror ? -scale : scale), y * scale];
+        this.track(at[0] + sx * cos - sy * sin, at[1] + sx * sin + sy * cos);
+      }
+    }
+  }
+  endInsert(layer: string): void {
+    this.g(0, 'SEQEND');
+    this.g(8, layer);
+  }
+
+  attdef(layer: string, p: [number, number], tag: string, height: number, halign: HAlign, hidden: boolean): void {
+    const ink = this.setColor(undefined);
+    this.attribute('ATTDEF', layer, p, tag, '', height, halign, hidden);
+    this.setColor(ink);
+  }
+  attrib(layer: string, p: [number, number], tag: string, value: string, height: number, halign: HAlign, hidden: boolean): void {
+    this.attribute('ATTRIB', layer, p, tag, value, height, halign, hidden);
+    if (hidden) return;
+    this.track(p[0], p[1]);
+    this.track(p[0], p[1] + height);
+  }
+  private attribute(
+    type: 'ATTDEF' | 'ATTRIB',
+    layer: string,
+    p: [number, number],
+    tag: string,
+    value: string,
+    height: number,
+    halign: HAlign,
+    hidden: boolean,
+  ): void {
+    this.g(0, type);
+    this.g(8, layer);
+    this.color();
+    this.g(10, p[0]);
+    this.g(20, p[1]);
+    this.g(30, 0);
+    this.g(40, height);
+    this.g(1, sanitizeText(value));
+    if (type === 'ATTDEF') this.g(3, tag);
+    this.g(2, tag);
+    this.g(70, hidden ? 1 : 0);
+    if (CJK.test(value)) this.g(7, STYLE_CJK);
+    if (halign !== 'start') {
+      this.g(72, halign === 'middle' ? 1 : 2);
+      this.g(11, p[0]);
+      this.g(21, p[1]);
+      this.g(31, 0);
+    }
   }
 
   line(layer: string, p1: [number, number], p2: [number, number]): void {
