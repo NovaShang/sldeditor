@@ -210,7 +210,18 @@ export function sheetPrimitives(
     const y = ty + i * rh;
     row.forEach((f, j) => {
       const c = j * 2;
-      texts.push({ x: colX[c] + pad, y: y + rh / 2 + valueSize * 0.35, text: caption(f), size: labelSize, role: 'label' });
+      const name = caption(f);
+      // The document's own captions can be any length.
+      const said = shared?.fit && shared.labels?.[f] ? layoutCellText(name, cols[c] - 2 * pad, rh, labelSize, { last: 0.82 }) : [{ text: name, size: labelSize }];
+      said.forEach((l, n) =>
+        texts.push({
+          x: colX[c] + pad,
+          y: y + rh / 2 + valueSize * 0.35 + (n - (said.length - 1) / 2) * l.size * 1.15,
+          text: l.text,
+          size: l.size,
+          role: 'label',
+        }),
+      );
       const w = (row.length === 1 ? tx + tw : colX[c + 2] ?? tx + tw) - colX[c + 1];
       cells.push({ field: f, x: colX[c + 1], y, w, h: rh });
       const v = value(f);

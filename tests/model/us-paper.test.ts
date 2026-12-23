@@ -135,6 +135,37 @@ describe('title block content', () => {
     expect(layoutCellText('北部泵站中压配电系统单线图及继电保护配置图第一部分', 40, 10.16, 3)).toHaveLength(2);
   });
 
+  it.each([
+    ['a sentence', '10 kV Distribution Substation with a really very long name that will not go on one line, because some people like long titles for drawings a lot'],
+    ['one word', 'Mittelspannungsschaltanlagenhauptverteilungsuebersichtsplan'.repeat(4)],
+    ['Chinese', '北部泵站中压配电系统单线图及继电保护配置图'.repeat(8)],
+    ['wide letters', 'W'.repeat(140)],
+    ['short', 'Main board'],
+  ])('never leaves its cell: %s', (_name, title) => {
+    for (const paper of PAPER_ORDER) {
+      for (const orientation of ['landscape', 'portrait'] as const) {
+        const p = sheetPrimitives(sheet({ paper, orientation, title }), { fit: true, company: title, labels: { title } }, LABELS, '1 / 1');
+        const { value } = titleBlockSize(paper);
+        for (const c of p.cells.filter((x) => x.field === 'title' || x.field === 'company')) {
+          const inside = p.texts.filter((t) => t.role === 'value' && t.x >= c.x && t.x < c.x + c.w && t.y > c.y && t.y < c.y + c.h);
+          expect(inside.length, `${paper} ${c.field}`).toBeGreaterThan(0);
+          for (const t of inside) {
+            const w = textEms(t.text) * t.size;
+            const left = t.anchor === 'middle' ? t.x - w / 2 : t.x;
+            expect(left).toBeGreaterThanOrEqual(c.x);
+            expect(left + w).toBeLessThanOrEqual(c.x + c.w);
+            expect(t.y - 0.75 * t.size).toBeGreaterThanOrEqual(c.y);
+            expect(t.y + 0.22 * t.size).toBeLessThanOrEqual(c.y + c.h);
+            expect(t.size / UNITS_PER_MM).toBeGreaterThanOrEqual(0.6 * value - 1e-6);
+          }
+          const drawn = inside.map((t) => t.text).join('').replace(/\s/g, '');
+          const all = title.replace(/\s/g, '');
+          expect(drawn === all || (drawn.endsWith('…') && all.startsWith(drawn.slice(0, -1)))).toBe(true);
+        }
+      }
+    }
+  });
+
   it('leaves the text of a title block nobody has touched as it was', () => {
     const long = 'Medium-voltage distribution of the northern pumping station, second part';
     const values = (tb: object) => sheetPrimitives(sheet({ paper: 'a4', title: long }), tb, LABELS, '1 / 1').texts.filter((t) => long.startsWith(t.text));
