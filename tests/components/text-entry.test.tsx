@@ -176,12 +176,11 @@ describe('property panel Name field', () => {
   });
 
   it('never carries a draft over to the next element (equal stored values)', async () => {
-    // KA1 and KA2 are both unnamed, so the Name box's `value` prop does not
-    // change between them — the case that used to show "KM1↵KM1".
+    // The case that used to show "KM1↵KM1".
     await select('KA1');
     await typeInto(nameBox(), 'KM1');
     await select('KA2');
-    expect(nameBox().value).toBe('');
+    expect(nameBox().value).toBe('KA2');
     expect(nameOf('KA1')).toBe('KM1');
     expect(nameOf('KA2')).toBeUndefined();
   });

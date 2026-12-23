@@ -14,6 +14,7 @@
 import type { DiagramFile, Wire, WireId } from '../model';
 import { routesAround } from '../model/wire-routing';
 import { compile, redrawWires } from './compile';
+import { keepLabelParams } from './label-params';
 import type { InternalModel } from './internal-model';
 import {
   addRuns,
@@ -37,14 +38,24 @@ function unmarked(w: Wire): Wire {
 }
 
 const kept = new WeakMap<DiagramFile, DiagramFile>();
+const labelsKept = new WeakMap<DiagramFile, DiagramFile>();
 
 /**
  * The same drawing with the choice written down: it looks exactly as `d`
  * does, and what is added to it later is routed round obstacles. Hosts need
  * it only to put an older document in place of the open one through
  * `dispatch` (restoring a version); the editor's own edits do it themselves.
+ * Values that are in the document but not on the drawing are marked as well
+ * (`keepLabelParams`).
  */
 export function keepWireRoutes(d: DiagramFile, model?: InternalModel): DiagramFile {
+  const routed = routesKept(d, model);
+  let out = labelsKept.get(routed);
+  if (!out) labelsKept.set(routed, (out = keepLabelParams(routed)));
+  return out;
+}
+
+function routesKept(d: DiagramFile, model?: InternalModel): DiagramFile {
   if (routesAround(d)) return d;
   const known = kept.get(d);
   if (known) return known;

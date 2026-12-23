@@ -105,6 +105,9 @@ export interface WireRender {
   userEdited?: boolean;
   /** Display label carried over from `Wire.label` (phase designation etc.). */
   label?: string;
+  /** What `Wire.params` prints, on a line of its own after the label:
+   *  "YJV22 4×95 mm²". */
+  cable?: string;
   /** Ink colour carried over from `Wire.color`. Same pass-through as `label`:
    *  the canvas and the exporters both read the compiled model, so copying it
    *  here keeps them from disagreeing about a wire's colour. */

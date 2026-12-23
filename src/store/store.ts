@@ -21,6 +21,7 @@ import { persist } from 'zustand/middleware';
 import {
   compile,
   keepWireRoutes,
+  settleLabelParams,
   settleWires,
   withRerouted,
   type InternalModel,
@@ -66,7 +67,7 @@ import {
 } from './id-allocator';
 import { normalizePath } from '../model/wire-path';
 import { showEditedBus } from './bus-label';
-import { healSeries } from './series';
+import { cableOf, healSeries } from './series';
 import { annotationKind, clampSymbolScale } from '../model';
 import { numberWiresByPotential } from '../model/wire-numbers';
 import { isCircuitDiagram } from '../model/diagram-type';
@@ -519,7 +520,7 @@ export interface EditorState {
    * Patch a wire's decoration fields (label, colour). Route edits go through
    * `updateWirePath`; endpoints are immutable (delete + redraw instead).
    */
-  updateWire: (id: WireId, patch: Partial<Pick<Wire, 'label' | 'color'>>) => void;
+  updateWire: (id: WireId, patch: Partial<Pick<Wire, 'label' | 'color' | 'params' | 'labelParams'>>) => void;
   updateElement: (id: ElementId, patch: Partial<Element>) => void;
   /**
    * Swap an element to another kind of the same family (see
@@ -534,6 +535,8 @@ export interface EditorState {
    */
   setHealthDismissed: (issueId: string, dismissed: boolean) => void;
   updatePlacement: (id: ElementId, patch: Partial<Placement>) => void;
+  /** The same patch on several devices, in one undo step. */
+  updatePlacements: (ids: readonly ElementId[], patch: Partial<Placement>) => void;
   /**
    * Live placement change during a drag (the symbol-size grips): the canvas,
    * wires and labels follow every move, but nothing reaches the undo stack
@@ -845,7 +848,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     // came from a host that edits the document directly.
     const { diagram: next, internal: model } = seen.has(mutated)
       ? { diagram: mutated, internal: compile(mutated) }
-      : settleWires(diagram, internal, pruneStaleLayout(mutated));
+      : settleWires(diagram, internal, pruneStaleLayout(settleLabelParams(base, mutated)));
     opened(next);
     // A preview gesture still open (a size-grip drag) is closed here: what it
     // previewed so far becomes its own undo entry, and the drag — if it is
@@ -1081,11 +1084,13 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     }
     const sel = new Set(selection);
 
-    const elements = diagram.elements
+    // With what is not on the drawing marked so: a copy looks like the original.
+    const asDrawn = keepWireRoutes(diagram, internal);
+    const elements = asDrawn.elements
       .filter((e) => sel.has(e.id))
       .map((e) => userCopy(e));
 
-    const buses = (diagram.buses ?? [])
+    const buses = (asDrawn.buses ?? [])
       .filter((b) => sel.has(b.id))
       .map((b) => userCopy(b));
 
@@ -1121,7 +1126,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
     }
 
     // With their routing written down: a copy looks like the original.
-    const wires = (keepWireRoutes(diagram, internal).wires ?? [])
+    const wires = (asDrawn.wires ?? [])
       .filter((w) =>
         w.ends.every((e) => sel.has(endOwner(e))),
       )
@@ -1297,6 +1302,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
           id: wireIdFromEnds(ends[0], ends[1]),
           ends,
           ...(w.label ? { label: w.label } : {}),
+          ...cableOf(w),
           ...(w.route ? { route: w.route } : {}),
         };
       });
@@ -2105,6 +2111,12 @@ const createEditorState: StateCreator<EditorState> = (set, get) => ({
 
   updatePlacement: (id, patch) => {
     get().dispatch(placementMutator(id, patch, () => get().internal));
+  },
+
+  updatePlacements: (ids, patch) => {
+    get().dispatch((d) =>
+      ids.reduce((doc, id) => placementMutator(id, patch, () => get().internal)(doc), d),
+    );
   },
 
   previewPlacement: (id, patch) => {

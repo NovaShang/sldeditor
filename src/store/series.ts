@@ -124,9 +124,19 @@ export function orientedRoute(wire: Wire, m: InternalModel): Pt[] {
   return path;
 }
 
-/** Keep the decoration a conductor carries (phase label, colour). */
-function decoration(w: Wire | undefined): Pick<Wire, 'label' | 'color'> {
+/** The cable a wire stands for, for a wire made from it. */
+export function cableOf(w: Wire | undefined): Pick<Wire, 'params' | 'labelParams'> {
   return {
+    ...(w?.params ? { params: w.params } : {}),
+    ...(w?.labelParams ? { labelParams: w.labelParams } : {}),
+  };
+}
+
+/** What a conductor carries besides its ends and route: phase label, cable,
+ *  colour. */
+export function decoration(w: Wire | undefined): Pick<Wire, 'label' | 'params' | 'labelParams' | 'color'> {
+  return {
+    ...cableOf(w),
     ...(w?.label ? { label: w.label } : {}),
     ...(w?.color ? { color: w.color } : {}),
   };
@@ -297,6 +307,7 @@ export function healSeries(
         id,
         ends: [farA, farB],
         ...decoration(wa[0].label || wa[0].color ? wa[0] : wb[0]),
+        ...cableOf(wa[0].params ? wa[0] : wb[0]),
       };
       const auto = routeWire(healed, m)?.path;
       const straight = pole.a.at[pole.axis === 'v' ? 0 : 1] === pole.b.at[pole.axis === 'v' ? 0 : 1];

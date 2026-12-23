@@ -43,6 +43,23 @@
       "label": "变比",
       "type": "string",
       "showOnCanvas": true
+    },
+    {
+      "name": "uk",
+      "label": "阻抗电压",
+      "type": "number",
+      "unit": "%",
+      "showOnCanvas": "listed",
+      "format": "uk={}",
+      "ansi": {
+        "format": "{}Z"
+      }
+    },
+    {
+      "name": "vectorGroup",
+      "label": "联结组别",
+      "type": "string",
+      "showOnCanvas": "listed"
     }
   ],
   "label": {

@@ -27,6 +27,24 @@
       "type": "number",
       "unit": "kV",
       "showOnCanvas": true
+    },
+    {
+      "name": "In",
+      "label": "额定电流",
+      "type": "number",
+      "unit": "A",
+      "showOnCanvas": "listed"
+    },
+    {
+      "name": "Icw",
+      "label": "短时耐受电流",
+      "type": "number",
+      "unit": "kA",
+      "showOnCanvas": "listed",
+      "format": "Icw={}",
+      "ansi": {
+        "format": "{} SCCR"
+      }
     }
   ],
   "label": {

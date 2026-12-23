@@ -184,6 +184,23 @@ Types: `BusGeometry`, `ConnectivityNode`, `Diagnostic`, `InternalModel`, `Resolv
 
 ---
 
+### Params on the drawing
+
+A library entry declares its params (`LibraryEntry.params`), the `busbar` entry those of a `Bus`, `wireParams(standard)` those of a `Wire`. What prints beside the object:
+
+| `showOnCanvas` | Prints |
+|---|---|
+| `true` | whenever it has a value |
+| `'listed'` | when it has a value and the object names it in `labelParams` |
+| absent | never |
+
+Params declared since 0.52 are `'listed'`, so a file that already carried a value under the same name looks as it did. You rarely write `labelParams`: an edit through the store (`dispatch` included) lists every such param it fills in. Two cases need a host's help:
+
+- You **generate a whole document and load it as a file** or only render it: write `labelParams` yourself, e.g. `{ params: { uk: 6 }, labelParams: ['uk'] }`.
+- You **put an older version back through `dispatch`**: `keepWireRoutes(version)` keeps its labels as well as its lines.
+
+`LibraryParamField.ansi` holds the American wording of a label, used when `meta.symbolStandard` is `'ansi'`; `standard` marks a param offered on drawings of one standard only.
+
 ### Wire routing in older and generated documents
 
 A wire without a `path` is automatic. How it runs is written in the document, so every renderer agrees:
