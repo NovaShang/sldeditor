@@ -10,7 +10,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { SelectTool } from '../../src/canvas/tools/SelectTool';
 import type { ToolContext } from '../../src/canvas/tools/types';
 import { pinUnder } from '../../src/canvas/wire-drag';
-import type { DiagramFile } from '../../src/model';
+import { getWireTarget } from '../../src/canvas/wire-target-bus';
+import { targetBox } from '../../src/health/present';
+import type { DiagramFile, WireEnd } from '../../src/model';
 import { useEditorStore } from '../../src/store';
 
 type Pt = [number, number];
@@ -152,5 +154,61 @@ describe('a rail of a circuit diagram', () => {
     expect(S().diagram.buses![0].layout!.at).toEqual([200, 100]);
     expect(S().diagram.layout!.A.at).toEqual([100, 400]);
     expect(wires()).toEqual([]);
+  });
+});
+
+describe('a wire let go on a device beside its pins', () => {
+  const three = (w: [string, string][] = []) =>
+    doc({
+      elements: ['A', 'B', 'C'].map((id) => ({ id, kind: 'breaker' })),
+      layout: { A: { at: [100, 300] }, B: { at: [400, 300] }, C: { at: [700, 300] } },
+      wires: w.map((ends, i) => ({ id: `w${i}`, ends: ends as [WireEnd, WireEnd] })),
+    });
+  // Off the reach of its pins; the lower pin is nearer.
+  const inB: Pt = [400, 304];
+  const pull = (from: string, to: Pt) => {
+    const p = pin(from);
+    drag(p, [to[0] - p[0], to[1] - p[1]], dot(from));
+  };
+  beforeEach(() => {
+    scale = 4;
+  });
+
+  it('goes to the nearest pin, and says so before', () => {
+    S().setDiagram(three());
+    send('Down', pin('A.t2'), dot('A.t2'));
+    send('Move', inB);
+    expect(getWireTarget()).toMatchObject({ ref: 'B.t2', world: pin('B.t2') });
+    send('Up', inB);
+    expect(wires()).toEqual(['A.t2>B.t2']);
+  });
+  it('prefers a free pin', () => {
+    S().setDiagram(three([['C.t2', 'B.t2']]));
+    pull('A.t2', inB);
+    expect(wires()).toContain('A.t2>B.t1');
+  });
+  it('with none free goes to the nearest, but not to one it is joined to', () => {
+    S().setDiagram(three([['C.t2', 'B.t2'], ['C.t1', 'B.t1']]));
+    pull('A.t2', inB);
+    expect(wires()).toContain('A.t2>B.t2');
+    pull('A.t2', inB);
+    expect(wires()).toContain('A.t2>B.t1');
+  });
+  it('does not grab from outside', () => {
+    S().setDiagram(three());
+    const { maxX } = targetBox(S().internal, 'B')!;
+    pull('A.t2', [maxX + 1, 300]);
+    expect(wires()).toEqual(['A.t2>J1']);
+  });
+  it('draws nothing on the device it comes from', () => {
+    S().setDiagram(three());
+    pull('A.t2', [100, 300]);
+    expect(wires()).toEqual([]);
+    expect(S().past).toHaveLength(0);
+  });
+  it('the same for a loose end', () => {
+    S().setDiagram({ ...three([['A.t2', 'J1']]), junctions: [{ id: 'J1', layout: { at: [500, 500] } }] });
+    drag([500, 500], [inB[0] - 500, inB[1] - 500], tagged({ 'data-element-id': 'J1', 'data-junction-id': 'J1' }));
+    expect(wires()).toEqual(['A.t2>B.t2']);
   });
 });

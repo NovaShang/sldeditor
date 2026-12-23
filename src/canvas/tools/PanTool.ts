@@ -48,8 +48,6 @@ interface PanState {
   pointerId: number;
   startX: number;
   startY: number;
-  startTx: number;
-  startTy: number;
   startTarget: EventTarget | null;
   moved: boolean;
   /** If set, the gesture started on these selected elements — drag = move
@@ -77,8 +75,6 @@ export const PanTool: Tool = {
 
   onPointerDown(e, ctx) {
     if (e.button !== 0) return;
-    const vp = ctx.viewport.getViewport();
-
     // If the gesture starts on a currently-selected element, set up an
     // element drag so the same finger can move it instead of panning.
     // In read-only mode never arm the drag — every gesture just pans.
@@ -110,8 +106,6 @@ export const PanTool: Tool = {
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
-      startTx: vp.tx,
-      startTy: vp.ty,
       startTarget: e.target,
       moved: false,
       elementDrag,
@@ -193,7 +187,10 @@ export const PanTool: Tool = {
       previewDrop(ctx.hostEl, planMoved(pan.elementDrag.objects, [ddx, ddy]).drop);
       return;
     }
-    ctx.viewport.setViewport({ tx: pan.startTx + dx, ty: pan.startTy + dy });
+    // The pressed point of the drawing stays in the hand, zoomed meanwhile or not.
+    const { tx, ty, scale } = ctx.viewport.getViewport();
+    const [x, y] = ctx.viewport.screenToSvg(e.clientX, e.clientY);
+    ctx.viewport.setViewport({ tx: tx + (x - pan.startSvg[0]) * scale, ty: ty + (y - pan.startSvg[1]) * scale });
   },
 
   onPointerUp(e, ctx) {

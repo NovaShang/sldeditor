@@ -33,6 +33,7 @@ vi.hoisted(() => {
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ContextMenuHost } from '../../src/components/ContextMenu';
+import { trackGesture } from '../../src/canvas/gesture';
 import { RightPanel } from '../../src/components/RightPanel';
 import { getInspectorSheetTop } from '../../src/components/inspector-sheet';
 import { TierContext, type Tier } from '../../src/hooks/editor-tier';
@@ -105,6 +106,24 @@ describe('inspector on a phone', () => {
     expect(st().selection).toEqual([]);
     expect(host.querySelector('.ole-inspector-sheet')).toBeNull();
     expect(getInspectorSheetTop()).toBeNull();
+  });
+
+  it('opens when the press that selected is over, and an open one stays', () => {
+    coarse = true;
+    act(() => st().clearSelection());
+    render('mini');
+    const up = () => window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 3 }));
+    const press = (ids: string[]) => {
+      st().setSelection(ids);
+      trackGesture(new PointerEvent('pointerdown', { pointerId: 3 }), host, { cancel() {} });
+    };
+    act(() => press(['Q1']));
+    expect(host.querySelector('.ole-inspector-sheet')).toBeNull();
+    act(() => void up());
+    expect(host.querySelector('.ole-inspector-sheet')).not.toBeNull();
+    act(() => press(['Q1']));
+    expect(host.querySelector('.ole-inspector-sheet')).not.toBeNull();
+    act(() => void up());
   });
 
   it('stays the floating column on a desktop-width editor', () => {

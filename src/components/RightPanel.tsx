@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+import { isPressed, subscribePressed } from '../canvas/gesture';
 import { useCoarsePointer, usePhoneLandscape } from '../hooks/use-media-query';
-import { inspectorAsSheet, trackPointers } from './inspector-sheet';
+import { getInspectorSheetTop, inspectorAsSheet, trackPointers } from './inspector-sheet';
 import { InspectorSheet } from './InspectorSheet';
 import { libraryById } from '../element-library';
 import { atLeast, useEditorTier } from '../hooks/editor-tier';
@@ -41,6 +42,14 @@ export function RightPanel() {
       s.activeTool === 'wire' ||
       s.activeTool === 'busbar' ||
       s.activeTool === 'junction',
+  );
+
+  // The press that selects may go on as a drag: a sheet that is not open yet
+  // would come up over what is being dragged.
+  const held = useSyncExternalStore(
+    subscribePressed,
+    () => isPressed() && getInspectorSheetTop() === null,
+    () => false,
   );
 
   useEffect(() => trackPointers(), []);
@@ -113,6 +122,7 @@ export function RightPanel() {
   // Phones: a bottom sheet instead of a column over the canvas — the column
   // covered half the screen, usually including what was just tapped.
   if (asSheet) {
+    if (held) return null;
     return (
       <InspectorSheet
         title={title}

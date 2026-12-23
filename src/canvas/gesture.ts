@@ -15,7 +15,14 @@
  *   - Esc, `pointercancel`, a lost capture, the window losing focus and a
  *     mouse that comes back with no button held all cancel it. Cancelling
  *     leaves the drawing as it was before the press.
+ *
+ * The view can pan and zoom under a held pointer. The last move is then given
+ * again (`replayGesture`), so what is dragged stays under the pointer, and a
+ * release where the pointer already is changes nothing.
  */
+
+import { getViewportApi } from './viewport-bus';
+import type { ViewportApi } from './useViewport';
 
 export interface GestureHandlers {
   move?(e: PointerEvent): void;
@@ -29,15 +36,74 @@ interface ActiveGesture extends GestureHandlers {
   touch: boolean;
   /** Takes the pointer capture. Never a grip: grips unmount mid-drag. */
   host: Element;
+  /** The point of the drawing that was pressed. */
   start: [number, number];
+  /** Where the pointer is now. */
+  last: PointerEvent;
   dragging: boolean;
+  /** Its `move` is running. */
+  moving: boolean;
+  /** Its `move` is what moves the view (hand tool). */
+  movesView: boolean;
   dispose(): void;
 }
 
 /** Screen px the pointer travels before a press counts as a drag. */
 const DRAG_PX = 3;
 
+/** Screen px between the pointer and the point of the drawing it pressed. */
+export function travel(
+  viewport: Pick<ViewportApi, 'screenToSvg' | 'getViewport'>,
+  start: readonly [number, number],
+  e: PointerEvent,
+): number {
+  const [x, y] = viewport.screenToSvg(e.clientX, e.clientY);
+  return Math.hypot(x - start[0], y - start[1]) * viewport.getViewport().scale;
+}
+
+/** The screen itself, when there is no canvas (tests). */
+const SCREEN: Pick<ViewportApi, 'screenToSvg' | 'getViewport'> = {
+  screenToSvg: (x, y) => [x, y],
+  getViewport: () => ({ tx: 0, ty: 0, scale: 1 }),
+};
+const view = () => getViewportApi() ?? SCREEN;
+
 let active: ActiveGesture | null = null;
+const pressListeners = new Set<() => void>();
+
+/** True from the press to the release, moved or not. */
+export function isPressed(): boolean {
+  return active !== null;
+}
+
+/** Runs when a gesture has begun and when it has ended. */
+export function subscribePressed(fn: () => void): () => void {
+  pressListeners.add(fn);
+  return () => {
+    pressListeners.delete(fn);
+  };
+}
+
+/** The view has moved under the pointer: do its last move again. */
+export function replayGesture(): void {
+  const g = active;
+  if (!g) return;
+  if (g.moving) g.movesView = true;
+  if (g.movesView) return;
+  follow(g, g.last);
+  run(g, g.last);
+}
+
+function run(g: ActiveGesture, e: PointerEvent): void {
+  g.last = e;
+  g.moving = true;
+  try {
+    g.move?.(e);
+  } finally {
+    g.moving = false;
+  }
+}
+
 const listeners = new Set<(dragging: boolean) => void>();
 
 /** True once the pressed pointer has really moved. */
@@ -71,7 +137,7 @@ export function trackGesture(down: PointerEvent, host: Element, handlers: Gestur
       return;
     }
     follow(gesture, e);
-    gesture.move?.(e);
+    run(gesture, e);
   };
   const onUp = (e: PointerEvent) => {
     if (!mine(e)) return;
@@ -107,8 +173,11 @@ export function trackGesture(down: PointerEvent, host: Element, handlers: Gestur
     pointerId: down.pointerId,
     touch: down.pointerType === 'touch',
     host,
-    start: [down.clientX, down.clientY],
+    start: view().screenToSvg(down.clientX, down.clientY),
+    last: down,
     dragging: false,
+    moving: false,
+    movesView: false,
     dispose() {
       window.removeEventListener('pointermove', onMove, true);
       window.removeEventListener('pointerup', onUp, true);
@@ -125,6 +194,7 @@ export function trackGesture(down: PointerEvent, host: Element, handlers: Gestur
   window.addEventListener('lostpointercapture', onLostCapture, true);
   window.addEventListener('blur', onBlur);
   window.addEventListener('keydown', onKeyDown, true);
+  for (const l of pressListeners) l();
 }
 
 /** Cancel the gesture in progress. False when there is none. */
@@ -156,11 +226,12 @@ function release(g: ActiveGesture): void {
 
 function settle(g: ActiveGesture): void {
   if (g.dragging) for (const l of listeners) l(false);
+  for (const l of pressListeners) l();
 }
 
 function follow(g: ActiveGesture, e: PointerEvent, capture = true): void {
   if (g.dragging) return;
-  if (Math.hypot(e.clientX - g.start[0], e.clientY - g.start[1]) < DRAG_PX) return;
+  if (travel(view(), g.start, e) < DRAG_PX - 1e-6) return;
   g.dragging = true;
   if (capture) {
     try {
@@ -188,6 +259,8 @@ export function trackGrip(
 ): void {
   const host = down.currentTarget.closest<HTMLElement>('.ole-canvas-root');
   if (!host) return;
+  const viewport = view();
+  const start = viewport.screenToSvg(down.nativeEvent.clientX, down.nativeEvent.clientY);
   let before: string | null = null;
   const restore = () => {
     if (before !== null) host.style.cursor = before;
@@ -204,7 +277,7 @@ export function trackGrip(
     up(e) {
       restore();
       // Released in one flick: the grip still goes where the pointer went.
-      if (before === null && Math.hypot(e.clientX - down.nativeEvent.clientX, e.clientY - down.nativeEvent.clientY) >= DRAG_PX) {
+      if (before === null && travel(viewport, start, e) >= DRAG_PX - 1e-6) {
         handlers.move(e);
       }
       handlers.up(e);

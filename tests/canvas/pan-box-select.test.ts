@@ -37,7 +37,7 @@ let vp = { tx: 0, ty: 0, scale: 1 };
 function ctx(): ToolContext {
   return {
     viewport: {
-      screenToSvg: (cx: number, cy: number) => [cx, cy],
+      screenToSvg: (cx: number, cy: number) => [(cx - vp.tx) / vp.scale, (cy - vp.ty) / vp.scale],
       getViewport: () => ({ ...vp }),
       setViewport: (p: Partial<typeof vp>) => {
         vp = { ...vp, ...p };

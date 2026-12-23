@@ -65,7 +65,10 @@ const gestures = () => seen.filter((e) => e.kind === 'gesture').map((e) => e.too
 
 function ctx(): ToolContext {
   return {
-    viewport: { screenToSvg: (cx: number, cy: number) => [cx, cy] },
+    viewport: {
+      screenToSvg: (cx: number, cy: number) => [cx, cy],
+      getViewport: () => ({ tx: 0, ty: 0, scale: 1 }),
+    },
     hostEl: Object.assign(document.createElement('div'), {
       setPointerCapture() {},
       releasePointerCapture() {},

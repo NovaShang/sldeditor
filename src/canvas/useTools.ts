@@ -11,7 +11,7 @@ import { TOOLS } from './tools';
 import type { ToolContext } from './tools';
 import type { ViewportApi } from './useViewport';
 import { isInTextEntry } from '../lib/text-entry';
-import { cancelGesture, isGesturePointer, trackGesture } from './gesture';
+import { cancelGesture, isGesturePointer, isPressed, trackGesture } from './gesture';
 import { releasedOffCanvas } from './touch';
 import { isCoarsePointer } from '../hooks/use-media-query';
 
@@ -68,10 +68,17 @@ export function useTools(
       });
     };
     // Between gestures: the ghost of the place tool, the bus tool's cursor.
+    let hover: PointerEvent | null = null;
     const onMove = (e: PointerEvent) => {
+      hover = e;
       if (!isGesturePointer(e)) tool.onPointerMove?.(e, ctx);
     };
+    // The ghost stays under a pointer that is still while the view moves.
+    const offView = viewport.subscribe(() => {
+      if (hover && !isPressed()) tool.onPointerMove?.(hover, ctx);
+    });
     const onLeave = (e: PointerEvent) => {
+      hover = null;
       if (!isGesturePointer(e)) tool.onPointerLeave?.(e, ctx);
     };
     const onDbl = (e: MouseEvent) => {
@@ -85,6 +92,7 @@ export function useTools(
     host.addEventListener('dblclick', onDbl);
 
     return () => {
+      offView();
       host.removeEventListener('pointerdown', onDown);
       host.removeEventListener('pointermove', onMove);
       host.removeEventListener('pointerleave', onLeave);
