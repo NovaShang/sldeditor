@@ -18,7 +18,7 @@ const drawing = (more: object[] = [], wires: object[] = [], meta = {}) => ({
 }) as unknown as DiagramFile;
 const node = (e: WireEnd) => S().internal.terminalToNode.get(e);
 const joined = (...ends: WireEnd[]) => expect(new Set(ends.map(node)).size).toBe(1);
-const dotsTell = () => expect(passedDots(S().internal, S().diagram.wires)).toEqual([]);
+const dotsTell = () => expect(passedDots(S().internal)).toEqual([]);
 const oneStep = (before: DiagramFile) => {
   S().undo();
   expect(S().diagram).toEqual(before);
@@ -123,6 +123,6 @@ describe('a wire that comes to lie under a dot', () => {
   it('says nothing for a wire of the same net', () => {
     const d = under();
     d.wires!.push({ id: 'x', ends: ['N', 'W'] });
-    expect(passedDots(compile(d), d.wires)).toEqual([]);
+    expect(passedDots(compile(d))).toEqual([]);
   });
 });

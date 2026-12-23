@@ -16,6 +16,8 @@ import type { WireEndSpec } from '../store';
 import { isLooseEnd } from '../store/connect-wire';
 import { hostsOf, settle, wireAt, type Leaving } from '../store/crossing';
 import { endOwner } from '../store/group-move';
+import { Nets } from '../store/known-nets';
+import { mayGoOn } from '../store/touching-pins';
 import type { InternalModel } from '../compiler';
 import { roleOfPin, type TerminalRef, type Wire, type WireEnd, type WireId } from '../model';
 import { hitElement, hitTerminal, hitWire } from './hit-test';
@@ -464,6 +466,8 @@ export function junctionOnWire(jid: string, at: [number, number]): { onWire: Wir
   const spec = { onWire: near.wireId, at: [snap(near.at[0]), snap(near.at[1])] as [number, number] };
   const aimed = settle(diagram, internal, { ...spec, at: near.at }, { joint: jid });
   const to = 'end' in aimed.spec || aimed.through.length ? aimed : settle(diagram, internal, spec, { joint: jid });
+  // Two phases are not joined by pushing something about.
+  if (!mayGoOn(internal, diagram, jid, { onWire: near.wireId, at: to.at ?? spec.at })) return null;
   return { ...spec, at: to.at ?? spec.at, hosts: hostsOf(diagram, to) };
 }
 
@@ -486,12 +490,14 @@ export function junctionLanding(
 ): WireEnd | null {
   const m = useEditorStore.getState().internal;
   const own = m.terminalToNode.get(jid);
-  const sameNode = (end: WireEnd) => own !== undefined && m.terminalToNode.get(end) === own;
+  let nets: Nets | undefined;
+  const notThis = (end: WireEnd) =>
+    (own !== undefined && m.terminalToNode.get(end) === own) || !(nets ??= new Nets(m, useEditorStore.getState().diagram)).agree(jid, end);
   let best: WireEnd | null = null;
   let bestD = worldTol;
   const consider = (end: WireEnd, p: readonly [number, number]) => {
     const d = Math.hypot(p[0] - at[0], p[1] - at[1]);
-    if (d <= bestD && !sameNode(end)) {
+    if (d <= bestD && !notThis(end)) {
       bestD = d;
       best = end;
     }
@@ -515,5 +521,5 @@ export function junctionLanding(
   if (ending.length !== 1) return null;
   const [{ id, ends }] = ending;
   const pin = pinOfDevice(at, devicesAt(at), { from: ends[0] === jid ? ends[1] : ends[0], moves: id });
-  return pin && !sameNode(pin) ? pin : null;
+  return pin && !notThis(pin) ? pin : null;
 }

@@ -47,6 +47,7 @@ import { exportInk, PE_STRIPE } from './colors';
 import {
   CONNECTION_DOT_R,
   connectionDots,
+  wireLines,
   pinLabelFontSize,
   busNameBox,
   placeBusNames,
@@ -161,18 +162,20 @@ export function buildExportSvg(
   // a coloured wire overrides `stroke` on its own polyline, so an uncoloured
   // diagram emits exactly the markup it did before colours existed.
   out.push(`  <g fill="none" stroke="black" stroke-width="${sw(1)}">`);
-  for (const r of model.wireRenders.values()) {
+  for (const [id, lines] of wireLines(model)) {
+    const r = model.wireRenders.get(id)!;
     if (r.path.length < 2) continue;
-    // `drawn` carries the wire-crossing hops when the document has them.
-    const pts = (r.drawn ?? r.path).map(([px, py]) => `${px},${py}`).join(' ');
-    const ink = r.color ? ` stroke="${exportInk(r.color)}"` : '';
-    out.push(`    <polyline points="${pts}"${ink}/>`);
-    // PE (IEC 60445 green-yellow): yellow stripes over the green base, the
-    // way the conductor itself looks.
-    if (r.color === 'green-yellow') {
-      out.push(
-        `    <polyline points="${pts}" stroke="${PE_STRIPE.light}" stroke-dasharray="${PE_STRIPE_DASHARRAY}"/>`,
-      );
+    for (const line of lines) {
+      const pts = line.map(([px, py]) => `${px},${py}`).join(' ');
+      const ink = r.color ? ` stroke="${exportInk(r.color)}"` : '';
+      out.push(`    <polyline points="${pts}"${ink}/>`);
+      // PE (IEC 60445 green-yellow): yellow stripes over the green base, the
+      // way the conductor itself looks.
+      if (r.color === 'green-yellow') {
+        out.push(
+          `    <polyline points="${pts}" stroke="${PE_STRIPE.light}" stroke-dasharray="${PE_STRIPE_DASHARRAY}"/>`,
+        );
+      }
     }
   }
   out.push('  </g>');

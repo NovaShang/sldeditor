@@ -70,28 +70,29 @@ export function planMoved(
   // The pins need asking once per grid step, not once per pointer event.
   const key = `${by};${objects};${annotations.length}`;
   if (last?.on !== internal || last.key !== key) {
-    const plan = objects.some((id) => internal.elements.has(id))
+    const plan = objects.some((id) => internal.elements.has(id) || internal.buses.has(id))
       ? planTouchingPins(internal, applyMoves(diagram, internal, moving(by)), objects, {
           magnet: annotations.length === 0,
         })
       : { touches: [], shift: [0, 0] as Pt };
     last = { on: internal, key, plan };
   }
-  const { touches, shift } = last.plan;
+  const { touches, shift, cuts } = last.plan;
   // A lone device goes the last few units onto the pin.
   const deltas = moving([by[0] + shift[0], by[1] + shift[1]]);
   const drop: Drop = { deltas, annotations: new Map(annotations.map((id) => [id, by])) };
   if (
-    touches.some((t) => internal.junctions.has(t.other)) ||
+    cuts ||
+    touches.some((t) => t.through || !t.other || internal.junctions.has(t.other)) ||
     (touches.length > 0 && diagram.elements.some((e) => !diagram.layout?.[e.id]))
   ) {
-    // A loose wire end is taken up (the joint goes, the wire changes), or a
-    // neighbour that auto-layout placed is held where it is.
+    // A loose wire end is taken up (the joint goes, the wire changes), wires
+    // are cut, or a neighbour that auto-layout placed is held where it is.
     drop.edit = { key: `meets ${key}`, apply: (d) => applyDrop(d, internal, deltas, drop.annotations).diagram };
   } else if (touches.length > 0) {
-    drop.adds = touches.map(({ pin, other }) => ({ id: wireIdFromEnds(pin, other), ends: [pin, other] }));
+    drop.adds = touches.map(({ pin, other }) => ({ id: wireIdFromEnds(pin, other!), ends: [pin, other!] }));
   }
-  return { drop, touches: touches.map((t) => t.at) };
+  return { drop, touches: [...touches.map((t) => t.at), ...(cuts ?? []).flatMap((c) => [c.pinToStart.at, c.pinToEnd.at])] };
 }
 
 /** Commit a drag: move, connect the pins that now meet, show where. */

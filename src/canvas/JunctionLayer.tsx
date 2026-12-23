@@ -14,7 +14,8 @@
  * The wider transparent hit circle keeps every junction clickable regardless.
  */
 
-import { isLoneDot, showsDot } from '../lib/connection-dots';
+import { loneDots, showsDot } from '../lib/connection-dots';
+import { useMemo } from 'react';
 import { useCanvasStore } from '../store';
 
 const DOT_R = 2.5;
@@ -30,6 +31,8 @@ const WIRE_HANDLE_HIT_R = 8;
 
 export function JunctionLayer() {
   const junctions = useCanvasStore((s) => s.internal.junctions);
+  const internal = useCanvasStore((s) => s.internal);
+  const lone = useMemo(() => loneDots(internal), [internal]);
   const selection = useCanvasStore((s) => s.selection);
   const selectedNode = useCanvasStore((s) => s.selectedNode);
   const nodes = useCanvasStore((s) => s.internal.nodes);
@@ -55,7 +58,7 @@ export function JunctionLayer() {
             data-junction-id={junction.id}
             data-element-id={junction.id}
             data-node-id={nodeId}
-            data-solder={showsDot(degree) || isLoneDot(degree) ? 'true' : undefined}
+            data-solder={showsDot(degree) || lone.has(junction.id) ? 'true' : undefined}
             data-selected={selSet.has(junction.id) ? 'true' : undefined}
             data-node-related={nodeRelated.has(junction.id) ? 'true' : undefined}
             className="ole-junction"

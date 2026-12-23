@@ -96,6 +96,13 @@ export function withJunctionOnWire(
   };
 }
 
+/** `d` with the wires `wires` cut at `at`, where they then end on `end`. */
+export function withWiresCut(d: DiagramFile, m: InternalModel, wires: readonly WireId[], end: WireEnd, at: [number, number]): DiagramFile {
+  const land = landing(d, m);
+  for (const wire of wires) land.split(wire, end, at);
+  return land.diagram();
+}
+
 /** Turns specs into wire ends on a copy of `d`, making the joints they need. */
 function landing(d: DiagramFile, m?: InternalModel): {
   on(to: Landing): WireEnd;

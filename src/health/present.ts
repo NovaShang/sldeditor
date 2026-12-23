@@ -88,7 +88,7 @@ export function issueText(t: T, internal: InternalModel, issue: HealthIssue): st
       ? 'health.code.unwired-touching'
       : issue.code === 'wire-crosses' && d.own
         ? 'health.code.wire-crosses-own'
-        : issue.code === 'looks-joined' && issue.wire
+        : issue.code === 'looks-joined' && issue.wire && !d.from
           ? 'health.code.looks-joined-through'
           : `health.code.${issue.code}`;
   const main = t(key as LocaleKey, params);

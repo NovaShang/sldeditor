@@ -379,7 +379,7 @@ export function compile(diagram: DiagramFile): InternalModel {
   drawWires(validWires, m, diagram);
 
   // ---- 8. Wire-crossing hops (document setting; absent = off) ------------
-  if (diagram.meta?.wireHops === true) applyWireHops(m, diagram);
+  if (diagram.meta?.wireHops === true) applyWireHops(m);
 
   return m;
 }
@@ -533,6 +533,9 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile, s
     const cable = paramLines(fields, w).join(' ');
     return cable ? { cable } : {};
   };
+  m.wireNodes = new Map(validWires.map((w) => [w.id, m.terminalToNode.get(w.ends[0])!]));
+  if (diagram.meta?.wireHops === true) m.hops = true;
+  else delete m.hops;
   // One pass in document order: it is the drawing order.
   for (const w of validWires) {
     const kept = still?.get(w.id);
@@ -620,7 +623,7 @@ export function redrawWires(
   }
   const wires = rewire(m, diagram, model);
   drawWires(wires, m, diagram, still);
-  if (diagram.meta?.wireHops === true) applyWireHops(m, diagram);
+  if (diagram.meta?.wireHops === true) applyWireHops(m);
   return m;
 }
 
@@ -657,13 +660,14 @@ const isThere = (m: InternalModel, end: WireEnd) =>
   m.terminals.has(end as TerminalRef) || m.buses.has(end) || m.junctions.has(end);
 
 /** Give every hopping wire its `drawn` polyline (see `lib/wire-hops`). */
-function applyWireHops(m: InternalModel, diagram: DiagramFile): void {
+function applyWireHops(m: InternalModel): void {
   const runs = [...m.wireRenders.values()].map((r) => ({ id: r.wireId, path: r.path }));
   const dots = [...m.junctions.values()].map((j) => j.world);
   const hops: Map<string, Map<number, HopPoint[]>> = computeWireHops(runs, dots);
-  // Under a dot that a wire is not joined to it would look joined.
-  for (const { wireId, seg, at, lone, corner } of passedDots(m, diagram.wires)) {
-    if (lone || corner) continue;
+  // Under a dot that a wire is not joined to it would look joined. Where it
+  // cannot hop (`breaks`) `wireLines` breaks it.
+  for (const { wireId, seg, at, breaks } of passedDots(m)) {
+    if (breaks) continue;
     const bySeg = hops.get(wireId) ?? new Map<number, HopPoint[]>();
     bySeg.set(seg, [...(bySeg.get(seg) ?? []), [at[0], at[1], DOT_CLEARANCE]]);
     hops.set(wireId, bySeg);

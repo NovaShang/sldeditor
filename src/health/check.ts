@@ -24,7 +24,8 @@
 
 import type { DiagramFile, Element, ParamValue } from '../model';
 import { isCircuitDiagram } from '../model/diagram-type';
-import { passedDots } from '../lib/connection-dots';
+import { offLeg, passedDots } from '../lib/connection-dots';
+import { looksJoined } from './looks-joined';
 import { isParamPrinted } from '../lib/param-labels';
 import type { InternalModel } from '../compiler/internal-model';
 import { findReroutable } from '../compiler/wire-routing';
@@ -479,8 +480,10 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
   // connection point sits on the same spot, the drawing shows a joint that
   // the model does not have; otherwise the wire simply stops in mid-air.
   // A junction with no wire at all is invisible and ignored.
+  const lying = looksJoined(m);
+  const onWire = new Set(lying.flatMap((l) => (l.wire ? [l.from] : [])));
   for (const [id, rj] of m.junctions) {
-    if (rj.degree !== 1) continue;
+    if (rj.degree !== 1 || onWire.has(id)) continue;
     const myNode = m.terminalToNode.get(id);
     // What the end sits on, so the panel can offer to join them in one click
     // (the end cannot be grabbed by hand there: the press lands on the pin's
@@ -503,7 +506,7 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
 
   // A dot with a wire through it that is not joined to it. One without wires
   // of its own is only a mark on the canvas.
-  for (const { wireId, end, at, lone } of passedDots(m, diagram.wires)) {
+  for (const { wireId, end, at, lone } of passedDots(m)) {
     if (lone) continue;
     const target = end ?? (diagram.wires ?? []).find((w) => w.id === wireId)!.ends[0];
     issues.push({
@@ -523,6 +526,20 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
   const better = findReroutable(diagram, m);
   const wireById = new Map((diagram.wires ?? []).map((w) => [w.id, w]));
   for (const x of findMisreadWires(diagram.wires, m)) {
+    // Over one pin and not through the symbol: a T without its dot.
+    const pin = !x.own && !x.body && x.pins.length === 1 ? m.terminals.get(x.pins[0]) : undefined;
+    const path = m.wireRenders.get(x.wireId)!.path;
+    if (pin && path.some((p, i) => i > 0 && offLeg(path[i - 1], p, pin.world) <= 0.5)) {
+      issues.push({
+        id: `looks-joined:${x.wireId}:${pin.ref}`,
+        code: 'looks-joined',
+        severity: !m.unclear || wireById.get(x.wireId)?.route === 'plain' ? 'info' : 'warning',
+        targets: [x.elementId],
+        wire: { id: x.wireId, at: [pin.world[0], pin.world[1]] },
+        data: { joins: pin.ref },
+      });
+      continue;
+    }
     const byHand = !!m.wireRenders.get(x.wireId)?.userEdited;
     const old = !m.unclear || wireById.get(x.wireId)?.route === 'plain';
     const reroute = better.auto.has(x.wireId) ? 'route' : better.byHand.has(x.wireId) ? 'path' : undefined;
@@ -536,6 +553,24 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
       data: { ...(x.own ? { own: 1 } : {}), ...(reroute || byHand ? {} : { stuck: 1 }) },
     });
   }
+  // Pins, dots and loose ends that lie on something without being joined.
+  const told = new Set(issues.flatMap((i) => (i.data?.touching && !(circuit && SINGLE_LINE_ONLY.has(i.code)) ? i.targets : [])));
+  for (const { from, joins, wire, at } of lying) {
+    const id = pinOwner(from) ?? from;
+    // An open pin on something is part of what is said about its device.
+    if ([from, joins].some((e) => e && m.terminalToNode.get(e) === undefined && told.has(pinOwner(e) ?? e))) continue;
+    if (wire && issues.some((i) => i.wire?.id === wire && i.targets.includes(id) && (i.code === 'looks-joined' || i.code === 'wire-crosses'))) continue;
+    issues.push({
+      id: `looks-joined:${from}:${joins ?? wire}`,
+      code: 'looks-joined',
+      // As for wires over symbols: opening an older drawing raises no alarm.
+      severity: wire && !m.unclear ? 'info' : 'warning',
+      targets: [id],
+      ...(wire ? { wire: { id: wire, at } } : {}),
+      data: { joins: joins ?? wire!, from },
+    });
+  }
+
   for (const [id, at] of better.along) {
     issues.push({
       id: `wire-along:${id}`,

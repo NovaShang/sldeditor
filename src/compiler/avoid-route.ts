@@ -10,6 +10,7 @@
  * a sideways exit weighs about as much as a corner or a few.
  */
 
+import { DOT_REACH } from '../lib/connection-dots';
 import type { Orientation, WireEnd } from '../model';
 import {
   AT_END,
@@ -179,7 +180,7 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
   k.push('|');
   for (const r of labels) k.push(r.x1 - ox, r.y1 - oy, r.x2 - ox, r.y2 - oy);
   k.push('|');
-  for (const p of points) k.push(p.at[0] - ox, p.at[1] - oy);
+  for (const p of points) k.push(p.at[0] - ox, p.at[1] - oy, p.dot ? 1 : 0);
   k.push('|');
   for (const r of runs) k.push(r.a[0] - ox, r.a[1] - oy, r.b[0] - ox, r.b[1] - oy, r.bus ? 1 : 0);
   const key = k.join(' ');
@@ -206,6 +207,15 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
         set.add(line - GRID);
         set.add(line + GRID);
       }
+    }
+  }
+  // And the ones beside a dot that is on a line.
+  for (const p of points) {
+    if (!p.dot) continue;
+    for (const [set, v] of [[xs, p.at[0]], [ys, p.at[1]]] as const) {
+      if (![...set].some((line) => Math.abs(line - v) <= DOT_REACH)) continue;
+      set.add(Math.floor((v - DOT_REACH) / GRID) * GRID);
+      set.add(Math.ceil((v + DOT_REACH) / GRID) * GRID);
     }
   }
   const X = [...xs].filter((x) => x >= win.x1 && x <= win.x2).sort((a, b) => a - b);
@@ -262,7 +272,7 @@ function search(scene: Scene, from: RouteEnd, to: RouteEnd, reach: number): Pt[]
     });
   }
   for (const p of points) {
-    eachEdge(legRect(p.at, p.at, ON_LINE + 0.01), (edges, at) => {
+    eachEdge(legRect(p.at, p.at, (p.dot ? DOT_REACH : ON_LINE) + 0.01), (edges, at) => {
       edges[at] += COST.overPoint;
     });
   }

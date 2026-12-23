@@ -106,7 +106,7 @@ import { endOwner, translateManualWirePaths } from './group-move';
 import { planSheetFit, sheetContentBox, type PrintPlan } from '../lib/print-check';
 import { withJunction, withJunctionOnWire, withMergedJunction, withNewWire, withWireEnd, type WireEndSpec } from './connect-wire';
 import { wireAt } from './crossing';
-import { connectTouchingPins } from './touching-pins';
+import { connectionAt, connectTouchingPins } from './touching-pins';
 import { pruneOrphanedJunctions } from './prune-junctions';
 import { pruneStaleLayout } from '../model/stale-layout';
 import { removeBindingsForTargets } from '../runtime/bindings';
@@ -1768,6 +1768,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   },
 
   addBus: (at, span, rot) => {
+    const { internal } = get();
     const id = newBusId(get().diagram);
     get().dispatch((d) => {
       const bus: Bus = {
@@ -1776,10 +1777,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         ...(isCircuitDiagram(d) ? {} : { showName: true }),
         layout: rot !== undefined ? { at, span, rot } : { at, span },
       };
-      return {
-        ...d,
-        buses: [...(d.buses ?? []), bus],
-      };
+      // Drawn over pins it joins them, as a device moved onto it does.
+      return connectTouchingPins(internal, { ...d, buses: [...(d.buses ?? []), bus] }, [id]).diagram;
     });
     get().setSelection([id]);
     return id;
@@ -1787,7 +1786,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
 
   addJunction: (at, onWire) => {
     const { diagram: d, internal } = get();
-    const spec = onWire ? { onWire, at } : (wireAt(d, internal, at) ?? { junctionAt: at });
+    const there = onWire ? undefined : connectionAt(internal, at);
+    const spec = onWire ? { onWire, at } : (wireAt(d, internal, at) ?? (there ? { end: there } : { junctionAt: at }));
     const { diagram, id } = withJunction(d, internal, spec);
     if (diagram !== d) get().dispatch(() => diagram);
     get().setSelection([endOwner(id)]);
@@ -2203,10 +2203,20 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     }
     const trimmed = past.length >= HISTORY_LIMIT ? past.slice(1) : past;
     set({ past: [...trimmed, gestureBase], future: [], gestureBase: null });
+    // A busbar stretched over pins joins them, in the same step.
+    const was = new Map((gestureBase.buses ?? []).map((b) => [b.id, b.layout]));
+    const stretched = (diagram.buses ?? []).filter((b) => was.has(b.id) && was.get(b.id) !== b.layout).map((b) => b.id);
+    if (!stretched.length) return;
+    const joined = edited(diagram, get().internal, (d) => {
+      const r = connectTouchingPins(compile(gestureBase), d, stretched);
+      return r.points.length ? r.diagram : d;
+    });
+    if (joined) set(joined);
   },
 
   updateBus: (id, patch) => {
-    get().dispatch(busMutator(id, patch, () => get().internal));
+    const { internal } = get();
+    get().dispatch((d) => connectTouchingPins(internal, busMutator(id, patch, () => internal)(d), [id]).diagram);
   },
 
   previewBus: (id, patch) => {

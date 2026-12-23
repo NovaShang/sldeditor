@@ -141,7 +141,7 @@ const near = (p: Pt, q: Pt) => Math.hypot(p[0] - q[0], p[1] - q[1]) < EPS;
 
 const atEnd = (path: readonly Pt[], p: Pt) => near(path[0], p) || near(path[path.length - 1], p);
 
-const runsThrough = (path: readonly Pt[], p: Pt) =>
+export const runsThrough = (path: readonly Pt[], p: Pt) =>
   path.length > 1 && !atEnd(path, p) && path.some((a, i) => i > 0 && offLeg(path[i - 1], a, p) < EPS);
 
 /** Where two stretches meet, their ends included; null when they do not, or

@@ -13,6 +13,7 @@
 
 import { allTerminals } from '../model/library';
 import type { LibraryEntry, Orientation, TerminalRef, Wire, WireEnd, WireId } from '../model';
+import { DOT_REACH, offLeg, showsDot } from '../lib/connection-dots';
 import type { InternalModel } from './internal-model';
 import { LIBRARY } from './library-index';
 import { sidewaysRoom } from './symbol-ink';
@@ -58,6 +59,8 @@ export interface Point {
   owner: string;
   at: Pt;
   node: string | undefined;
+  /** Drawn as a dot, so a wire has to keep further off. */
+  dot?: true;
 }
 /** A straight conductor: one leg of a routed wire, or a whole bus. */
 export interface Run {
@@ -186,7 +189,8 @@ export function buildScene(m: InternalModel, labelBoxes: () => Iterable<Rect> = 
   for (const [id, j] of m.junctions) {
     if (j.degree === 0) continue;
     const at = j.world as Pt;
-    scene.points.add(legRect(at, at, ON_LINE), { ref: id, owner: id, at, node: m.terminalToNode.get(id) });
+    const dot = showsDot(j.degree);
+    scene.points.add(legRect(at, at, dot ? DOT_REACH : ON_LINE), { ref: id, owner: id, at, node: m.terminalToNode.get(id), ...(dot ? { dot } : {}) });
   }
   for (const [id, rb] of m.buses) {
     const { axis, at, span } = rb.geometry;
@@ -203,6 +207,15 @@ export function addRuns(scene: Scene, path: readonly Pt[], node: string | undefi
   for (let i = 0; i + 1 < path.length; i++) {
     const [a, b] = [path[i], path[i + 1]];
     scene.runs.add(legRect(a, b, ON_LINE), { a, b, node });
+  }
+}
+
+/** On a circuit diagram a wire's tap off a rail is a dot: register it. */
+export function addTaps(scene: Scene, path: readonly Pt[], node: string | undefined): void {
+  if (scene.model.diagramType !== 'circuit' || path.length < 2) return;
+  for (const at of [path[0], path[path.length - 1]]) {
+    const bus = scene.runs.near(legRect(at, at, ON_LINE)).find((r) => r.bus && r.node === node && offLeg(r.a, r.b, at) < 0.5)?.bus;
+    if (bus) scene.points.add(legRect(at, at, DOT_REACH), { ref: bus, owner: bus, at: [at[0], at[1]], node, dot: true });
   }
 }
 
@@ -255,6 +268,8 @@ export interface SymbolConflict {
   own: boolean;
   /** The wire's loose end lies inside it: worth a word, but no route helps. */
   inside?: boolean;
+  /** It runs through the symbol, not only over a pin. */
+  body?: boolean;
   at: Pt;
 }
 
@@ -263,6 +278,8 @@ export interface PathConflicts {
   symbols: Map<string, SymbolConflict>;
   /** Joints of other nets under the path. */
   joints: number;
+  /** How many of them are dots. */
+  dots: number;
   /** Other conductors the path runs on top of. */
   shared: number;
   /** Where the first of those joints and conductors lies. */
@@ -307,7 +324,7 @@ export function roomFrom(scene: Scene, end: WireEnd, d: Orientation): number {
  * of the wire's own net are no conflict: touching them says nothing false.
  */
 export function pathConflicts(scene: Scene, path: readonly Pt[], ends: readonly WireEnd[]): PathConflicts {
-  const out: PathConflicts = { symbols: new Map(), joints: 0, shared: 0, near: 0 };
+  const out: PathConflicts = { symbols: new Map(), joints: 0, dots: 0, shared: 0, near: 0 };
   const node = scene.model.terminalToNode.get(ends[0]);
   const owners = ends.map(pinOwner);
   const through = new Map<Body, { len: number; at: Pt; most: number }>();
@@ -356,13 +373,15 @@ export function pathConflicts(scene: Scene, path: readonly Pt[], ends: readonly 
     }
     for (const p of scene.points.near(box)) {
       if (seen.has(p) || ends.includes(p.ref) || (p.node !== undefined && p.node === node)) continue;
-      if (p.at[0] < box.x1 || p.at[0] > box.x2 || p.at[1] < box.y1 || p.at[1] > box.y2) continue;
+      const wide = p.dot ? DOT_REACH - ON_LINE : 0;
+      if (p.at[0] < box.x1 - wide || p.at[0] > box.x2 + wide || p.at[1] < box.y1 - wide || p.at[1] > box.y2 + wide) continue;
       // Another device's pin right where this wire ends: two symbols touch,
       // which is about them and not about the wire's way.
       if ([path[0], path[path.length - 1]].some((e) => Math.hypot(e[0] - p.at[0], e[1] - p.at[1]) <= AT_END)) continue;
       seen.add(p);
       if (!p.ref.includes('.')) {
         out.joints++;
+        if (p.dot) out.dots++;
         out.at ??= p.at;
         continue;
       }
@@ -380,12 +399,17 @@ export function pathConflicts(scene: Scene, path: readonly Pt[], ends: readonly 
   }
   for (const [body, t] of through) {
     const own = owners.includes(body.id);
-    if (t.len <= MIN_CROSS || out.symbols.has(body.id)) continue;
+    if (t.len <= MIN_CROSS) continue;
+    const known = out.symbols.get(body.id);
+    if (known) {
+      known.body = true;
+      continue;
+    }
     // A pin of the wire lies inside: the two symbols overlap, which is about
     // them and not about the wire's way.
     if (!own && ends.some((e) => pinWithin(scene, e, body.rect))) continue;
     const inside = !own && [path[0], path[path.length - 1]].some((p) => within(p, body.rect));
-    out.symbols.set(body.id, { pins: [], own, at: t.at, ...(inside ? { inside } : {}) });
+    out.symbols.set(body.id, { pins: [], own, body: true, at: t.at, ...(inside ? { inside } : {}) });
   }
   for (const id of beside) if (!out.symbols.has(id)) out.near++;
   return out;
@@ -501,6 +525,8 @@ export interface MisreadWire {
   pins: TerminalRef[];
   /** The wire ends on this very symbol. */
   own: boolean;
+  /** It runs through the symbol, not only over a pin. */
+  body?: boolean;
   /** Where on the drawing. */
   at: Pt;
 }
@@ -521,7 +547,7 @@ export function findMisreadWires(wires: readonly Wire[] | undefined, m: Internal
     const old = !m.unclear || w.route === 'plain';
     for (const [elementId, s] of pathConflicts(scene, path, w.ends).symbols) {
       if (isHarmless(m, elementId, s, old)) continue;
-      out.push({ wireId: w.id, ends: w.ends, elementId, pins: s.pins, own: s.own, at: s.at });
+      out.push({ wireId: w.id, ends: w.ends, elementId, pins: s.pins, own: s.own, ...(s.body ? { body: true } : {}), at: s.at });
     }
   }
   return out;

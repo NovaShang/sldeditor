@@ -20,7 +20,7 @@ import type { Bus, DiagramColor, DiagramType, LabelMode, LibraryParamField, Orie
 import { elementLabelBoxes, labelBlockWidth } from './element-labels';
 import { paramLines } from './param-labels';
 
-export { CONNECTION_DOT_R, circuitSolderDots, connectionDots, showsDot } from './connection-dots';
+export { CONNECTION_DOT_R, circuitSolderDots, connectionDots, showsDot, wireLines } from './connection-dots';
 
 type Pt = [number, number];
 

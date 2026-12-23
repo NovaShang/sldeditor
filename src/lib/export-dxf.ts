@@ -87,6 +87,7 @@ import { dxfColor } from './colors';
 import {
   CONNECTION_DOT_R,
   connectionDots,
+  wireLines,
   pinLabelFontSize,
   placeBusNames,
   placePinLabels,
@@ -227,18 +228,19 @@ export function buildExportDxf(
     if (keep(pointsBox(r.path))) keptWires.add(id);
   }
   // Wires (already in world coordinates).
-  for (const [id, r] of model.wireRenders) {
+  for (const [id, lines] of wireLines(model)) {
+    const r = model.wireRenders.get(id)!;
     if (r.path.length < 2 || !keptWires.has(id)) continue;
-    w.setColor(dxfColor(r.color));
-    // `drawn` carries the wire-crossing hops when the document has them.
-    const ink = r.drawn ?? r.path;
-    w.polyline(LAYER_WIRES, ink.map(worldToDxf), false);
-    // PE stripes as explicit yellow dashes: an R12 file has no linetype
-    // table here (see `tables`), and real geometry survives every reader.
-    if (r.color === 'green-yellow') {
-      w.setColor(ACI_YELLOW);
-      for (const [a, b] of stripeSegments(ink)) {
-        w.line(LAYER_WIRES, worldToDxf(a), worldToDxf(b));
+    for (const ink of lines) {
+      w.setColor(dxfColor(r.color));
+      w.polyline(LAYER_WIRES, ink.map(worldToDxf), false);
+      // PE stripes as explicit yellow dashes: an R12 file has no linetype
+      // table here (see `tables`), and real geometry survives every reader.
+      if (r.color === 'green-yellow') {
+        w.setColor(ACI_YELLOW);
+        for (const [a, b] of stripeSegments(ink)) {
+          w.line(LAYER_WIRES, worldToDxf(a), worldToDxf(b));
+        }
       }
     }
   }

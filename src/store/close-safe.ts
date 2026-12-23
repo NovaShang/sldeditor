@@ -70,7 +70,7 @@ export function isSwitchedOpen(el: Element, lib: LibraryEntry | undefined): bool
 }
 
 /** What a conductor is by its name: a phase, neutral, earth, a DC pole. */
-function classOf(name: string): string | null {
+export function classOf(name: string): string | null {
   const s = name.trim().toLowerCase();
   const phase = /^\d*(l[123])(?![0-9a-z])/.exec(s)?.[1];
   if (phase) return phase;
@@ -81,7 +81,7 @@ function classOf(name: string): string | null {
   return /^l(?![0-9a-z+-])/.test(s) ? 'l' : null;
 }
 const PHASES = new Set(['l1', 'l2', 'l3']);
-const clash = (a: string, b: string) => a !== b && !(a === 'l' && PHASES.has(b)) && !(b === 'l' && PHASES.has(a));
+export const clash = (a: string, b: string) => a !== b && !(a === 'l' && PHASES.has(b)) && !(b === 'l' && PHASES.has(a));
 
 /** Sets that grow together. */
 class Union {
