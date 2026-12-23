@@ -2,9 +2,9 @@
  * What is known about each net, and whether two of them may become one by
  * moving things about. Whoever draws a wire between L1 and L2 has said so;
  * whoever pushes a device a little further has not. So a move does not join
- * two potentials that conflict: two phases, a phase and neutral or earth, plus
- * and minus, two voltages, and on circuit diagrams conductors whose colours
- * stand for different ones. Everything else joins: earthing a neutral is
+ * two potentials that conflict: two phases, a phase and neutral or earth, N and
+ * PE (they part for good after the PEN), a numbered phase and DC, plus and minus, two voltages, and on circuit diagrams conductors whose colours
+ * stand for different ones. Everything else joins: an earth symbol on a neutral is
  * normal, and a text that names no potential says nothing.
  */
 
@@ -15,7 +15,8 @@ import { isCircuitDiagram } from '../model/diagram-type';
 import { isWireNumber } from '../model/wire-numbers';
 
 const NEUTRAL = /^\d*(n|neutral|neutralleiter|neutre|neutro|nulo)\d*$|^(零线|中性线)$/;
-const EARTH = /^\d*(pe|pen|e|gnd|earth|ground|erde|terre|tierra|terra|met)\d*$|^(接地|接地线|保护地|地线)$/;
+const EARTH = /^\d*(pe|e|gnd|earth|ground|erde|terre|tierra|terra|met)\d*$|^(接地|接地线|保护地|地线)$/;
+const PEN = /^\d*pen\d*$/;
 const PHASE = /^\d*(l[123]?)$/;
 const PLUS = /^(\d*l|dc)?\+$/;
 const MINUS = /^(\d*l|dc)?-$/;
@@ -23,7 +24,7 @@ const VOLTS = /^(dc|ac)?([+-]?)(\d+(?:[.,]\d+)?)v(dc|ac|=|~)?([+-]?)$/;
 const SYSTEM = /^(dc|ac|=|~)$/;
 
 /**
- * The potentials a name stands for: `l`, `l1`…, `n`, `pe`, `+`, `-`, `24v`,
+ * The potentials a name stands for: `l`, `l1`…, `n`, `pe`, `pen`, `+`, `-`, `24v`,
  * and `24v=` where it says DC. Every word of it has to be one: "Main feeder",
  * "3x2.5" and "L1/L2/L3" name none.
  */
@@ -43,6 +44,7 @@ export function potentialsOf(name: string): string[] {
     const u = VOLTS.exec(w);
     if (phase) out.add(phase);
     else if (NEUTRAL.test(w)) out.add('n');
+    else if (PEN.test(w)) out.add('pen');
     else if (EARTH.test(w)) out.add('pe');
     else if (PLUS.test(w)) out.add('+');
     else if (MINUS.test(w)) out.add('-');
@@ -77,13 +79,16 @@ function clash(a: string, b: string): boolean {
     // 230 V and 400 V are one supply; 24 V and 110 V are not, nor two DC ones.
     return x[1] !== y[1] && (!!(x[2] || y[2]) || Math.min(Number(x[1]), Number(y[1])) < 100);
   }
-  if (x || y) return false;
+  const numbered = /^l\d$/;
+  if (x || y) return !!(x ?? y)![2] && numbered.test(x ? b : a);
   const either = (p: (s: string) => boolean, q: (s: string) => boolean) => (p(a) && q(b)) || (p(b) && q(a));
   const is = (...of: string[]) => (s: string) => of.includes(s);
   const phase = is('l', 'l1', 'l2', 'l3');
   if (phase(a) && phase(b)) return a !== 'l' && b !== 'l';
   return (
-    either(phase, is('n', 'pe')) ||
+    either(phase, is('n', 'pe', 'pen', 'earth')) ||
+    either(is('n'), is('pe')) ||
+    either((s) => numbered.test(s), is('+', '-')) ||
     either(is('+'), is('-')) ||
     either(is('blue'), is('line')) ||
     either(is('green-yellow'), is('blue', 'line', 'coloured'))
@@ -121,7 +126,7 @@ export class Nets {
         const ref = `${el.id}.${t.id}`;
         if (circuit && isContinuation(el.kind)) name(ref, el.name);
         const role = roleOfPin(lib, t.id);
-        const c = el.kind === 'earth' ? 'pe' : el.kind === 'supply-3ph' ? potentialsOf(t.id.replace(/^t_/, ''))[0] : role === 'pe' || role === 'n' ? role : null;
+        const c = el.kind === 'earth' ? 'earth' : el.kind === 'supply-3ph' ? potentialsOf(t.id.replace(/^t_/, ''))[0] : role === 'pe' || role === 'n' ? role : null;
         if (c) this.of(ref).add(c);
       }
     }

@@ -36,11 +36,11 @@ const may = (a: object, b: object, type: 'circuit' | 'sld' = 'circuit') => {
 describe('names', () => {
   it.each([
     ['L1', 'L2'], ['L2', 'L3'], ['1L1', 'L2'], ['1L1', '2L3'], ['L1', 'N'], ['L', 'N'], ['L', 'PE'], ['L3', 'PEN'], ['L1', 'Earth'], ['L2', 'Neutral'],
-    ['+', '-'], ['L+', 'L-'], ['+24V', '0V'], ['24V+', '24V-'], ['L+', 'M'], ['+24V', '-24V'], ['24V', '110V'], ['24V DC', '48 V DC'], ['+24V', '+110V'], ['24V', '0V'], ['110VDC', '220VDC'], ['24V', '230V'],
+    ['+', '-'], ['L+', 'L-'], ['+24V', '0V'], ['24V+', '24V-'], ['L+', 'M'], ['+24V', '-24V'], ['24V', '110V'], ['24V DC', '48 V DC'], ['+24V', '+110V'], ['24V', '0V'], ['110VDC', '220VDC'], ['24V', '230V'], ['N', 'PE'], ['Neutral', 'Earth'], ['L1', '+24V'], ['L2', '24V DC'], ['L3', '0V'], ['L1', 'L-'],
   ])('%s and %s stay apart', (a, b) => expect(may({ name: a }, { name: b })).toBe(false));
   it.each([
-    ['L', 'L1'], ['1L1', 'L1'], ['1L1', '2L1'], ['24V', '+24V'], ['24V', '24V DC'], ['+24V', '24V DC'], ['24 VDC', '24V'], ['N', 'Neutral'], ['N', 'N1'], ['PE', 'Earth'], ['PE', 'PEN'], ['N', 'PEN'], ['N', 'PE'],
-    ['230V', '400V'], ['L1', '230V'], ['L1', '3x2.5'], ['Main feeder', 'L2'], ['Main feeder', 'Spare'], ['-Q1', '-K2'], ['L1/L2/L3', 'L1'], ['L1 pump', 'L2 pump'], ['N line A', 'L1'], ['MCC 1', 'MCC 2'], ['0V', 'PE'],
+    ['L', 'L1'], ['1L1', 'L1'], ['1L1', '2L1'], ['24V', '+24V'], ['24V', '24V DC'], ['+24V', '24V DC'], ['24 VDC', '24V'], ['N', 'Neutral'], ['N', 'N1'], ['PE', 'Earth'], ['PE', 'PEN'], ['N', 'PEN'], 
+    ['230V', '400V'], ['L1', '230V'], ['L1', '3x2.5'], ['Main feeder', 'L2'], ['Main feeder', 'Spare'], ['-Q1', '-K2'], ['L1/L2/L3', 'L1'], ['L1 pump', 'L2 pump'], ['N line A', 'L1'], ['MCC 1', 'MCC 2'], ['0V', 'PE'], ['L', '+24V'], ['L', '24V DC'], ['L1', '24V'],
   ])('%s and %s join', (a, b) => expect(may({ name: a }, { name: b })).toBe(true));
   it('one that names two potentials names none', () => {
     for (const s of ['L1/N', 'L1 L2 L3', '24V/0V', '+/-', 'L1-L3', '']) expect(potentialsOf(s)).toEqual([]);
