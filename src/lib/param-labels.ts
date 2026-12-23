@@ -4,6 +4,7 @@
  */
 
 import type { LibraryParamField, ParamValue, SymbolStandard } from '../model';
+import { withSizeUnit } from '../model/wire-params';
 import { formatParamValue, formatParamValueAuto } from './power-units';
 
 type Params = Readonly<Record<string, ParamValue>> | undefined;
@@ -34,20 +35,37 @@ export function unlistedParams(fields: readonly LibraryParamField[], host: Param
   );
 }
 
-/** A size that says its own unit: "95mm²", "2 AWG", "500 kcmil", "#4/0". */
-const NAMES_SIZE = /mm|²|awg|kcmil|mcm|#/i;
+/** Three switched poles and a neutral: "3P+N". Says its unit in the middle. */
+const POLES_AND_N = /^[1-3]P\+N$/;
+/** Whether text in a field with a unit has it already: "16 A" in amps. */
+const saysUnit = (v: ParamValue, unit: string | undefined): boolean =>
+  typeof v === 'string' && !!unit && (POLES_AND_N.test(v) || /\d\s*\D*$/.exec(v)?.[0].slice(1).trim().toLowerCase() === unit.toLowerCase());
 
-function paramText(field: LibraryParamField, v: ParamValue): string {
+/**
+ * What a value prints. `asBefore`: the way it was printed before a value could
+ * bring its own unit, and before volts were written in the unit they read best
+ * in, for a value that has been on the drawing since then.
+ */
+function paramText(field: LibraryParamField, v: ParamValue, asBefore = false): string {
   let text: string;
-  if (field.unit === 'mm²') text = NAMES_SIZE.test(String(v)) ? String(v) : `${v} mm²`;
+  if (field.conductor) text = withSizeUnit(String(v), field.conductor);
+  else if (!asBefore && saysUnit(v, field.unit)) text = String(v);
   else if (field.oneUnit) text = `${v}${field.unit ?? ''}`;
-  else if (field.autoUnit) text = formatParamValueAuto(v, field.unit);
+  else if (field.autoUnit && !asBefore) text = formatParamValueAuto(v, field.unit);
   else text = formatParamValue(v, field.unit);
   if (!field.format) return text;
-  // "Class J" typed where the label adds "Class" itself.
+  // "Class J" typed where the label adds "Class" itself, "NEMA 1" for "Size 1".
   const words = field.format.replace('{}', '').trim().toLowerCase();
-  if (typeof v === 'string' && v.toLowerCase().includes(words)) return text;
+  if (typeof v === 'string' && (v.toLowerCase().includes(words) || /^nema/i.test(v))) return text;
   return field.format.replace('{}', () => text);
+}
+
+/** An always printed value that prints otherwise when it is entered today. The
+ *  object lists it then (`labelParams`), so that the values of an older file
+ *  stay as they are on its drawing. */
+export function isPrintedAnew(field: LibraryParamField, v: ParamValue | undefined): boolean {
+  if (field.showOnCanvas !== true || v === undefined) return false;
+  return [field, { ...field, ...field.ansi }].some((f) => paramText(f, v) !== paramText(f, v, true));
 }
 
 /** The label lines of an object's params, in the order they are declared. */
@@ -64,7 +82,7 @@ export function paramLines(fields: readonly LibraryParamField[], host: ParamHost
     if (p.prefixes && givenParam(params, p.prefixes) !== undefined) continue;
     const front = fields.find((q) => q.prefixes === p.name && q.showOnCanvas);
     const prefix = front && givenParam(params, front.name);
-    lines.push(prefix !== undefined ? `${prefix}${v}` : paramText(p, v));
+    lines.push(prefix !== undefined ? `${prefix}${v}` : paramText(p, v, p.showOnCanvas === true && !host.labelParams?.includes(p.name)));
   }
   return lines;
 }

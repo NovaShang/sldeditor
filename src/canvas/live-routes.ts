@@ -12,7 +12,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import { compile, keepWireRoutes, modelWhenMoved, settleWires, type InternalModel } from '../compiler';
+import { compile, keptForEdit, modelWhenMoved, settleWires, type InternalModel } from '../compiler';
 import { findMisreadWires } from '../compiler/wire-clearance';
 import type { AnnotationId, DiagramFile, ElementId, TerminalRef, Wire, WireEnd, WireId } from '../model';
 import { useCanvasStore, useEditorStore } from '../store';
@@ -47,7 +47,7 @@ export function previewNewWire(
 ): NewWirePreview | null {
   const open = useEditorStore.getState();
   const before = open.diagram === d ? open.internal : compile(d);
-  const kept = keepWireRoutes(d, before);
+  const kept = keptForEdit(d, before);
   const { moves } = from;
   const added = moves
     ? withWireEnd(kept, before, moves.wireId, moves.k, to)
@@ -236,9 +236,9 @@ let pulledCount = 0;
 function modelAfter({ deltas, adds, edit }: Drop, hurried: boolean): InternalModel {
   const { diagram, internal } = useEditorStore.getState();
   if (!edit && [...deltas.values()].every(([dx, dy]) => dx === 0 && dy === 0)) return internal;
-  if (edit) return settleWires(diagram, internal, edit.apply(keepWireRoutes(diagram, internal))).internal;
+  if (edit) return settleWires(diagram, internal, edit.apply(keptForEdit(diagram, internal))).internal;
   // `applyMoves` also carries hand-drawn routes along, as the drop will.
-  const after = applyMoves(keepWireRoutes(diagram, internal), internal, deltas);
+  const after = applyMoves(keptForEdit(diagram, internal), internal, deltas);
   // A wire pulled at one end goes to the router, as the drop will do.
   const by = (end: WireEnd) => deltas.get(endOwner(end)) ?? [0, 0];
   const pulled = (w: Wire) => String(by(w.ends[0])) !== String(by(w.ends[1]));

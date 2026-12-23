@@ -7,7 +7,7 @@
 
 import { paramLines } from './param-labels';
 import type { ResolvedElement, ResolvedPlacement } from '../compiler';
-import type { ElementId, LabelMode, LibraryEntry, LibraryLabelAnchor } from '../model';
+import type { Element, ElementId, LabelMode, LibraryEntry, LibraryLabelAnchor } from '../model';
 import { sheetIndexAt, type Sheet } from '../model/sheet';
 import { continuationKey, isContinuation } from './kind-families';
 
@@ -182,6 +182,15 @@ export function anchorWorld(
   return [x + place.at[0], y + place.at[1]];
 }
 
+/** How far an element's label is from its usual place: where the user put it,
+ *  or where a longer one found room (`compiler/label-room.ts`). */
+export function labelOffsetOf(
+  model: { labelShift?: ReadonlyMap<ElementId, [number, number]> },
+  element: Pick<Element, 'id' | 'labelOffset'>,
+): [number, number] | undefined {
+  return element.labelOffset ?? model.labelShift?.get(element.id);
+}
+
 /** Fully-resolved label block placement for one element. */
 export interface PlacedLabel {
   /** World position of the anchor point. */
@@ -307,7 +316,7 @@ const WIDE_CHAR =
   /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꥠ-꥿가-힣豈-﫿︰-﹏＀-｠￠-￦]/;
 
 /** Drawn width of a label block, counting full-width characters as 1em. */
-function labelTextWidth(lines: string[], fontSize: number): number {
+export function labelTextWidth(lines: string[], fontSize: number): number {
   let max = 0;
   for (const l of lines) {
     let em = 0;
@@ -330,6 +339,7 @@ export function elementLabelBoxes(
   model: {
     elements: ReadonlyMap<ElementId, ResolvedElement>;
     layout: ReadonlyMap<ElementId, ResolvedPlacement>;
+    labelShift?: ReadonlyMap<ElementId, [number, number]>;
   },
   opts: { labelMode?: LabelMode; labelFontSize?: number; sheets?: readonly Sheet[] } = {},
 ): Map<ElementId, LabelBox> {
@@ -349,7 +359,7 @@ export function elementLabelBoxes(
       world: [ax, ay],
       textAnchor: align,
       dy,
-    } = placeLabel(anchor, re.libraryDef, place, lines.length, fs, re.element.labelOffset);
+    } = placeLabel(anchor, re.libraryDef, place, lines.length, fs, labelOffsetOf(model, re.element));
     const w = labelTextWidth(lines, fs);
     const x1 = align === 'middle' ? ax - w / 2 : align === 'end' ? ax - w : ax;
     // Ink, not line boxes: ascender above the first baseline, descender below

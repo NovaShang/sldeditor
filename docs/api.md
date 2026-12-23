@@ -216,7 +216,9 @@ Params declared since 0.52 are `'listed'`, so a file that already carried a valu
 - You **generate a whole document and load it as a file** or only render it: write `labelParams` yourself, e.g. `{ params: { uk: 6 }, labelParams: ['uk'] }`.
 - You **put an older version back through `dispatch`**: `keepWireRoutes(version)` keeps its labels as well as its lines.
 
-`LibraryParamField.ansi` holds the American wording of a label, used when `meta.symbolStandard` is `'ansi'`; `standard` marks a param offered on drawings of one standard only.
+`LibraryParamField.ansi` holds the American notation of the same quantity (`uk=6%` / `6%Z`), used when `meta.symbolStandard` is `'ansi'`. `standard` marks a rating that comes from the tests of one standard (`Up`, `VPR`): offered on drawings of that standard, and printed the same on both. A wire's `size` is stored with its unit; `dispatch` adds the one usual for the drawing (mm², or AWG / kcmil) to a bare number.
+
+`labelParams` may also name a param that is always printed. It then prints by today's rules (`480V` rather than `0.48kV` on an ANSI busbar), which an edit through the store sees to; without it the text stays as older versions wrote it.
 
 ### Wire routing in older and generated documents
 

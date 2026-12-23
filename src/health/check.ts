@@ -784,8 +784,8 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
       const k = re.element.kind;
       const p = num(re.element.params?.P);
       if (p === undefined || !(p > 0)) {
-        // A motor rated in horsepower.
-        const hp = k.endsWith('-motor') ? num(re.element.params?.hp) : undefined;
+        // A motor rated in horsepower, where the drawing says so.
+        const hp = k.endsWith('-motor') && re.element.labelParams?.includes('hp') ? num(re.element.params?.hp) : undefined;
         if (!hp || !(hp > 0)) return null;
         const kw = hp * KW_PER_HP;
         return { kw, kva: kw / cosphiOf(re.element, k) };

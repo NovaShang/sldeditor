@@ -42,9 +42,15 @@
       "label": "熔断体类别",
       "type": "string",
       "showOnCanvas": "listed",
-      "ansi": {
-        "format": "Class {}"
-      }
+      "standard": "iec"
+    },
+    {
+      "name": "ulFuseClass",
+      "label": "熔断器等级 (UL)",
+      "type": "string",
+      "showOnCanvas": "listed",
+      "format": "Class {}",
+      "standard": "ansi"
     },
     {
       "name": "Icn",

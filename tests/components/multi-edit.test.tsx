@@ -160,7 +160,7 @@ it('hides and shows the labels of all in one step', async () => {
 it('gives the wires between the selected devices a cable', async () => {
   await select('QF1', 'QF2', 'B1');
   await type(input('Cross-section'), '4×70');
-  expect(S().diagram.wires!.map((w) => w.params)).toEqual([{ size: '4×70' }, { size: '4×70' }]);
+  expect(S().diagram.wires!.map((w) => w.params)).toEqual([{ size: '4×70 mm²' }, { size: '4×70 mm²' }]);
   expect(S().past).toHaveLength(1);
   await select('QF1', 'QF2');
   expect(row('Cross-section')).toBeNull();

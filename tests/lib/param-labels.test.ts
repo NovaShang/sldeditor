@@ -163,17 +163,26 @@ describe('wording', () => {
     ['async-motor', { P: 15, In: 28 }, ['15kW', '28A'], ['15kW', '28A FLA']],
     ['async-motor', { hp: 20 }, ['20HP'], ['20HP']],
     ['ct', { ratio: '400/5A', accuracy: '5P20', burden: 15 }, ['400/5A', '5P20', '15VA'], ['400/5A', '5P20', '15VA']],
-    ['fuse', { In: 60, fuseClass: 'J' }, ['60A', 'J'], ['60A', 'Class J']],
-    ['fuse', { fuseClass: 'Class RK1' }, ['Class RK1'], ['Class RK1']],
-    ['breaker', { In: 300, frame: 400 }, ['300A', '400AF'], ['300A', '400AF']],
+    ['fuse', { In: 60, ulFuseClass: 'J' }, ['60A', 'Class J'], ['60A', 'Class J']],
+    ['fuse', { fuseClass: 'gG' }, ['gG'], ['gG']],
+    ['fuse', { ulFuseClass: 'Class RK1' }, ['Class RK1'], ['Class RK1']],
+    ['breaker', { In: 300, frame: 400 }, ['300A', 'Inm=400A'], ['300A', '400AF']],
     ['contactor', { nemaSize: '2' }, ['Size 2'], ['Size 2']],
+    ['contactor', { nemaSize: 'NEMA 1' }, ['NEMA 1'], ['NEMA 1']],
+    ['ct', { ansiBurden: 'B-0.5' }, ['B-0.5'], ['B-0.5']],
     [
       'arrester',
       { spdType: '1+2', Uc: 385, Inom: 20, Imax: 40, Iimp: 12.5, Up: 0.7 },
       ['T1+2', 'Uc=385V', 'In=20kA', 'Imax=40kA', 'Iimp=12.5kA', 'Up=0.7kV'],
-      ['Type 1+2', 'MCOV=385V', 'In=20kA', '40kA/phase', 'Iimp=12.5kA', 'VPR=700V'],
+      ['T1+2', 'Uc=385V', 'In=20kA', 'Imax=40kA', 'Iimp=12.5kA', 'Up=0.7kV'],
     ],
-    ['arrester', { Ur: 17, Uc: 13600 }, ['Ur=17kV', 'Uc=13.6kV'], ['17kV', 'MCOV=13.6kV']],
+    [
+      'arrester',
+      { ulType: '2', MCOV: 320, surgePerPhase: 200, VPR: 700, SCCR: 200 },
+      ['Type 2', 'MCOV=320V', '200kA/phase', 'VPR=700V', '200kA SCCR'],
+      ['Type 2', 'MCOV=320V', '200kA/phase', 'VPR=700V', '200kA SCCR'],
+    ],
+    ['arrester', { dutyVoltage: 10, MCOV: 8400 }, ['10kV duty cycle', 'MCOV=8.4kV'], ['10kV duty cycle', 'MCOV=8.4kV']],
   ])('%s %o', (kind, params, iec, ansi) => {
     expect(lines({ kind, params })).toEqual(iec);
     expect(lines({ kind, params }, 'ansi')).toEqual(ansi);
@@ -216,7 +225,7 @@ it('a motor in horsepower counts in the load totals', () => {
     version: '1',
     elements: [
       { id: 'G', kind: 'grid-source' },
-      { id: 'M1', kind: 'async-motor', params: { hp: 100 } },
+      { id: 'M1', kind: 'async-motor', params: { hp: 100 }, labelParams: ['hp'] },
     ],
     buses: [{ id: 'B1', layout: { at: [0, 0], span: 200 } }],
     wires: [{ id: 'a', ends: ['G.t_bottom', 'B1'] }, { id: 'b', ends: ['B1', 'M1.t2'] }],
@@ -224,4 +233,7 @@ it('a motor in horsepower counts in the load totals', () => {
   const load = checkHealth(d, compile(d)).loads.find((l) => l.targetId === 'B1')!;
   expect(load.known).toBe(1);
   expect(load.knownKW).toBeCloseTo(74.57, 2);
+  // In an older file nobody has seen it: no load figure appears either.
+  delete d.elements[1].labelParams;
+  expect(checkHealth(d, compile(d)).loads.find((l) => l.targetId === 'B1')!.known).toBe(0);
 });

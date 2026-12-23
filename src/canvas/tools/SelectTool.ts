@@ -19,6 +19,7 @@
  * included, and pointer-up dispatches one action.
  */
 
+import { labelOffsetOf } from '../../lib/element-labels';
 import { soleSelectedAnnotation, useEditorStore } from '../../store';
 import {
   annotationKind,
@@ -363,7 +364,7 @@ export const SelectTool: Tool = {
         pointerId: e.pointerId,
         id: labelId,
         startSvg: ctx.viewport.screenToSvg(e.clientX, e.clientY),
-        origin: el ? (el.labelOffset ?? [0, 0]) : busLabelOrigin(ctx, bus!),
+        origin: el ? (labelOffsetOf(store.internal, el) ?? [0, 0]) : busLabelOrigin(ctx, bus!),
         isBus: !!bus,
         moved: false,
       };

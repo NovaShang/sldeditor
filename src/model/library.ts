@@ -109,13 +109,27 @@ export interface LibraryParamField {
    *  small, a CT burden in VA. */
   oneUnit?: boolean;
   /** Printed in the unit it reads best in, down as well as up: 0.48 kV as
-   *  "480V", 12000 V as "12kV". */
+   *  "480V", 12000 V as "12kV". On a param with `showOnCanvas: true`, only for
+   *  a value entered since (`isPrintedAnew` in `lib/param-labels.ts`). */
   autoUnit?: boolean;
-  /** What differs on a drawing to ANSI (`DiagramMeta.symbolStandard`). */
+  /**
+   * The rule for IEC and ANSI: switching a drawing's standard changes symbols
+   * and notation, never what a rating claims.
+   *
+   *  - One quantity written two ways is ONE param, and `ansi` has the American
+   *    notation: uk=6% / 6%Z, Sk=500MVA / 500MVAsc, cosφ=0.8 / 0.8PF, 28A /
+   *    28A FLA (both the nameplate current).
+   *  - A rating that comes from the tests of one standard is a param OF THAT
+   *    STANDARD (`standard`), even where the other has a cousin: Up and VPR,
+   *    Uc and MCOV, Icw and SCCR, gG and class J, T2 and Type 2. No value is
+   *    ever turned into the other. The panel offers those of the drawing's own
+   *    standard plus any that has a value, and a value prints the same on both.
+   */
   ansi?: Partial<Pick<LibraryParamField, 'format' | 'autoUnit'>>;
-  /** Offered on drawings of this standard only. A value that is there shows in
-   *  any case. */
   standard?: SymbolStandard;
+  /** A conductor's cross-section, as text that says its own unit; a number
+   *  without one is in mm² on an IEC drawing, AWG or kcmil on an ANSI one. */
+  conductor?: SymbolStandard;
   /** The values to choose from, for a `string` param with a closed set
    *  (a breaker's trip curve: B, C, D, K, Z). */
   options?: string[];

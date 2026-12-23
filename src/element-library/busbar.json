@@ -26,7 +26,10 @@
       "label": "额定电压",
       "type": "number",
       "unit": "kV",
-      "showOnCanvas": true
+      "showOnCanvas": true,
+      "ansi": {
+        "autoUnit": true
+      }
     },
     {
       "name": "In",
@@ -37,14 +40,21 @@
     },
     {
       "name": "Icw",
-      "label": "短时耐受电流",
+      "label": "短时耐受电流 (Icw)",
       "type": "number",
       "unit": "kA",
       "showOnCanvas": "listed",
       "format": "Icw={}",
-      "ansi": {
-        "format": "{} SCCR"
-      }
+      "standard": "iec"
+    },
+    {
+      "name": "SCCR",
+      "label": "短路电流额定值 (SCCR)",
+      "type": "number",
+      "unit": "kA",
+      "showOnCanvas": "listed",
+      "format": "{} SCCR",
+      "standard": "ansi"
     }
   ],
   "label": {

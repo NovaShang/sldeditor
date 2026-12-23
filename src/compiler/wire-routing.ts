@@ -49,6 +49,11 @@ const labelsKept = new WeakMap<DiagramFile, DiagramFile>();
  * (`keepLabelParams`).
  */
 export function keepWireRoutes(d: DiagramFile, model?: InternalModel): DiagramFile {
+  return keepLabelParams(routesKept(d, model), true);
+}
+
+/** The same for an edit of `d` itself, which is compared with `d` afterwards. */
+export function keptForEdit(d: DiagramFile, model?: InternalModel): DiagramFile {
   const routed = routesKept(d, model);
   let out = labelsKept.get(routed);
   if (!out) labelsKept.set(routed, (out = keepLabelParams(routed)));
@@ -86,7 +91,7 @@ export function settleWires(
     // a new one altogether: only wires that were there keep their line.
     const old = routesAround(before)
       ? new Set<WireId>()
-      : new Set(keepWireRoutes(before, beforeModel).wires?.filter((w) => w.route === 'plain').map((w) => w.id));
+      : new Set(keptForEdit(before, beforeModel).wires?.filter((w) => w.route === 'plain').map((w) => w.id));
     d = marked(d);
     if (old.size) d.wires = d.wires!.map((w) => (old.has(w.id) && isAuto(w) ? plain(w) : w));
   }
@@ -154,7 +159,7 @@ const shift = (p?: readonly [number, number], q?: readonly [number, number]): Pt
 /** `d` with these wires given to the router; a path drawn by hand goes. */
 export function withRerouted(d: DiagramFile, ids: Iterable<WireId>, model?: InternalModel): DiagramFile {
   const again = new Set(ids);
-  const base = keepWireRoutes(d, model);
+  const base = keptForEdit(d, model);
   return {
     ...base,
     wires: base.wires?.map((w) => {

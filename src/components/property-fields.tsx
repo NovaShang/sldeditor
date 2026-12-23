@@ -9,9 +9,10 @@ import { ESC_KEEPS_TEXT, isImeKey, markTypingEnded, onLeavingPage } from '../can
 import { useLocale, useT, type Locale } from '../i18n';
 import { COLOR_ORDER, inkClass } from '../lib/colors';
 import { readNumberWithUnit, splitMark, splitUnit, type NumberReading } from '../lib/number-entry';
-import { convertPower, displayPowerUnit, entryPowerUnit, hasUnitFamily, readPowerInput } from '../lib/power-units';
+import { shownUnit } from '../lib/param-entry';
+import { convertPower } from '../lib/power-units';
 import { cn } from '../lib/utils';
-import type { DiagramColor } from '../model';
+import type { DiagramColor, LibraryParamField } from '../model';
 
 /**
  * The whole palette as swatches, always visible.
@@ -270,6 +271,7 @@ export function TextRow({
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const entered = useRef(false);
   const commonProps = {
+    'aria-label': label,
     value: local,
     placeholder,
     // A name reads in its own direction: "-QF1" stays "-QF1" in a
@@ -443,6 +445,8 @@ export function NumberInput({
   arrows,
   read,
   normalize,
+  possible,
+  literal,
   onCommit,
 }: {
   label: string;
@@ -457,6 +461,11 @@ export function NumberInput({
   read?: (text: string, locale: Locale) => NumberReading;
   /** Bring a number into range, or null when it makes no sense here. */
   normalize?: (n: number) => number | null;
+  /** Whether the value can be so at all: no current is negative. */
+  possible?: (n: number) => boolean;
+  /** Text that is right as it stands, though not a number: "3P+N". Handed on
+   *  as the text of an undefined number. */
+  literal?: (text: string) => boolean;
   /** Undefined = cleared. Return false when nothing changed: the box goes
    *  back to showing the stored value. */
   onCommit: (v: number | undefined, text: string) => boolean | void;
@@ -464,6 +473,10 @@ export function NumberInput({
   const t = useT();
   const locale = useLocale((s) => s.locale);
   const readText = (text: string): NumberReading => {
+    const r = readAny(text);
+    return r && 'value' in r && possible && !possible(r.value) ? null : r;
+  };
+  const readAny = (text: string): NumberReading => {
     const r = read ? read(text, locale) : readNumberWithUnit(text, unit, locale);
     if (!r || 'ambiguous' in r || !normalize) return r;
     const value = normalize(r.value);
@@ -471,6 +484,7 @@ export function NumberInput({
   };
   const draft = useDraft(shown, (text) => {
     const empty = text.trim() === '';
+    if (literal?.(text)) return onCommit(undefined, text);
     const r = empty ? null : readText(text);
     if (!empty && !(r && 'value' in r)) return undefined;
     return onCommit(r && 'value' in r ? r.value : undefined, text);
@@ -478,9 +492,9 @@ export function NumberInput({
   const ref = useRef<HTMLInputElement>(null);
   const errorId = useId();
   let error: string | null = null;
-  if (draft.text !== shown && draft.text.trim() !== '') {
+  if (draft.text !== shown && draft.text.trim() !== '' && !literal?.(draft.text)) {
     const r = readText(draft.text);
-    if (!r) error = t('props.numberInvalid');
+    if (!r) error = t(readAny(draft.text) ? 'props.numberImpossible' : 'props.numberInvalid');
     else if ('ambiguous' in r) {
       error = t('props.numberAmbiguous', { a: r.ambiguous[0], b: r.ambiguous[1] });
     }
@@ -553,6 +567,9 @@ export function NumberRow({
   mixed,
   raw,
   normalize,
+  read,
+  possible,
+  literal,
   onCommit,
 }: NumberShown & {
   label: string;
@@ -561,8 +578,12 @@ export function NumberRow({
   unit?: string;
   placeholder?: string;
   normalize?: (n: number) => number | null;
+  read?: (text: string, locale: Locale) => NumberReading;
+  possible?: (n: number) => boolean;
+  /** Text to keep as it is, in the form it is kept in. */
+  literal?: (text: string) => string | null;
   /** Called with undefined when the user clears a field that had a value. */
-  onCommit: (v: number | undefined) => void;
+  onCommit: (v: number | undefined, literal?: string) => void;
 }) {
   const t = useT();
   return (
@@ -573,11 +594,13 @@ export function NumberRow({
         unit={unit}
         placeholder={mixed ? t('props.mixed') : placeholder}
         arrows={!mixed}
-        read={
-          unit && hasUnitFamily(unit) ? (text, locale) => readPowerInput(text, unit, unit, locale) : undefined
-        }
+        read={read}
+        possible={possible}
+        literal={literal && ((text) => literal(text) !== null)}
         normalize={normalize}
-        onCommit={(n) => {
+        onCommit={(n, text) => {
+          const kept = literal?.(text);
+          if (kept) return kept === raw ? false : onCommit(undefined, kept);
           if (n === value && !raw) return false;
           onCommit(n);
         }}
@@ -598,12 +621,16 @@ export function MarkedNumberRow({
   raw,
   unit,
   marks,
+  read,
+  possible,
   onCommit,
 }: NumberShown & {
   label: string;
   value: number | undefined;
   unit?: string;
   marks: readonly string[];
+  read: (text: string, locale: Locale) => NumberReading;
+  possible?: (n: number) => boolean;
   onCommit: (v: number | undefined, mark?: string) => void;
 }) {
   const t = useT();
@@ -615,7 +642,8 @@ export function MarkedNumberRow({
         unit={unit}
         placeholder={mixed ? t('props.mixed') : undefined}
         arrows={!mixed}
-        read={(text, locale) => readNumberWithUnit(splitMark(text, marks)[1], unit, locale)}
+        read={(text, locale) => read(splitMark(text, marks)[1], locale)}
+        possible={possible}
         onCommit={(n, text) => {
           const [mark] = splitMark(text, marks);
           if (n === value && !mark && !raw) return false;
@@ -628,43 +656,37 @@ export function MarkedNumberRow({
   );
 }
 
-/** The unit last chosen for a rating stored in a given unit, this session. */
-const lastPickedUnit = new Map<string, string>();
-
 /**
- * A power rating (W/kW/MW, VA/kVA/MVA, var/kvar/Mvar). Stored in the
- * library's unit; shown in the unit the canvas label uses (a 0.006 MW load
- * reads 6 kW) unless the user picks another one, and typed in the picked unit
- * or with a suffix (`6 kW`).
+ * A rating that can be given in several units (W/kW/MW, V/kV…). Shown in the
+ * unit the label on the drawing uses (a 0.006 MW load reads 6 kW) unless the
+ * user picks another one. A number typed alone is in the unit beside it, which
+ * is this field's own: what was picked for the last device says nothing here.
  */
 export function PowerRow({
   label,
   value,
   mixed,
   raw,
-  storedUnit,
+  field,
   choices,
   unitLabel,
+  read,
+  possible,
   onCommit,
 }: NumberShown & {
   label: string;
   value: number | undefined;
-  storedUnit: string;
+  field: LibraryParamField;
   choices: readonly string[];
   unitLabel: string;
+  read: (text: string, unit: string, locale: Locale) => NumberReading;
+  possible?: (n: number) => boolean;
   onCommit: (v: number | undefined) => void;
 }) {
   const t = useT();
-  const [picked, setPickedUnit] = useState<string | null>(null);
-  const setPicked = (u: string | null) => {
-    setPickedUnit(u);
-    if (u) lastPickedUnit.set(storedUnit, u);
-  };
-  // An empty field starts in kW / kVA (or the unit picked last), whatever the
-  // library stores: "630" typed for a transformer is 630 kVA, not 630 MVA.
-  const unit =
-    picked ??
-    (value ? displayPowerUnit(value, storedUnit) : lastPickedUnit.get(storedUnit) ?? entryPowerUnit(storedUnit));
+  const [picked, setPicked] = useState<string | null>(null);
+  const storedUnit = field.unit!;
+  const unit = picked ?? shownUnit(field, value);
   const shown = value === undefined ? raw ?? '' : String(convertPower(value, storedUnit, unit));
   return (
     <Field label={label}>
@@ -673,7 +695,8 @@ export function PowerRow({
           label={label}
           shown={shown}
           placeholder={mixed ? t('props.mixed') : undefined}
-          read={(text, locale) => readPowerInput(text, unit, storedUnit, locale)}
+          read={(text, locale) => read(text, unit, locale)}
+          possible={possible}
           onCommit={(n, text) => {
             const suffix = n === undefined ? '' : splitUnit(text)[1].toLowerCase();
             if (suffix) setPicked(choices.find((c) => c.toLowerCase() === suffix) ?? null);
@@ -698,7 +721,20 @@ export function PowerRow({
   );
 }
 
-
+/** A question under a field: the value stands, one press takes the other. */
+export function MeantRow({ text, onAccept }: { text: string; onAccept: () => void }) {
+  return (
+    <div role="status" className="ms-[5.5rem] -mt-0.5">
+      <button
+        type="button"
+        onClick={onAccept}
+        className="rounded-md border border-border/60 px-1.5 py-0.5 text-start text-[11px] leading-snug text-foreground hover:bg-accent pointer-coarse:min-h-11"
+      >
+        {text}
+      </button>
+    </div>
+  );
+}
 
 /** Whether the label is on the drawing. */
 export function LabelRow({ shown, onChange }: { shown: boolean | null; onChange: (shown: boolean) => void }) {

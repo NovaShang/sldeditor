@@ -61,6 +61,7 @@ import {
   labelBlockWidth,
   labelLineHeight,
   labelLines,
+  labelOffsetOf,
   placeLabel,
   resolveLabelFontSize,
 } from './element-labels';
@@ -265,7 +266,7 @@ export function buildExportSvg(
         place,
         lines.length,
         labelFs,
-        re.element.labelOffset,
+        labelOffsetOf(model, re.element),
       );
       for (let i = 0; i < lines.length; i++) {
         out.push(
@@ -701,7 +702,7 @@ export function computeContentBbox(model: InternalModel, opts: ExportOptions): B
         place,
         lines.length,
         labelFs,
-        re.element.labelOffset,
+        labelOffsetOf(model, re.element),
       );
       const w = labelBlockWidth(lines, labelFs);
       const h = lines.length * lineHeight;

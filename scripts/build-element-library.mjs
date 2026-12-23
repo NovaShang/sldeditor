@@ -135,7 +135,8 @@ const TRIP_CURVE = {
  * are `showOnCanvas: 'listed'`: printed only when the device says so itself
  * (`Element.labelParams`), so a value an older file happens to carry under the
  * same name does not turn up on a finished drawing. See `LibraryParamField`
- * for `format`, `ansi`, `standard`, `oneUnit` and `autoUnit`.
+ * for `format`, `ansi`, `standard`, `oneUnit` and `autoUnit`, and for the rule
+ * which of `ansi` and `standard` a rating takes.
  */
 const R = {
   In: { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: 'listed' },
@@ -153,8 +154,10 @@ const R = {
   // IEC 60909-0: S"k and I"k.
   Sk: { name: 'Sk', label: '短路容量', type: 'number', unit: 'MVA', oneUnit: true, showOnCanvas: 'listed', format: 'Sk={}', ansi: { format: '{}sc' } },
   Isc: { name: 'Isc', label: '短路电流', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'Ik={}', ansi: { format: 'Isc={}' } },
-  // IEC 61439-1 Icw; the short-circuit (bracing) rating in North America.
-  Icw: { name: 'Icw', label: '短时耐受电流', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'Icw={}', ansi: { format: '{} SCCR' } },
+  // IEC 61439-1 Icw is a withstand for a time, 1 s as a rule; the SCCR of a UL
+  // assembly is found another way (UL 508A Supplement SB, UL 891).
+  Icw: { name: 'Icw', label: '短时耐受电流 (Icw)', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'Icw={}', standard: 'iec' },
+  SCCR: { name: 'SCCR', label: '短路电流额定值 (SCCR)', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: '{} SCCR', standard: 'ansi' },
   // IEC 60076-1; %Z on an ANSI nameplate (IEEE C57.12.00).
   uk: { name: 'uk', label: '阻抗电压', type: 'number', unit: '%', showOnCanvas: 'listed', format: 'uk={}', ansi: { format: '{}Z' } },
   Uk12: { name: 'Uk12', label: '阻抗电压 高-中', type: 'number', unit: '%', showOnCanvas: 'listed', format: 'uk12={}', ansi: { format: '{}Z H-X' } },
@@ -162,13 +165,16 @@ const R = {
   Uk23: { name: 'Uk23', label: '阻抗电压 中-低', type: 'number', unit: '%', showOnCanvas: 'listed', format: 'uk23={}', ansi: { format: '{}Z X-Y' } },
   vectorGroup: { name: 'vectorGroup', label: '联结组别', type: 'string', showOnCanvas: 'listed' },
   accuracy: { name: 'accuracy', label: '准确级', type: 'string', showOnCanvas: 'listed' },
-  burden: { name: 'burden', label: '额定负荷', type: 'number', unit: 'VA', oneUnit: true, showOnCanvas: 'listed' },
+  burden: { name: 'burden', label: '额定负荷', type: 'number', unit: 'VA', oneUnit: true, showOnCanvas: 'listed', standard: 'iec' },
+  // A designation, not a number: B-0.5, W, ZZ (IEEE C57.13).
+  ansiBurden: { name: 'ansiBurden', label: '负荷代号', type: 'string', showOnCanvas: 'listed', standard: 'ansi' },
   Icn: { name: 'Icn', label: '分断能力', type: 'number', unit: 'kA', showOnCanvas: 'listed' },
   Icu: { name: 'Icu', label: '分断能力', type: 'number', unit: 'kA', showOnCanvas: 'listed' },
-  // 400AF: what the breaker is built for, beside what it is set to.
-  frame: { name: 'frame', label: '壳架电流', type: 'number', unit: 'A', showOnCanvas: 'listed', format: '{}F' },
-  // gG, aM (IEC 60269); class J, L, RK1 (UL 248).
-  fuseClass: { name: 'fuseClass', label: '熔断体类别', type: 'string', showOnCanvas: 'listed', ansi: { format: 'Class {}' } },
+  // What the breaker is built for, beside what it is set to: Inm, or 400AF.
+  frame: { name: 'frame', label: '壳架电流', type: 'number', unit: 'A', showOnCanvas: 'listed', format: 'Inm={}', ansi: { format: '{}F' } },
+  // gG, aM (IEC 60269) and class J, L, RK1 (UL 248) are different fuses.
+  fuseClass: { name: 'fuseClass', label: '熔断体类别', type: 'string', showOnCanvas: 'listed', standard: 'iec' },
+  ulFuseClass: { name: 'ulFuseClass', label: '熔断器等级 (UL)', type: 'string', showOnCanvas: 'listed', format: 'Class {}', standard: 'ansi' },
   // AC-3 (IEC 60947-4-1) and the NEMA size are two different ratings.
   category: { name: 'category', label: '使用类别', type: 'string', showOnCanvas: 'listed', standard: 'iec' },
   nemaSize: { name: 'nemaSize', label: 'NEMA 规格', type: 'string', showOnCanvas: 'listed', standard: 'ansi', format: 'Size {}' },
@@ -178,17 +184,24 @@ const R = {
 };
 
 /** Surge protective devices (IEC 61643-11, UL 1449) and arresters above 1 kV
- *  (IEC 60099-4, IEEE C62.11): one symbol, so one set. `Inom` and not `In`,
+ *  (IEC 60099-4, IEEE C62.11): one symbol, so one set. The two families are
+ *  tested differently almost throughout, down to what "type 1" says; only the
+ *  nominal discharge current goes by one name in both. `Inom` and not `In`,
  *  which is a rated current in amps everywhere else. */
 const SURGE = [
-  { name: 'spdType', label: '试验类别', type: 'string', options: ['1', '1+2', '2', '3'], showOnCanvas: 'listed', format: 'T{}', ansi: { format: 'Type {}' } },
-  { name: 'Ur', label: '额定电压', type: 'number', unit: 'kV', showOnCanvas: 'listed', format: 'Ur={}', ansi: { format: '{}' } },
-  { name: 'Uc', label: '持续运行电压', type: 'number', unit: 'V', autoUnit: true, showOnCanvas: 'listed', format: 'Uc={}', ansi: { format: 'MCOV={}' } },
-  { name: 'Inom', label: '标称放电电流', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'In={}' },
-  { name: 'Imax', label: '最大放电电流', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'Imax={}', ansi: { format: '{}/phase' } },
-  { name: 'Iimp', label: '冲击电流', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'Iimp={}', standard: 'iec' },
-  { name: 'Up', label: '电压保护水平', type: 'number', unit: 'kV', showOnCanvas: 'listed', format: 'Up={}', ansi: { autoUnit: true, format: 'VPR={}' } },
-  { name: 'SCCR', label: '短路电流额定值', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: '{} SCCR', standard: 'ansi' },
+  { name: 'spdType', label: '试验类别 (IEC)', type: 'string', options: ['1', '1+2', '2', '3'], showOnCanvas: 'listed', format: 'T{}', standard: 'iec' },
+  { name: 'ulType', label: '类型 (UL 1449)', type: 'string', options: ['1', '2', '3'], showOnCanvas: 'listed', format: 'Type {}', standard: 'ansi' },
+  { name: 'Ur', label: '额定电压 (Ur)', type: 'number', unit: 'kV', showOnCanvas: 'listed', format: 'Ur={}', standard: 'iec' },
+  { name: 'dutyVoltage', label: '工作循环电压', type: 'number', unit: 'kV', showOnCanvas: 'listed', format: '{} duty cycle', standard: 'ansi' },
+  { name: 'Uc', label: '持续运行电压 (Uc)', type: 'number', unit: 'V', autoUnit: true, showOnCanvas: 'listed', format: 'Uc={}', standard: 'iec' },
+  { name: 'MCOV', label: '最大持续工作电压 (MCOV)', type: 'number', unit: 'V', autoUnit: true, showOnCanvas: 'listed', format: 'MCOV={}', standard: 'ansi' },
+  { name: 'Inom', label: '标称放电电流 (In)', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'In={}' },
+  { name: 'Imax', label: '最大放电电流 (Imax)', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'Imax={}', standard: 'iec' },
+  { name: 'surgePerPhase', label: '每相浪涌电流', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: '{}/phase', standard: 'ansi' },
+  { name: 'Iimp', label: '冲击电流 (Iimp)', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'Iimp={}', standard: 'iec' },
+  { name: 'Up', label: '电压保护水平 (Up)', type: 'number', unit: 'kV', showOnCanvas: 'listed', format: 'Up={}', standard: 'iec' },
+  { name: 'VPR', label: '电压保护额定值 (VPR)', type: 'number', unit: 'V', showOnCanvas: 'listed', format: 'VPR={}', standard: 'ansi' },
+  R.SCCR,
 ];
 
 /** Lead strokes for a source that stops its artwork short of the terminal. */
@@ -215,8 +228,8 @@ const MANIFEST = [
     terminals: [{ id: 'tap', x: 0, y: 0, orientation: 'n' }],
     stretchable: { axis: 'x', minLength: 20, naturalSpan: 80 },
     params: [
-      { name: 'Un', label: '额定电压', type: 'number', unit: 'kV', showOnCanvas: true },
-      R.In, R.Icw,
+      { name: 'Un', label: '额定电压', type: 'number', unit: 'kV', showOnCanvas: true, ansi: { autoUnit: true } },
+      R.In, R.Icw, R.SCCR,
     ],
     label: { x: 0, y: -6, anchor: 'middle' },
   },
@@ -392,7 +405,7 @@ const MANIFEST = [
     state: [{ name: 'blown', type: 'boolean', default: false, label: '熔断' }],
     params: [
       { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true },
-      R.fuseClass, R.Icn,
+      R.fuseClass, R.ulFuseClass, R.Icn,
     ],
     label: { x: 7, y: -2, anchor: 'start' },
   },
@@ -455,7 +468,7 @@ const MANIFEST = [
       { id: 't1', x: -30, y: -60, orientation: 'n' },
       { id: 't2', x: -30, y: 0, orientation: 's' },
     ],
-    params: [R.ratio, R.accuracy, R.burden],
+    params: [R.ratio, R.accuracy, R.burden, R.ansiBurden],
   },
   {
     id: 'pt',
@@ -468,7 +481,7 @@ const MANIFEST = [
       { id: 't1', x: 0, y: -40, orientation: 'n' },
       { id: 't2', x: 0, y: 71, orientation: 's' },
     ],
-    params: [R.ratio, R.accuracy, R.burden],
+    params: [R.ratio, R.accuracy, R.burden, R.ansiBurden],
   },
 
   // ---- 电源 ----
@@ -1396,7 +1409,7 @@ const MANIFEST = [
     description: '负荷型熔断器隔离开关 (on-load fuse switch-disconnector)。',
     source: { kind: 'elmt', path: '91_en_60617/en_60617_07/en_60617_07_21/en_60617_07_21_09.elmt' },
     state: [{ name: 'open', type: 'boolean', default: false, label: '断开' }],
-    params: [R.In, R.fuseClass],
+    params: [R.In, R.fuseClass, R.ulFuseClass],
   },
 
   // ---- 负荷 (补充) ----
@@ -1856,7 +1869,7 @@ const MANIFEST = [
     transformPrimitive: repitch([-10, 0, 10], [-20, 0, 20]),
     terminals: threePole(-20, 20),
     state: [{ name: 'blown', type: 'boolean', default: false, label: '熔断' }],
-    params: [{ name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true }, R.fuseClass, R.Icn],
+    params: [{ name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true }, R.fuseClass, R.ulFuseClass, R.Icn],
     label: { x: 26, y: -2, anchor: 'start' },
     diagramTypes: ['circuit'],
   },

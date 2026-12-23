@@ -96,6 +96,7 @@ export interface WireRenderLike {
   path: readonly [number, number][];
   label?: string;
   cable?: string;
+  labelShift?: [number, number];
 }
 
 /** Clearance kept between a wrapped label and the wire it must not reach. */
@@ -156,14 +157,14 @@ export function placeWireLabels(
       }
     }
     if (lines.length === 1) {
-      out.set(r.wireId, { ...placed, lines, lineHeight });
+      out.set(r.wireId, { ...placed, world: shifted(placed.world, r), lines, lineHeight });
       continue;
     }
     // Centre the stacked block where the single line's baseline was; above a
     // horizontal run it grows upward, clear of the wire.
     const shift = (lines.length - 1) * lineHeight * (placed.textAnchor === 'start' ? 0.5 : 1);
     out.set(r.wireId, {
-      world: [placed.world[0], placed.world[1] - shift],
+      world: shifted([placed.world[0], placed.world[1] - shift], r),
       textAnchor: placed.textAnchor,
       lines,
       lineHeight,
@@ -171,6 +172,9 @@ export function placeWireLabels(
   }
   return out;
 }
+
+const shifted = ([x, y]: [number, number], { labelShift: s }: WireRenderLike): [number, number] =>
+  s ? [x + s[0], y + s[1]] : [x, y];
 
 interface VRun {
   x: number;

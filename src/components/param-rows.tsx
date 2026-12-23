@@ -4,10 +4,12 @@
  * share, "Mixed" where they differ, and writes to all of them.
  */
 
+import { useState } from 'react';
+import { libraryById } from '../element-library';
 import { useT, type LocaleKey } from '../i18n';
 import { paramName, useLibT } from '../i18n/library';
 import { unlistedParams } from '../lib/param-labels';
-import { powerUnitChoices } from '../lib/power-units';
+import { inWords, isPossible, likelyMeant, readRating, unitChoices } from '../lib/param-entry';
 import {
   type Element,
   type LibraryEntry,
@@ -17,13 +19,19 @@ import {
 } from '../model';
 import { useEditorStore } from '../store';
 import { printParams, setParams, setStates, sharedFields, valueIn, type ParamTarget } from './param-edit';
-import { MarkedNumberRow, NumberRow, PowerRow, SegRow, TextRow } from './property-fields';
+import { MarkedNumberRow, MeantRow, NumberRow, PowerRow, SegRow, TextRow } from './property-fields';
 
 /** `paramName` on the open drawing. */
 function useParamLabel(): (kind: string, field: LibraryParamField) => string {
   const libT = useLibT();
   const standard = useEditorStore((s) => s.diagram.meta?.symbolStandard);
   return (kind, field) => paramName(libT, kind, field, standard);
+}
+
+/** "3P+N", "3+N": poles, one of them the neutral, unprotected. */
+function polesAndN(text: string): string | null {
+  const m = /^([1-3])\s*P?\s*\+\s*N$/i.exec(text.trim());
+  return m ? `${m[1]}P+N` : null;
 }
 
 /** What the checks assume when a number is left empty. */
@@ -52,7 +60,12 @@ function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: 
   const values = targets.map((x) => valueIn(field, x));
   const mixed = values.some((v) => v !== values[0]);
   const own = mixed ? undefined : values[0];
-  const commit = (next: ParamValue | undefined) => setParams(targets, [field], { [field.name]: next });
+  /** Asked about what was typed here just now, not each time it is looked at. */
+  const [asked, setAsked] = useState(false);
+  const commit = (next: ParamValue | undefined) => {
+    setAsked(true);
+    setParams(targets, [field], { [field.name]: next });
+  };
 
   if (field.type === 'boolean') {
     return (
@@ -69,6 +82,12 @@ function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: 
     );
   }
   if (field.type === 'number') {
+    // A symbol of the user's own may measure anything, a frost too.
+    const known = targets.every((x) => x.kind in libraryById);
+    const meant = known && asked && typeof own === 'number' ? likelyMeant(field, targets[0].kind, own) : null;
+    const question = meant !== null && (
+      <MeantRow text={t('props.didYouMean', { v: inWords(field, meant) })} onAccept={() => commit(meant)} />
+    );
     // A library default that is not in the device is not on the drawing
     // either: say so with a placeholder, never as a value that looks set.
     const implied =
@@ -79,39 +98,54 @@ function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: 
       // Written as text by whoever made the file ("6 %"): shown as it is.
       raw: typeof own === 'string' ? own : undefined,
       mixed,
+      possible: known ? (n: number) => isPossible(field, n) : undefined,
     };
-    const choices = field.oneUnit ? null : powerUnitChoices(field.unit);
+    const choices = unitChoices(field);
     if (field.unit && choices) {
       return (
-        <PowerRow
-          {...common}
-          storedUnit={field.unit}
-          choices={choices}
-          unitLabel={t('props.unit')}
-          onCommit={commit}
-        />
+        <>
+          <PowerRow
+            {...common}
+            field={field}
+            choices={choices}
+            unitLabel={t('props.unit')}
+            read={(text, unit, locale) => readRating(text, field, unit, locale)}
+            onCommit={commit}
+          />
+          {question}
+        </>
       );
     }
     const front = targets[0].fields.find((p) => p.prefixes === field.name && p.options);
     if (front?.options && sharedFields(targets).includes(front)) {
       return (
-        <MarkedNumberRow
-          {...common}
-          unit={field.unit}
-          marks={front.options}
-          onCommit={(n, mark) =>
-            setParams(targets, [field, front], { [field.name]: n, ...(mark ? { [front.name]: mark } : {}) })
-          }
-        />
+        <>
+          <MarkedNumberRow
+            {...common}
+            unit={field.unit}
+            marks={front.options}
+            read={(text, locale) => readRating(text, field, field.unit, locale)}
+            onCommit={(n, mark) => {
+              setAsked(true);
+              setParams(targets, [field, front], { [field.name]: n, ...(mark ? { [front.name]: mark } : {}) });
+            }}
+          />
+          {question}
+        </>
       );
     }
     return (
-      <NumberRow
-        {...common}
-        unit={field.unit}
-        placeholder={implied !== undefined ? t('props.defaultHint', { v: implied }) : undefined}
-        onCommit={commit}
-      />
+      <>
+        <NumberRow
+          {...common}
+          unit={field.unit}
+          placeholder={implied !== undefined ? t('props.defaultHint', { v: implied }) : undefined}
+          read={(text, locale) => readRating(text, field, field.unit, locale)}
+          literal={field.name === 'poles' && known ? polesAndN : undefined}
+          onCommit={(n, text) => commit(n ?? text)}
+        />
+        {question}
+      </>
     );
   }
   if (field.options) {
@@ -133,7 +167,7 @@ function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: 
     <TextRow
       label={label}
       value={own === undefined ? '' : String(own)}
-      placeholder={mixed ? t('props.mixed') : undefined}
+      placeholder={mixed ? t('props.mixed') : field.conductor && (field.conductor === 'ansi' ? 'AWG / kcmil' : 'mm²')}
       unit={field.unit}
       onCommit={(v) => commit(v.trim() === '' ? undefined : v.trim())}
     />

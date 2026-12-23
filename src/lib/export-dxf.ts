@@ -83,6 +83,7 @@ import {
   fallbackAnchor,
   labelLineHeight,
   labelLines,
+  labelOffsetOf,
   placeLabel,
   resolveLabelFontSize,
 } from './element-labels';
@@ -274,7 +275,7 @@ export function buildExportDxf(
         place,
         lines.length,
         labelFs,
-        re.element.labelOffset,
+        labelOffsetOf(model, re.element),
       );
       // Lines stack downward in screen-space → upward separation in DXF Y-up
       // becomes negative spacing on the screen-Y, i.e. positive when flipped.

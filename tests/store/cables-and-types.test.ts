@@ -12,8 +12,8 @@ const S = () => useEditorStore.getState();
 const el = (id: string) => S().diagram.elements.find((e) => e.id === id)!;
 const wire = (...ends: string[]) => S().diagram.wires?.find((w) => ends.every((e) => w.ends.includes(e as never)));
 const lines = (id: string) => paramLines(LIBRARY.get(el(id).kind)!.params ?? [], el(id));
-const A = { cable: 'YJV', size: '4x95' };
-const B = { cable: 'YJV', size: '4x70' };
+const A = { cable: 'YJV', size: '4x95 mm²' };
+const B = { cable: 'YJV', size: '4x70 mm²' };
 
 const chain = (a: Partial<Wire>, b: Partial<Wire>, c: Partial<Wire> = {}): DiagramFile => ({
   version: '1',
@@ -49,7 +49,7 @@ describe('closing a wire', () => {
   });
 
   it('puts two halves together that each say a part', () => {
-    S().setDiagram(chain({ params: { cable: 'YJV' }, labelParams: ['cable'] }, { params: { size: '4x95' }, labelParams: ['size'] }));
+    S().setDiagram(chain({ params: { cable: 'YJV' }, labelParams: ['cable'] }, { params: { size: '4x95 mm²' }, labelParams: ['size'] }));
     drop('X');
     expect(wire('G.t_bottom', 'Y.t1')).toMatchObject({ params: A, labelParams: all });
   });
@@ -82,7 +82,7 @@ describe('closing a wire', () => {
     S().setDiagram(chain({ params: A }, { params: B }, { params: A }));
     drop('X', 'Y');
     expect(S().diagram.junctions).toHaveLength(2);
-    expect(S().diagram.wires!.map((w) => w.params?.size)).toEqual(expect.arrayContaining(['4x95', '4x70', '4x95']));
+    expect(S().diagram.wires!.map((w) => w.params?.size)).toEqual(expect.arrayContaining(['4x95 mm²', '4x70 mm²', '4x95 mm²']));
     expect(S().internal.terminalToNode.get('G.t_bottom' as never)).toBe(S().internal.terminalToNode.get('L.t_top' as never));
   });
 

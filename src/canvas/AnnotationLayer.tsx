@@ -39,6 +39,7 @@ import {
   labelBlockWidth,
   labelLineHeight,
   labelLines,
+  labelOffsetOf,
   nameLines,
   placeLabel,
   resolveLabelFontSize,
@@ -59,6 +60,7 @@ export function AnnotationLayer() {
     resolveLabelFontSize(s.diagram.meta?.labelFontSize),
   );
   const editingElement = useCanvasStore((s) => s.editingElement);
+  const labelShift = useCanvasStore((s) => s.internal.labelShift);
   const sheets = useCanvasStore((s) => s.diagram.sheets);
   const sheetRefs = useMemo(
     () => continuationSheetRefs(elements.values(), layout, sheets),
@@ -91,7 +93,7 @@ export function AnnotationLayer() {
           place,
           Math.max(1, lines.length),
           fontSize,
-          re.element.labelOffset,
+          labelOffsetOf({ labelShift }, re.element),
         );
         if (editingElement === re.element.id) {
           return (

@@ -21,6 +21,7 @@ import { persist } from 'zustand/middleware';
 import {
   compile,
   keepWireRoutes,
+  keptForEdit,
   settleLabelParams,
   settleWires,
   withRerouted,
@@ -758,7 +759,7 @@ function edited(
 ): { diagram: DiagramFile; internal: InternalModel } | null {
   // The mutator gets the document with its wires' routing written down, so
   // whatever it adds is told apart from the lines that were there.
-  const base = keepWireRoutes(diagram, internal);
+  const base = keptForEdit(diagram, internal);
   const mutated = mutator(base);
   if (mutated === base || mutated === diagram) return null;
   // Whatever the mutator removed takes its placement with it, even when it
@@ -2475,7 +2476,7 @@ function previewOf(
   mutator: (d: DiagramFile) => DiagramFile,
 ): Partial<EditorState> {
   // Wires are settled as in `dispatch`: the gesture ends without one.
-  const base = keepWireRoutes(s.diagram, s.internal);
+  const base = keptForEdit(s.diagram, s.internal);
   const moved = mutator(base);
   if (moved === base) return {};
   const next = settleWires(s.diagram, s.internal, moved);

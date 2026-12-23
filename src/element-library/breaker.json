@@ -86,7 +86,10 @@
       "type": "number",
       "unit": "A",
       "showOnCanvas": "listed",
-      "format": "{}F"
+      "format": "Inm={}",
+      "ansi": {
+        "format": "{}F"
+      }
     }
   ],
   "label": {

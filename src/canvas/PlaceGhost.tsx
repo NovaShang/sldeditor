@@ -18,7 +18,7 @@
  * the taps it will hang from are drawn as dashed conductors.
  */
 
-import { keepWireRoutes, routesOfPlaced } from '../compiler';
+import { keptForEdit, routesOfPlaced } from '../compiler';
 import { uprightSymbolText } from '../lib/symbol-text';
 import { useEditorStore } from '../store';
 import { planTouchingPins } from '../store/touching-pins';
@@ -80,7 +80,7 @@ export function PlaceGhost() {
 
   // The conductors it gets, as the drop will route them.
   const routes = links.length > 0 && routesOfPlaced(
-    keepWireRoutes(diagram, internal),
+    keptForEdit(diagram, internal),
     internal,
     { id: GHOST, kind: placeKind },
     { at, rot: turn.rot ?? 0, mirror: !!turn.mirror },

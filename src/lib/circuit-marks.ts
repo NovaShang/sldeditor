@@ -203,17 +203,16 @@ const SAYS_VOLTAGE =
 /** A number of amps: "400 A", "2500A". Not "65 kA", not "10 AWG". */
 const SAYS_CURRENT = /\p{Nd}[\s\p{Pd}]*[aA](?:mps?)?(?![\p{L}\p{Nd}])/u;
 
-/** The ratings of a bar besides its voltage. */
-const barFields = (model: InternalModel) =>
-  (model.library.get('busbar')?.params ?? []).filter((p) => p.name !== 'Un');
+const barFields = (model: InternalModel) => model.library.get('busbar')?.params ?? [];
 
 /** "Bus A · 10kV · 2500A"; the voltage and the current are left out when the
  *  name says one already. `bus` undefined: the name alone. */
 function barText(name: string, bus: Bus | undefined, fields: LibraryParamField[]): string {
   const Un = bus?.params?.Un;
-  const volts = typeof Un === 'number' && Un > 0 && !SAYS_VOLTAGE.test(name) ? `${Un}kV` : '';
-  const shown = SAYS_CURRENT.test(name) ? fields.filter((p) => p.name !== 'In') : fields;
-  return [name, volts, ...(bus ? paramLines(shown, bus) : [])].filter(Boolean).join(' · ');
+  const said = (p: LibraryParamField) =>
+    p.name === 'Un' ? !(typeof Un === 'number' && Un > 0) || SAYS_VOLTAGE.test(name) : p.name === 'In' && SAYS_CURRENT.test(name);
+  const ratings = bus ? paramLines(fields.filter((p) => !said(p)), bus) : [];
+  return [name, ...ratings].filter(Boolean).join(' · ');
 }
 
 /** Ink extent of one placed name, for framing an export. */

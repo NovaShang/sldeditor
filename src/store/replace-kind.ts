@@ -230,7 +230,10 @@ export function withKind(d: DiagramFile, m: InternalModel, id: ElementId, kind: 
         continue;
       }
       keptParams.push([name, to]);
-      if (is?.showOnCanvas !== 'listed') continue;
+      if (is?.showOnCanvas !== 'listed') {
+        if (is && to === v && e.labelParams?.includes(name)) listed.push(name);
+        continue;
+      }
       if (printed) listed.push(name);
       else unlisted = true;
     }

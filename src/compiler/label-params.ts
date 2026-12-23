@@ -10,7 +10,8 @@
 
 import type { Bus, DiagramFile, Element, LibraryEntry, LibraryParamField, Wire } from '../model';
 import { wireParams } from '../model/wire-params';
-import { givenParam, isParamPrinted, unlistedParams, type ParamHost } from '../lib/param-labels';
+import { withSizeUnit } from '../model/wire-params';
+import { givenParam, isParamPrinted, isPrintedAnew, unlistedParams, type ParamHost } from '../lib/param-labels';
 import { libraryById } from '../element-library';
 
 type Host = ParamHost & { id: string; kind?: string };
@@ -45,18 +46,24 @@ function mapHosts(
   return { ...d, elements, ...(buses ? { buses } : {}), ...(wires ? { wires } : {}) };
 }
 
-/** The same drawing with every value that is not printed marked so, for
- *  copying its parts or putting it in place of another through `dispatch`. */
-export function keepLabelParams(d: DiagramFile): DiagramFile {
+/** The same drawing with every value that is not printed marked so. For copying
+ *  its parts or putting it in place of another through `dispatch` (`copying`),
+ *  so is every value that would print otherwise if it were entered today. */
+export function keepLabelParams(d: DiagramFile, copying = false): DiagramFile {
   return mapHosts(d, (o, fields) =>
-    o.labelParams === undefined && unlistedParams(fields, o).length > 0 ? { ...o, labelParams: [] } : o,
+    o.labelParams === undefined &&
+    (unlistedParams(fields, o).length > 0 || (copying && fields.some((f) => isPrintedAnew(f, givenParam(o.params, f.name)))))
+      ? { ...o, labelParams: [] }
+      : o,
   );
 }
 
-/** `after`, an edit of `before`, with the params it filled in listed. An
- *  object whose list the edit wrote itself is left as it is. */
+/** `after`, an edit of `before`, with the params it filled in listed, and with
+ *  the unit written to every cross-section it entered. An object whose list
+ *  the edit wrote itself is left as it is. */
 export function settleLabelParams(before: DiagramFile, after: DiagramFile): DiagramFile {
-  if (after.elements === before.elements && after.buses === before.buses && after.wires === before.wires) return after;
+  const [std, stdWas] = [after.meta?.symbolStandard, before.meta?.symbolStandard];
+  if (after.elements === before.elements && after.buses === before.buses && after.wires === before.wires && std === stdWas) return after;
   const was = new Map<string, Host>();
   for (const list of [before.elements, before.buses ?? [], before.wires ?? []]) {
     for (const o of list as Host[]) was.set(o.id, o);
@@ -64,7 +71,14 @@ export function settleLabelParams(before: DiagramFile, after: DiagramFile): Diag
   const of = fieldsOf(before);
   return mapHosts(after, (o, fields) => {
     const prev = was.get(o.id);
-    if (prev === o || o.labelParams !== prev?.labelParams) return o;
+    const changed = (name: string) => !prev || givenParam(prev.params, name) !== givenParam(o.params, name);
+    /** A size printed without a unit had that of the drawing it was on. */
+    const withUnit = <W extends Host>(w: W): W => {
+      const size = fields.some((f) => f.conductor) && w.labelParams?.includes('size') ? givenParam(w.params, 'size') : undefined;
+      const text = size === undefined ? undefined : withSizeUnit(String(size), changed('size') ? std : stdWas);
+      return text === undefined || text === size || !(changed('size') || std !== stdWas) ? w : { ...w, params: { ...w.params, size: text } };
+    };
+    if (prev === o || o.labelParams !== prev?.labelParams) return withUnit(o);
     const listed = o.labelParams ?? [];
     const add = unlistedParams(fields, o).filter((f) => {
       if (!prev || givenParam(prev.params, f.name) !== o.params![f.name]) return true;
@@ -72,6 +86,9 @@ export function settleLabelParams(before: DiagramFile, after: DiagramFile): Diag
       const then = prev.kind !== o.kind && of(prev).find((p) => p.name === f.name);
       return !!then && isParamPrinted(then, prev);
     });
-    return add.length ? { ...o, labelParams: [...listed, ...add.map((f) => f.name)] } : o;
+    for (const f of fields) {
+      if (!listed.includes(f.name) && changed(f.name) && isPrintedAnew(f, givenParam(o.params, f.name))) add.push(f);
+    }
+    return withUnit(add.length ? { ...o, labelParams: [...listed, ...add.map((f) => f.name)] } : o);
   });
 }

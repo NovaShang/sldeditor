@@ -197,8 +197,33 @@ describe('numeric fields', () => {
   it('an empty power field starts in kW / kVA', async () => {
     await act(async () => store().setDiagram({ ...DOC, elements: [{ id: 'T1', kind: 'transformer-2w' }] }));
     await select(['T1']);
-    await type(field('Capacity'), '630');
+    await type(field('Rated apparent power'), '630');
     expect(store().diagram.elements[0].params?.S).toBe(0.63);
-    expect(field('Capacity').value).toBe('630');
+    expect(field('Rated apparent power').value).toBe('630');
+  });
+
+  it('no unit is carried over from the last device, and a wild value is asked about', async () => {
+    const load = (id: string, x: number) => ({ el: { id, kind: 'load' }, at: [x, 0] as [number, number] });
+    const loads = [load('L1', 0), load('L2', 90)];
+    await act(async () =>
+      store().setDiagram({ version: '1', elements: loads.map((l) => l.el), layout: Object.fromEntries(loads.map((l) => [l.el.id, { at: l.at }])) }),
+    );
+    const P = (i: number) => store().diagram.elements[i].params?.P;
+    await select(['L1']);
+    await type(field('Active power'), '1.5 MW');
+    expect(P(0)).toBe(1.5);
+    await select(['L2']);
+    await type(field('Active power'), '750');
+    expect(P(1)).toBe(0.75);
+    // Beside "MW" the number is megawatts, and that is asked about.
+    await select(['L1']);
+    await type(field('Active power'), '750');
+    expect(P(0)).toBe(750);
+    const ask = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Did you mean 750 kW?')!;
+    await act(async () => ask.click());
+    expect(P(0)).toBe(0.75);
+    await type(field('Active power'), '-5');
+    expect(P(0)).toBe(0.75);
+    expect(container.textContent).toContain('Not possible for this rating');
   });
 });

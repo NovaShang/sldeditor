@@ -39,7 +39,15 @@
       "type": "number",
       "unit": "VA",
       "oneUnit": true,
-      "showOnCanvas": "listed"
+      "showOnCanvas": "listed",
+      "standard": "iec"
+    },
+    {
+      "name": "ansiBurden",
+      "label": "负荷代号",
+      "type": "string",
+      "showOnCanvas": "listed",
+      "standard": "ansi"
     }
   ],
   "source": {
