@@ -71,7 +71,9 @@ export function reveal(ids: readonly string[]): void {
   const api = getViewportApi();
   const root = document.querySelector('.ole-canvas-root');
   if (!boxes.length || !api || !root) return;
-  const r = root.getBoundingClientRect();
+  // A plain object: a DOMRect cannot be spread.
+  const { left, top, right, bottom } = root.getBoundingClientRect();
+  const r: Box = { left, top, right, bottom };
   const { tx, ty, scale } = api.getViewport();
   const box: Box = {
     left: r.left + tx + scale * Math.min(...boxes.map((b) => b.minX)),

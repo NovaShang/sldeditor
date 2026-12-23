@@ -63,6 +63,17 @@ describe('duplicate', () => {
     expect(at(byName('M3').id)).toEqual([300, 100]);
   });
 
+  it('goes to the end of the row when the gap beside it has no room for the name', () => {
+    const d = row();
+    d.elements[0].name = 'QF1 workshop and paint line';
+    d.layout!.QF1 = { at: [100, 60] };
+    S().setDiagram(d);
+    S().setSelection(['QF1']);
+    S().duplicateSelection();
+    // The row is what hangs from the bus, at whatever height: 120 apart.
+    expect(at(S().selection[0])).toEqual([340, 60]);
+  });
+
   it('never draws a bus into the next one', () => {
     S().setDiagram(row({ buses: [{ id: 'B1', layout: { at: [200, 0], span: 260 } }, { id: 'B2', layout: { at: [500, 0], span: 260 } }] }));
     S().setSelection(['QF2', 'M2']);

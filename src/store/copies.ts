@@ -232,6 +232,12 @@ function boxesOf(m: InternalModel): Box[] {
   return [...m.elements.keys(), ...m.buses.keys(), ...m.junctions.keys()].flatMap((id) => targetBox(m, id) ?? []);
 }
 
+/** Outlines of the names, of all devices or of these. */
+const textsOf = (m: InternalModel, d: DiagramFile, ids?: readonly string[]): Box[] =>
+  [...elementLabelBoxes(m, { labelMode: d.meta?.labelMode, labelFontSize: d.meta?.labelFontSize })]
+    .filter(([id]) => !ids || ids.includes(id))
+    .map(([, b]) => ({ minX: b.x1, minY: b.y1, maxX: b.x2, maxY: b.y2 }));
+
 /** The model of a clipboard on its own. */
 const modelOf = (clip: ClipboardData, like: DiagramFile): InternalModel =>
   compile({
@@ -253,7 +259,8 @@ const SEARCH = 600;
  * near, so that a copy never lies on its original nor on the last copy.
  */
 export function pasteOffset(clip: ClipboardData, d: DiagramFile, m: InternalModel, at: Pt, grid: number): Pt {
-  const mine = boxesOf(modelOf(clip, d));
+  const own = modelOf(clip, d);
+  const mine = boxesOf(own);
   const notes = clip.annotations.map(annotationBBox);
   const all = union([...mine, ...notes]);
   if (!all) return [0, 0];
@@ -265,10 +272,16 @@ export function pasteOffset(clip: ClipboardData, d: DiagramFile, m: InternalMode
   const free = (o: Pt) =>
     !mine.some((b) => theirs.some((t) => meet(b, t, o))) && !clip.annotations.some((a) => spots.has(String(moved(a.at, o))));
   if (free(by)) return by;
-  for (let r = STEP; r <= SEARCH; r += STEP) {
-    for (const [x, y] of [[r, 0], [0, r], [-r, 0], [0, -r]]) {
-      const o: Pt = [by[0] + x, by[1] + y];
-      if (free(o)) return o;
+  // Moving aside anyway, it also keeps clear of the names, where there is room.
+  const mineAll = [...mine, ...textsOf(own, d)];
+  const theirsAll = [...theirs, ...textsOf(m, d)];
+  const clear = (o: Pt) => free(o) && !mineAll.some((b) => theirsAll.some((t) => meet(b, t, o)));
+  for (const fits of [clear, free]) {
+    for (let r = STEP; r <= SEARCH; r += STEP) {
+      for (const [x, y] of [[r, 0], [0, r], [-r, 0], [0, -r]]) {
+        const o: Pt = [by[0] + x, by[1] + y];
+        if (fits(o)) return o;
+      }
     }
   }
   return by;
@@ -288,39 +301,44 @@ function hangsFrom(m: InternalModel, ids: readonly string[]): { at: Pt; o: strin
 export function duplicateOffset(clip: ClipboardData, d: DiagramFile, m: InternalModel, ids: readonly string[]): Pt {
   const boxes = ids.flatMap((id) => targetBox(m, id) ?? []);
   if (!boxes.length) return [2 * STEP, 2 * STEP];
-  const theirs = boxesOf(m);
+  const text = textsOf(m, d, ids);
+  const [mineAll, theirs, theirsAll] = [[...boxes, ...text], boxesOf(m), [...boxesOf(m), ...textsOf(m, d)]];
   const free = (by: Pt) => !boxes.some((b) => theirs.some((t) => meet(b, t, by)));
+  const clear = (by: Pt) => !mineAll.some((b) => theirsAll.some((t) => meet(b, t, by)));
+  /** The first free place, a whole number of `by` away. */
+  const nth = (by: Pt): Pt | null => {
+    // Names that are longer than the row is wide run into each other anyway.
+    const fits = mineAll.some((a) => mineAll.some((b) => meet(a, b, by))) ? free : clear;
+    for (let n = 1; n <= 200; n++) if (fits([n * by[0], n * by[1]])) return [n * by[0], n * by[1]];
+    return null;
+  };
   const pin = hangsFrom(m, ids);
   // Feeders stand side by side; what hangs from an upright bus goes down.
   const k = pin && (pin.o === 'e' || pin.o === 'w') ? 1 : 0;
   const along = (v: number): Pt => (k === 0 ? [v, 0] : [0, v]);
   if (pin) {
     const mine = new Set(ids);
+    // The row: pins at the same height, and whatever hangs from the same bus.
+    const links = (d.wires ?? []).map((w) => w.ends.map(endOwner));
+    const buses = new Set(links.filter((l) => l.some((e) => mine.has(e))).flat().filter((e) => m.buses.has(e)));
+    const mates = new Set(links.filter((l) => l.some((e) => buses.has(e))).flat());
     const gaps: number[] = [];
     for (const [id, refs] of m.elementToTerminals) {
       const t = mine.has(id) ? undefined : refs.map((r) => m.terminals.get(r)).find((p) => p && !p.role);
-      if (!t || t.orientation !== pin.o || Math.abs(t.world[1 - k] - pin.at[1 - k]) > 0.5) continue;
+      if (!t || t.orientation !== pin.o || (!mates.has(id) && Math.abs(t.world[1 - k] - pin.at[1 - k]) > 0.5)) continue;
       gaps.push(Math.abs(t.world[k] - pin.at[k]));
     }
     const gap = Math.min(...gaps.filter((g) => g > 1));
-    if (Number.isFinite(gap)) {
-      for (let n = 1; n <= 200; n++) if (free(along(n * gap))) return along(n * gap);
-    }
+    const next = Number.isFinite(gap) ? nth(along(gap)) : null;
+    if (next) return next;
   }
   // Nothing to go by: beside it, clear of its text.
-  const text = [...elementLabelBoxes(m, { labelMode: d.meta?.labelMode, labelFontSize: d.meta?.labelFontSize })]
-    .filter(([id]) => ids.includes(id))
-    .map(([, b]) => ({ minX: b.x1, minY: b.y1, maxX: b.x2, maxY: b.y2 }));
   // A bus alone: another level.
   const down = k === 1 || (clip.elements.length === 0 && ids.every((id) => m.buses.get(id)?.geometry.axis === 'x'));
-  const all = union([...boxes, ...text])!;
+  const all = union(mineAll)!;
   const size = down ? all.maxY - all.minY : all.maxX - all.minX;
   const gap = Math.max(40, Math.ceil((size + 20) / STEP) * STEP);
-  for (let n = 1; n <= 200; n++) {
-    const by: Pt = down ? [0, n * gap] : [n * gap, 0];
-    if (free(by)) return by;
-  }
-  return [gap, 0];
+  return nth(down ? [0, gap] : [gap, 0]) ?? [gap, 0];
 }
 
 /** How far the last tap on a bus stays from its end. */
