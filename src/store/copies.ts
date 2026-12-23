@@ -297,48 +297,156 @@ function hangsFrom(m: InternalModel, ids: readonly string[]): { at: Pt; o: strin
   return best;
 }
 
-/** Where a duplicate of `ids` goes. `clip` is the same part as a clipboard. */
+/** The parts of `ids` that hold together by wires among themselves. */
+function piecesOf(links: readonly string[][], ids: readonly string[]): string[][] {
+  const left = new Set(ids);
+  const out: string[][] = [];
+  for (const first of ids) {
+    if (!left.delete(first)) continue;
+    const piece = new Set([first]);
+    for (const id of piece) {
+      for (const l of links) if (l.includes(id)) for (const e of l) if (left.delete(e)) piece.add(e);
+    }
+    out.push([...piece]);
+  }
+  return out;
+}
+
+/** A row: which way it runs and where along it things stand. */
+interface Row {
+  k: 0 | 1;
+  /** Places of the selection, and all of them. */
+  own: number[];
+  slots: number[];
+  mates: string[];
+}
+
+/**
+ * The row a selection is part of. On a bus: what hangs from it on the same
+ * side, so neither the incomer above nor a tie in line with the bus is in the
+ * row of the feeders below. Without one: what stands at the same height and
+ * no further off than the row is wide.
+ */
+function rowOf(d: DiagramFile, m: InternalModel, ids: readonly string[], pieces: readonly string[][]): Row | null {
+  const mine = new Set(ids);
+  const buses = new Map<string, { id: string; side: number; along: number }[]>();
+  for (const w of d.wires ?? []) {
+    for (const [bus, end] of [w.ends, [w.ends[1], w.ends[0]]]) {
+      const g = mine.has(bus) ? undefined : m.buses.get(bus)?.geometry;
+      const at = (m.terminals.get(end as never) ?? m.junctions.get(end))?.world;
+      if (!g || !at) continue;
+      const k = g.axis === 'x' ? 0 : 1;
+      const off = at[1 - k] - g.at[1 - k];
+      if (Math.abs(off) < 1) continue;
+      const taps = buses.get(bus) ?? [];
+      const id = endOwner(end);
+      const side = Math.sign(off);
+      // A device with several wires to the bus has one place on it.
+      if (!taps.some((t) => t.id === id && t.side === side)) taps.push({ id, side, along: at[k] });
+      buses.set(bus, taps);
+    }
+  }
+  // The bus and side with most of the selection; below comes first, that is
+  // the feeders' row.
+  const [best] = [...buses]
+    .flatMap(([bus, taps]) =>
+      [1, -1].map((side) => {
+        const row = taps.filter((t) => t.side === side);
+        return { side, row, own: row.filter((t) => mine.has(t.id)), k: m.buses.get(bus)!.geometry.axis === 'x' ? 0 : 1 } as const;
+      }),
+    )
+    .sort((a, b) => b.own.length - a.own.length || b.side - a.side);
+  if (best?.own.length) {
+    return { k: best.k, own: best.own.map((t) => t.along), slots: best.row.map((t) => t.along), mates: best.row.map((t) => t.id) };
+  }
+
+  const heads = pieces.flatMap((p) => hangsFrom(m, p) ?? []);
+  if (!heads.length) return null;
+  const k = heads[0].o === 'e' || heads[0].o === 'w' ? 1 : 0;
+  const own = heads.map((h) => h.at[k]);
+  const others: { id: string; v: number }[] = [];
+  for (const [id, refs] of m.elementToTerminals) {
+    const t = mine.has(id) ? undefined : refs.map((r) => m.terminals.get(r)).find((p) => p && !p.role);
+    if (t && heads.some((h) => h.o === t.orientation && Math.abs(h.at[1 - k] - t.world[1 - k]) <= 0.5)) others.push({ id, v: t.world[k] });
+  }
+  const reach = (v: number, from: readonly number[]) => Math.min(...from.map((o) => Math.abs(o - v)));
+  const near = Math.min(...others.map((o) => reach(o.v, own)));
+  const row: Row = { k, own, slots: own, mates: [...ids] };
+  if (near > NEIGHBOUR) return row;
+  // On from the selection, as long as the gaps stay about the same.
+  for (let more = true; more; ) {
+    const next = others.filter((o) => !row.mates.includes(o.id) && reach(o.v, row.slots) <= near * 1.5);
+    more = next.length > 0;
+    row.slots = [...row.slots, ...next.map((o) => o.v)];
+    row.mates.push(...next.map((o) => o.id));
+  }
+  return row;
+}
+
+/** Further apart than this, two devices at one height are not a row. */
+const NEIGHBOUR = 300;
+
+/** The spacing of a row: the gap it has most often, else the last one at the
+ *  end that grows (`dir`). */
+function spacingOf(slots: readonly number[], dir: 1 | -1): number | null {
+  const at = [...slots].sort((a, b) => (a - b) * dir);
+  const gaps = at.slice(1).map((v, i) => Math.round(Math.abs(v - at[i]))).filter((g) => g > 1);
+  let best: number | null = null;
+  const often = (g: number) => gaps.filter((o) => o === g).length;
+  for (const g of gaps) if (best === null || often(g) >= often(best)) best = g;
+  return best;
+}
+
+/**
+ * Where a duplicate of `ids` goes: as one group to the end of its row, one
+ * spacing on from the last, and never on or between what is there. Where
+ * something else stands at that end (the next bus section) the other end is
+ * taken when it is nearer. `clip` is the same part as a clipboard.
+ */
 export function duplicateOffset(clip: ClipboardData, d: DiagramFile, m: InternalModel, ids: readonly string[]): Pt {
   const boxes = ids.flatMap((id) => targetBox(m, id) ?? []);
   if (!boxes.length) return [2 * STEP, 2 * STEP];
-  const text = textsOf(m, d, ids);
-  const [mineAll, theirs, theirsAll] = [[...boxes, ...text], boxesOf(m), [...boxesOf(m), ...textsOf(m, d)]];
-  const free = (by: Pt) => !boxes.some((b) => theirs.some((t) => meet(b, t, by)));
-  const clear = (by: Pt) => !mineAll.some((b) => theirsAll.some((t) => meet(b, t, by)));
-  /** The first free place, a whole number of `by` away. */
-  const nth = (by: Pt): Pt | null => {
-    // Names that are longer than the row is wide run into each other anyway.
-    const fits = mineAll.some((a) => mineAll.some((b) => meet(a, b, by))) ? free : clear;
-    for (let n = 1; n <= 200; n++) if (fits([n * by[0], n * by[1]])) return [n * by[0], n * by[1]];
-    return null;
-  };
-  const pin = hangsFrom(m, ids);
-  // Feeders stand side by side; what hangs from an upright bus goes down.
-  const k = pin && (pin.o === 'e' || pin.o === 'w') ? 1 : 0;
-  const along = (v: number): Pt => (k === 0 ? [v, 0] : [0, v]);
-  if (pin) {
-    const mine = new Set(ids);
-    // The row: pins at the same height, and whatever hangs from the same bus.
-    const links = (d.wires ?? []).map((w) => w.ends.map(endOwner));
-    const buses = new Set(links.filter((l) => l.some((e) => mine.has(e))).flat().filter((e) => m.buses.has(e)));
-    const mates = new Set(links.filter((l) => l.some((e) => buses.has(e))).flat());
-    const gaps: number[] = [];
-    for (const [id, refs] of m.elementToTerminals) {
-      const t = mine.has(id) ? undefined : refs.map((r) => m.terminals.get(r)).find((p) => p && !p.role);
-      if (!t || t.orientation !== pin.o || (!mates.has(id) && Math.abs(t.world[1 - k] - pin.at[1 - k]) > 0.5)) continue;
-      gaps.push(Math.abs(t.world[k] - pin.at[k]));
+  const mineAll = [...boxes, ...textsOf(m, d, ids)];
+  const symbols = [...m.elements.keys(), ...m.junctions.keys()].flatMap((id) => targetBox(m, id) ?? []);
+  const bars = [...m.buses.keys()].flatMap((id) => targetBox(m, id) ?? []);
+  const theirsAll = [...symbols, ...textsOf(m, d)];
+  // The room the group takes, gaps included. Only a bus may run through it.
+  const [area, areaAll] = [union(boxes)!, union(mineAll)!];
+  const free = (by: Pt) => !symbols.some((t) => meet(area, t, by)) && !boxes.some((b) => bars.some((t) => meet(b, t, by)));
+  const clear = (by: Pt) => free(by) && !theirsAll.some((t) => meet(areaAll, t, by));
+
+  const links = (d.wires ?? []).map((w) => w.ends.map(endOwner));
+  const pieces = piecesOf(links, ids);
+  const row = rowOf(d, m, ids, pieces);
+  if (row) {
+    const { k, own, slots, mates } = row;
+    const along = (v: number): Pt => (k === 0 ? [v, 0] : [0, v]);
+    const ends = ([1, -1] as const).flatMap((dir) => {
+      const step = spacingOf(slots, dir);
+      if (step === null) return [];
+      const last = dir * Math.max(...slots.map((v) => v * dir));
+      const first = dir * Math.min(...own.map((v) => v * dir));
+      // Names that are longer than the row is wide run into each other anyway.
+      const long = [...pieces, ...mates.map((id) => [id])].some((p) => {
+        const all = union([...p.flatMap((id) => targetBox(m, id) ?? []), ...textsOf(m, d, p)]);
+        return all && meet(all, all, along(step));
+      });
+      return [{ at: (n: number) => along(last - first + dir * n * step), fits: long ? free : clear }];
+    });
+    for (let n = 1; ends.length && n <= 200; n++) {
+      for (const e of ends) if (e.fits(e.at(n))) return e.at(n);
     }
-    const gap = Math.min(...gaps.filter((g) => g > 1));
-    const next = Number.isFinite(gap) ? nth(along(gap)) : null;
-    if (next) return next;
   }
   // Nothing to go by: beside it, clear of its text.
   // A bus alone: another level.
-  const down = k === 1 || (clip.elements.length === 0 && ids.every((id) => m.buses.get(id)?.geometry.axis === 'x'));
-  const all = union(mineAll)!;
-  const size = down ? all.maxY - all.minY : all.maxX - all.minX;
+  const down = row?.k === 1 || (clip.elements.length === 0 && ids.every((id) => m.buses.get(id)?.geometry.axis === 'x'));
+  const size = down ? areaAll.maxY - areaAll.minY : areaAll.maxX - areaAll.minX;
   const gap = Math.max(40, Math.ceil((size + 20) / STEP) * STEP);
-  return nth(down ? [0, gap] : [gap, 0]) ?? [gap, 0];
+  for (let n = 1; n <= 200; n++) {
+    const by: Pt = down ? [0, n * gap] : [n * gap, 0];
+    if (clear(by)) return by;
+  }
+  return [gap, 0];
 }
 
 /** How far the last tap on a bus stays from its end. */

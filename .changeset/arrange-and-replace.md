@@ -7,7 +7,7 @@ Faster editing.
 - Arrow keys move the selection by one grid step, with Shift by five. A run of presses is one undo step.
 - Guides while dragging: pins come in line with the pins they are wired to, feeders take the spacing of their neighbours. Shift keeps a drag to one direction.
 - Align and distribute, from the menu, the selection toolbar and by shortcut (Alt + A H D W V S, Alt + Shift + H V).
-- Duplicate (Ctrl/⌘ + D): continues a row of feeders at its spacing and on its bus. Paste lands at the pointer, or in the middle of the view; the next one goes beside it.
+- Duplicate (Ctrl/⌘ + D): copies what is selected as one group to the end of its row, at the spacing of the row and on the same bus. Paste lands at the pointer, or in the middle of the view; the next one goes beside it.
 - Copies get the next free name (QF3 after QF2).
 - Deleting a device that sits in line closes its wire on single-line diagrams too. Shift + Delete takes the wire away. When the two sides are different cables, they meet at a joint where the device was and each keeps its own.
 - "Change type" swaps a device in place and keeps its name, wires and matching ratings. Ratings are converted to the unit the new type uses (0.015 MW of a load is 15 kW of a motor). A wire the new type has no pin for ends free, and a notice says so, as it does for ratings that cannot be kept.
