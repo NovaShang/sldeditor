@@ -10,6 +10,7 @@
  * ("320 kW · 64%"). Canvas only: none of this reaches an export.
  */
 
+import { useRef } from 'react';
 import { useEditorStore } from '../store';
 import { usePanels } from '../hooks/use-panels';
 import { useHostActions } from '../hooks/use-host-actions';
@@ -30,6 +31,8 @@ const FIGURE_CHAR_W = 5.2;
 const LABEL_W = 45;
 
 export function HealthLayer() {
+  // Safari's click does not say what made it.
+  const finger = useRef(false);
   const on = usePanels((s) => s.healthMarkers);
   const readOnly = useEditorStore((s) => s.readOnly);
   const internal = useEditorStore((s) => s.internal);
@@ -137,9 +140,14 @@ export function HealthLayer() {
           {...(m.issue.wire ? { 'data-on-wire': '' } : { 'data-follows': m.key.split('|')[1] })}
           transform={`translate(${m.at[0]} ${m.at[1]})`}
           onPointerDown={(e) => {
-            if (e.button !== 0) return;
+            // A finger may only be starting to move the view here.
+            finger.current = e.pointerType === 'touch';
+            if (e.button !== 0 || finger.current) return;
             e.stopPropagation();
             open(m.issue, m.key.split('|')[1]);
+          }}
+          onClick={() => {
+            if (finger.current) open(m.issue, m.key.split('|')[1]);
           }}
         >
           <title>{m.title}</title>

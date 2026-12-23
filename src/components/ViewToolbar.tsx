@@ -1,16 +1,23 @@
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  ChevronLeft,
+  ChevronRight,
+  Eye,
   Grid2x2,
   Maximize2,
   Minus,
   Plus,
+  Stethoscope,
   Type,
-  Eye,
 } from 'lucide-react';
+import { BottomSheet, SheetButton } from './BottomSheet';
 import { Button } from './ui/button';
 import { Tooltip } from './ui/tooltip';
 import { UpwardPopover } from './ui/upward-popover';
 import { HealthControls, HealthMenuBtn } from './HealthPanel';
+import { usePanels } from '../hooks/use-panels';
+import { openProblems } from '../health/use-health';
+import { useTimelyHealth } from '../health/pace';
 import {
   FULL_SIZE,
   fitToContent,
@@ -174,7 +181,7 @@ function stepLabelFontSize(dir: 1 | -1): void {
 
 /**
  * Grid state + side effects. Lives wherever the view menu is mounted (the
- * standalone ViewToolbar at wider widths, or the embedded ViewMenuButton at
+ * standalone ViewToolbar at wider widths, or the phone's ViewSheet at
  * dense+). Owns the keyboard `G` shortcut so it works regardless of whether
  * the popover happens to be open.
  */
@@ -348,7 +355,7 @@ function GridBtn({
  * obvious home for the size stepper users were previously faking with floating
  * text annotations.
  *
- * Rendered inline in the dense view menu and inside `LabelMenuBtn`'s popover
+ * Rendered inline in the phone's view sheet and inside `LabelMenuBtn`'s popover
  * on the wide toolbar — never nested inside another popover.
  */
 function LabelControls() {
@@ -484,7 +491,7 @@ function StandardControls() {
           </button>
         ))}
       </div>
-      <div className="max-w-[210px] text-[10px] leading-snug text-muted-foreground">
+      <div className="max-w-[210px] in-[.ole-bottom-sheet]:max-w-none in-[.ole-bottom-sheet]:text-[11px] text-[10px] leading-snug text-muted-foreground">
         {t('view.standardHint')}
       </div>
     </div>
@@ -540,7 +547,7 @@ function WireCrossingControls() {
           </button>
         ))}
       </div>
-      <div className="max-w-[210px] text-[10px] leading-snug text-muted-foreground">
+      <div className="max-w-[210px] in-[.ole-bottom-sheet]:max-w-none in-[.ole-bottom-sheet]:text-[11px] text-[10px] leading-snug text-muted-foreground">
         {t('view.wireCrossingHint')}
       </div>
     </div>
@@ -586,7 +593,7 @@ function DiagramTypeControls() {
           </button>
         ))}
       </div>
-      <div className="max-w-[210px] text-[10px] leading-snug text-muted-foreground">
+      <div className="max-w-[210px] in-[.ole-bottom-sheet]:max-w-none in-[.ole-bottom-sheet]:text-[11px] text-[10px] leading-snug text-muted-foreground">
         {t('view.diagramTypeHint')}
       </div>
     </div>
@@ -638,36 +645,33 @@ function LabelMenuBtn() {
 }
 
 /**
- * View menu collapsed into a single popover trigger. Designed to be embedded
- * inline inside another bar (no outer positioning). Used by FloatingToolbar
- * at `dense` and below, where it stands in for the standalone ViewToolbar.
- *
- * `stacked` switches the trigger to the unified-bar's tab-bar look (icon on
- * top, "视图" label below) so it matches the other phone-class buttons.
+ * The View button of the phone's bottom bar. What it opens is `ViewSheet`,
+ * which stands on its own over the bar.
  */
-export function ViewMenuButton({ stacked }: { stacked?: boolean } = {}) {
+export function ViewMenuButton() {
   const t = useT();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [grid, setGrid] = useGridState();
+  const open = usePanels((s) => s.viewOpen || s.healthOpen);
   const slot = useContext(DenseSlotContext);
-  const tipContent = (
-    <div className="space-y-0.5">
-      <div className="font-medium">{t('view.menu')}</div>
-      <div className="text-muted-foreground">{t('view.menuHint')}</div>
-    </div>
-  );
-  const triggerBtn = stacked ? (
-    <Tooltip content={tipContent}>
+  return (
+    <Tooltip
+      content={
+        <div className="space-y-0.5">
+          <div className="font-medium">{t('view.menu')}</div>
+          <div className="text-muted-foreground">{t('view.menuHint')}</div>
+        </div>
+      }
+    >
       <button
         type="button"
-        onClick={() => setMenuOpen((v) => !v)}
+        data-view-menu=""
+        onClick={() => (open ? closeView() : usePanels.getState().setViewOpen(true))}
         aria-label={t('view.menu')}
-        aria-pressed={menuOpen}
+        aria-expanded={open}
         style={{ width: slot.button }}
         className={cn(
           'flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-[10px] font-medium leading-tight transition-colors',
           slot.labels ? 'h-12' : 'h-11',
-          menuOpen
+          open
             ? 'bg-primary text-primary-foreground'
             : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
         )}
@@ -676,59 +680,143 @@ export function ViewMenuButton({ stacked }: { stacked?: boolean } = {}) {
         {slot.labels && <span className="max-w-full truncate">{t('view.menu')}</span>}
       </button>
     </Tooltip>
-  ) : (
-    <Tooltip content={tipContent}>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => setMenuOpen((v) => !v)}
-        aria-label={t('view.menu')}
-        aria-pressed={menuOpen}
-      >
-        <Eye />
-      </Button>
-    </Tooltip>
   );
+}
+
+function closeView(): void {
+  const panels = usePanels.getState();
+  panels.setViewOpen(false);
+  if (panels.healthOpen) panels.setHealthOpen(false);
+}
+
+/**
+ * Everything the view toolbar has, for the phone's bar, which has room for one
+ * button: the zoom, how the drawing is shown, and the drawing check on a page
+ * of its own (where a tap on a marker lands too). A tap on the drawing, Esc,
+ * the ✕ or a pull down closes it.
+ */
+export function ViewSheet() {
+  const { mode } = useBottomBar();
+  const readOnly = useEditorStore((s) => s.readOnly);
+  return !readOnly && barAtLeast(mode, 'dense') ? <DenseViewSheet /> : null;
+}
+
+function DenseViewSheet() {
+  const t = useT();
+  // Here, not in the sheet: its shortcut works with the sheet closed.
+  const [grid, setGrid] = useGridState();
+  const viewOpen = usePanels((s) => s.viewOpen);
+  const checks = usePanels((s) => s.healthOpen);
+  const open = viewOpen || checks;
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const at = e.target as Element | null;
+      if (!at?.closest?.('.ole-view-sheet, [data-view-menu], .ole-health-marker')) closeView();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeView();
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  // Not left open behind the wide layout when the window grows.
+  useEffect(() => () => usePanels.getState().setViewOpen(false), []);
+  if (!open) return null;
   return (
-    <UpwardPopover
-      open={menuOpen}
-      onOpenChange={setMenuOpen}
-      trigger={triggerBtn}
+    <BottomSheet
+      key={checks ? 'checks' : 'view'}
+      title={t(checks ? 'health.title' : 'view.menu')}
+      className="ole-view-sheet z-50"
+      onDismiss={closeView}
+      onClose={closeView}
+      leading={
+        checks && (
+          <SheetButton
+            label={t('view.menu')}
+            onClick={() => {
+              usePanels.getState().setHealthOpen(false);
+              usePanels.getState().setViewOpen(true);
+            }}
+          >
+            <ChevronLeft className="size-5 rtl:rotate-180" />
+          </SheetButton>
+        )
+      }
     >
-      <div className="flex flex-col gap-0.5">
-        <ZoomDisplayBtn />
-        <div className="flex items-center gap-0.5">
-          <ZoomOutBtn />
-          <ZoomInBtn />
+      {checks ? (
+        <div className="px-2 py-2">
+          <HealthControls sheet />
         </div>
-        <div aria-hidden className="my-1 h-px bg-border" />
-        <div className="flex items-center gap-0.5">
-          <FitBtn />
-          <GridBtn grid={grid} setGrid={setGrid} />
+      ) : (
+        <div className="flex flex-col gap-2 px-3 py-2">
+          <div className="flex items-center justify-between gap-0.5">
+            <ZoomOutBtn />
+            <ZoomDisplayBtn />
+            <ZoomInBtn />
+            <FitBtn />
+            <GridBtn grid={grid} setGrid={setGrid} />
+          </div>
+          <ChecksRow />
+          <LabelControls />
+          <DiagramTypeControls />
+          <StandardControls />
+          <WireCrossingControls />
         </div>
-        {/* Inline rather than a nested popover — this menu already opens
-            upward, and a second layer on top of it would cover its own
-            trigger row. */}
-        <div aria-hidden className="my-1 h-px bg-border" />
-        <LabelControls />
-        <div aria-hidden className="my-1 h-px bg-border" />
-        <DiagramTypeControls />
-        <div aria-hidden className="my-1 h-px bg-border" />
-        <StandardControls />
-        <div aria-hidden className="my-1 h-px bg-border" />
-        <WireCrossingControls />
-        <div aria-hidden className="my-1 h-px bg-border" />
-        <HealthControls />
-      </div>
-    </UpwardPopover>
+      )}
+    </BottomSheet>
+  );
+}
+
+/** The way to the drawing check, with the number of open problems. */
+function ChecksRow() {
+  const t = useT();
+  const count = openProblems(useTimelyHealth()).length;
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        usePanels.getState().setHealthOpen(true);
+        usePanels.getState().setViewOpen(false);
+      }}
+      className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-border/60 px-3 text-start text-sm active:bg-accent"
+    >
+      <Stethoscope className="size-4 shrink-0 text-muted-foreground" />
+      <span className="flex-1">{t('health.title')}</span>
+      {count > 0 && (
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[11px] font-semibold text-white">
+          {count > 99 ? '99+' : count}
+        </span>
+      )}
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+    </button>
+  );
+}
+
+/** Fit view within reach of the thumb, on the drawing. */
+export function TouchFit() {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      onClick={fitToContent}
+      aria-label={t('view.fit')}
+      className="ole-glass pointer-events-auto flex size-[46px] shrink-0 items-center justify-center rounded-2xl border border-border text-muted-foreground shadow-sm active:bg-accent"
+    >
+      <Maximize2 className="size-5" />
+    </button>
   );
 }
 
 /**
  * Bottom-right view toolbar. Above `dense` (>520px) it renders an expanded
  * row with explicit zoom controls. At `dense` and below it returns null —
- * its content is rendered as an embedded ViewMenuButton inside the unified
- * FloatingToolbar bottom bar so the chrome stays on a single line.
+ * its content is a sheet (`ViewSheet`) behind the View button of the unified
+ * FloatingToolbar bottom bar, so the chrome stays on a single line.
  */
 export function ViewToolbar() {
   const { mode } = useBottomBar();

@@ -19,7 +19,7 @@ import { OnboardingCard } from './OnboardingCard';
 import { QuickInsert } from './QuickInsert';
 import { RightPanel } from './RightPanel';
 import { TitleCellEditor } from './TitleCellEditor';
-import { ViewToolbar } from './ViewToolbar';
+import { ViewSheet, ViewToolbar } from './ViewToolbar';
 
 /**
  * Keep keyboard focus where shortcuts can reach it.
@@ -142,6 +142,7 @@ export function EditorShell() {
                 <QuickInsert />
                 <TitleCellEditor />
                 <OnboardingCard />
+                <ViewSheet />
                 <ElementHoverLabel />
               </>
             )}

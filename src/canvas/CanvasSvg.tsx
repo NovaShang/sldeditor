@@ -63,7 +63,7 @@ import { FlashLayer } from './FlashLayer';
 import { GuideLayer } from './GuideLayer';
 import { SelectionOverlay } from './SelectionOverlay';
 import { SheetLayer } from './SheetLayer';
-import { cancelGesture, isDragging } from './gesture';
+import { cancelGesture, isDragging, TOUCH_SLOP_PX } from './gesture';
 import { hitSheet } from './sheet-hit';
 import { ElementScaleHandles } from './ElementScaleHandles';
 import { HealthLayer } from './HealthLayer';
@@ -360,7 +360,7 @@ export function CanvasSvg() {
   // Long-press → context menu (touch-only equivalent of right-click). On
   // touch devices there is no right button, so we open the same menu after
   // the user holds a single finger still for ~700ms. The movement threshold
-  // matches PanTool's tap threshold so a slow pan can't accidentally hover
+  // is the one a drag starts at, so a slow pan can't accidentally hover
   // long enough to fire the menu mid-drag. A second touch (pinch) cancels
   // via the synthetic pointercancel from useViewport.
   //
@@ -373,7 +373,6 @@ export function CanvasSvg() {
     const host = hostRef.current;
     if (!host) return;
     const LONG_PRESS_MS = 700;
-    const LONG_PRESS_MOVE_PX = 4;
     let timer: number | undefined;
     let data: { pointerId: number; x: number; y: number; target: EventTarget | null } | null = null;
     const cancel = () => {
@@ -412,7 +411,7 @@ export function CanvasSvg() {
       if (!data || e.pointerId !== data.pointerId) return;
       const dx = e.clientX - data.x;
       const dy = e.clientY - data.y;
-      if (Math.hypot(dx, dy) > LONG_PRESS_MOVE_PX) cancel();
+      if (Math.hypot(dx, dy) >= TOUCH_SLOP_PX) cancel();
     };
     const onEnd = (e: PointerEvent) => {
       if (!data || e.pointerId !== data.pointerId) return;

@@ -8,6 +8,7 @@
 import { targetBox } from '../health/present';
 import { scanCanvasCover } from '../components/canvas-cover';
 import { useEditorStore } from '../store';
+import { visibleArea } from './fit-to-content';
 import { getViewportApi } from './viewport-bus';
 
 interface Box {
@@ -59,7 +60,7 @@ export function slideTo(tx: number, ty: number): void {
 }
 
 /** The largest part of `area` left when each of `covers` takes a side of it. */
-function freeOf(area: Box, covers: readonly Box[]): Box {
+export function freeOf(area: Box, covers: readonly Box[]): Box {
   const size = (b: Box) => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top);
   return [...covers]
     .sort((a, b) => size(b) - size(a))
@@ -133,6 +134,21 @@ export function revealSoon(ids: readonly string[], opts: { flash?: boolean } = {
     requestAnimationFrame(() => {
       reveal(ids);
       if (opts.flash) flash(ids);
+    }),
+  );
+}
+
+/** Slide a point of the drawing into the middle of what is free of panels,
+ *  counting those its selection opens. */
+export function centerSoon(world: readonly [number, number]): void {
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const api = getViewportApi();
+      const rect = document.querySelector('.ole-canvas-root')?.getBoundingClientRect();
+      if (!api || !rect || rect.width === 0) return;
+      const { x0, x1, y0, y1 } = visibleArea(rect);
+      const { scale } = api.getViewport();
+      slideTo((x0 + x1) / 2 - scale * world[0], (y0 + y1) / 2 - scale * world[1]);
     }),
   );
 }

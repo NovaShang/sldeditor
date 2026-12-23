@@ -114,7 +114,8 @@ describe('PanTool touch box select', () => {
     expect(getMarqueeAnchor()).toBeNull();
     PanTool.onPointerMove?.(pe(80, 40), c);
     PanTool.onPointerUp?.(pe(80, 40), c);
-    expect(vp).toEqual({ tx: 80, ty: 40, scale: 1 });
+    // From where the finger was when it began to pan: no jump over the slop.
+    expect(vp).toEqual({ tx: 30, ty: 20, scale: 1 });
     expect(S().selection).toEqual([]);
   });
 

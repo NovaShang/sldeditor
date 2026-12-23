@@ -3,24 +3,39 @@
  *
  * On a wide screen the inspector floats at the top end of the canvas. On a
  * phone that column is half the screen and sits right on top of what was just
- * tapped, so there it becomes a sheet along the bottom edge instead: at most
- * half the height, collapsible to its title row, and the canvas pans so the
- * selection stays in the part of the screen the sheet leaves free.
+ * tapped, so there a selection only puts its name and ratings on a line above
+ * the bottom bar (`InspectorPeek`); the fields come up from it as a sheet.
  *
- * Pure helpers here (tested without a DOM); the component is `RightPanel`.
+ * The rules here; the components are `RightPanel` and `InspectorPeek`.
  */
 
 import { isSyntheticPointerCancel } from '../canvas/synthetic-pointer-cancel';
-import { atLeast, type Tier } from '../hooks/editor-tier';
+import { atLeast, useEditorTier, type Tier } from '../hooks/editor-tier';
+import { useCoarsePointer, usePhoneLandscape } from '../hooks/use-media-query';
+import { useEditorStore } from '../store';
 
-/**
- * Sheet or floating panel. Every editor narrower than the `dense` breakpoint
- * gets the sheet (the library is a sheet there too); a finger-driven one gets
- * it below `compact` as well, i.e. a phone held either way — a mouse-driven
- * window that wide still has room for the floating column.
- */
-export function inspectorAsSheet(tier: Tier, coarse: boolean): boolean {
-  return atLeast(tier, 'dense') || (coarse && atLeast(tier, 'compact'));
+/** Line and sheet, or floating column: a column takes 240 px, too much of
+ *  anything narrower than the `compact` breakpoint. */
+export function inspectorAsSheet(tier: Tier): boolean {
+  return atLeast(tier, 'compact');
+}
+
+/** The same, and a phone on its side, which has the width but no height. */
+export function usePhoneInspector(): boolean {
+  const tier = useEditorTier();
+  return usePhoneLandscape() || inspectorAsSheet(tier);
+}
+
+/** A drawing tool is in hand, and what it has just made is selected: where the
+ *  drawing has little room the properties wait until the tool is put down. */
+export function useInspectorWaits(): boolean {
+  const phone = usePhoneInspector();
+  const tier = useEditorTier();
+  const coarse = useCoarsePointer();
+  const tool = useEditorStore((s) => s.activeTool);
+  // The library stands on the other side.
+  if (tool === 'place') return phone || atLeast(tier, 'tight');
+  return phone && coarse && (tool === 'wire' || tool === 'busbar' || tool === 'junction');
 }
 
 export interface KeyboardInset {
@@ -53,74 +68,24 @@ export function keyboardInset(
   return { bottom, visible: Math.round(vv.height) };
 }
 
-export interface Band {
-  top: number;
-  bottom: number;
-}
-
-/**
- * Vertical screen px to pan the canvas by (positive = content moves up) so
- * `box` lies inside `free`, the band between the top chrome and the sheet.
- * 0 when it already does. A box taller than the band is aligned to the
- * band's top, so its upper part — usually where the symbol's label and the
- * selection toolbar are — stays in view.
- */
-export function revealDelta(box: Band, free: Band): number {
-  const room = free.bottom - free.top;
-  if (room <= 0) return 0;
-  if (box.bottom - box.top > room) return box.top - free.top;
-  if (box.bottom > free.bottom) return box.bottom - free.bottom;
-  if (box.top < free.top) return box.top - free.top;
-  return 0;
-}
-
-// The sheet's top edge in client px while it is open, for chrome that has to
-// stay clear of it (the selection toolbar). A module value read each frame by
-// the toolbar's rAF loop — the same shape as `viewport-bus`.
-let sheetTop: number | null = null;
-
-export function setInspectorSheetTop(top: number | null): void {
-  sheetTop = top;
-}
-
-export function getInspectorSheetTop(): number | null {
-  return sheetTop;
-}
-
-// Fingers / buttons down anywhere on the page, so the sheet's auto-pan can
-// wait for a drag that began with the selecting tap to end: moving the canvas
-// under a drag in progress would throw the drag off. Tracked for as long as
-// the editor is up, not from the sheet's first mount: the press that opens the
-// very first sheet comes before it.
+// Fingers / buttons down anywhere on the page, so the view only moves out from
+// under a panel (`useKeepSelectionClear`) when the press that selected is over:
+// moving the canvas under a drag in progress would throw the drag off.
 const pointersDown = new Set<number>();
-const pointerListeners = new Set<() => void>();
 
 export function arePointersDown(): boolean {
   return pointersDown.size > 0;
 }
 
-/** Runs when the first one goes down and the last one is up. */
-export function subscribePointers(fn: () => void): () => void {
-  pointerListeners.add(fn);
-  return () => {
-    pointerListeners.delete(fn);
-  };
-}
-
 /** Start counting; returns the stop function. */
 export function trackPointers(): () => void {
-  const tell = () => {
-    for (const l of pointerListeners) l();
-  };
   const down = (e: PointerEvent) => {
     pointersDown.add(e.pointerId);
-    tell();
   };
   const up = (e: PointerEvent) => {
     // Sent to stop a tool: the finger is still down.
     if (isSyntheticPointerCancel(e)) return;
     pointersDown.delete(e.pointerId);
-    tell();
   };
   window.addEventListener('pointerdown', down, true);
   window.addEventListener('pointerup', up, true);

@@ -78,6 +78,8 @@ export function useObservedWidth(
     if (!el) return;
     const apply = () => {
       const w = el.clientWidth;
+      // Hidden: no width to lay out for, and no reason to take it for a phone.
+      if (w === 0) return;
       setWidth((prev) => (prev === w ? prev : w));
     };
     apply();

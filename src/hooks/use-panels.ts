@@ -29,6 +29,17 @@ interface PanelState {
   healthOpen: boolean;
   healthFocus: string | null;
   setHealthOpen: (open: boolean, focus?: string | null) => void;
+  /** Height of the checks panel while it stands in the end column, px. The
+   *  properties above it end where it begins. */
+  healthHeight: number;
+  setHealthHeight: (px: number) => void;
+  /** Phone: the properties are unfolded from the line that names what is
+   *  selected. Stays so from one selection to the next, until folded. */
+  inspectorOpen: boolean;
+  setInspectorOpen: (open: boolean) => void;
+  /** Phone: the View sheet. */
+  viewOpen: boolean;
+  setViewOpen: (open: boolean) => void;
 }
 
 function readInitial(): Pick<PanelState, 'outlineOpen' | 'healthMarkers'> {
@@ -72,4 +83,10 @@ export const usePanels = create<PanelState>((set, get) => ({
   healthOpen: false,
   healthFocus: null,
   setHealthOpen: (healthOpen, focus = null) => set({ healthOpen, healthFocus: focus }),
+  healthHeight: 0,
+  setHealthHeight: (healthHeight) => set({ healthHeight }),
+  inspectorOpen: false,
+  setInspectorOpen: (inspectorOpen) => set({ inspectorOpen }),
+  viewOpen: false,
+  setViewOpen: (viewOpen) => set({ viewOpen }),
 }));

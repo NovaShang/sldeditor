@@ -13,12 +13,15 @@ import { SelectTool } from '../../src/canvas/tools/SelectTool';
 import { WireTool } from '../../src/canvas/tools/WireTool';
 import type { Tool, ToolContext } from '../../src/canvas/tools/types';
 import { finishDrawingOnPhone } from '../../src/canvas/touch';
+import { tapTarget, touchGrab } from '../../src/canvas/touch-grab';
+import { touchRunner } from '../../src/canvas/touch-runner';
 
 const S = () => useEditorStore.getState();
 const wires = () => (S().diagram.wires ?? []).map((w) => w.ends.join('>'));
 const at = (id: string) => S().diagram.layout?.[id]?.at;
 
 let scale = 1;
+let view = { tx: 0, ty: 0, scale: 1 };
 let host: HTMLDivElement;
 let ctx: ToolContext;
 let dots: Map<string, Element>;
@@ -59,6 +62,7 @@ const pin = (ref: string) => S().internal.terminals.get(ref as `${string}.${stri
 
 beforeEach(() => {
   scale = 1;
+  view = { tx: 0, ty: 0, scale: 1 };
   vi.stubGlobal('innerWidth', 390);
   vi.stubGlobal('innerHeight', 844);
   window.matchMedia = ((query: string) => ({
@@ -77,8 +81,10 @@ beforeEach(() => {
   ctx = {
     viewport: {
       screenToSvg: (x: number, y: number) => [x / scale, y / scale],
-      getViewport: () => ({ tx: 0, ty: 0, scale }),
-      setViewport() {},
+      getViewport: () => ({ ...view, scale }),
+      setViewport: (v: Partial<typeof view>) => {
+        view = { ...view, ...v };
+      },
       subscribe: () => () => {},
     },
     hostEl: host,
@@ -172,69 +178,146 @@ describe('place tool on touch', () => {
   });
 });
 
-for (const [name, tool] of [
-  ['pan', PanTool],
-  ['select', SelectTool],
-] as const) {
-  describe(`${name} tool, drag from a pin with a finger`, () => {
+/** A finger, as `useTools` sends it: whoever the thing under it calls for. */
+function finger(
+  name: 'pan' | 'select',
+  from: readonly [number, number],
+  to: readonly [number, number],
+  target: Element = host,
+): void {
+  const client = [from[0] * scale, from[1] * scale] as const;
+  drag(touchRunner(name, target, client, ctx.viewport)!, from, to, target);
+}
+const middle = (id: string): [number, number] => {
+  const [a, b] = [pin(`${id}.t1`), pin(`${id}.t2`)];
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+};
+
+for (const name of ['pan', 'select'] as const) {
+  describe(`a finger with the ${name} tool`, () => {
     beforeEach(() => S().setActiveTool(name));
 
-    it('draws a wire and leaves the device alone', () => {
-      drag(tool, pin('A.t1'), pin('B.t1'), dots.get('A.t1'));
+    it('pans from a device that is not selected, its pins too', () => {
+      const before = S().diagram;
+      const [x, y] = middle('A');
+      finger(name, [x, y], [x, y + 50], bodies.get('A'));
+      finger(name, pin('A.t1'), pin('B.t1'), dots.get('A.t1'));
+      expect(S().diagram).toBe(before);
+      expect(S().selection).toEqual([]);
+      expect(view).toMatchObject({ scale: 1 });
+      expect(view.tx).toBeGreaterThan(0);
+    });
+
+    it('moves the selected device', () => {
+      S().setSelection(['A']);
+      const [x, y] = middle('A');
+      finger(name, [x, y], [x, y + 50], bodies.get('A'));
+      expect(at('A')).toEqual([100, 350]);
+      expect(wires()).toEqual([]);
+      expect(view).toEqual({ tx: 0, ty: 0, scale: 1 });
+    });
+
+    it('pans from another device while one is selected', () => {
+      S().setSelection(['A']);
+      const before = S().diagram;
+      const [x, y] = middle('B');
+      finger(name, [x, y], [x, y + 50], bodies.get('B'));
+      expect(S().diagram).toBe(before);
+      expect(S().selection).toEqual(['A']);
+    });
+
+    it('pulls a wire from a pin of the selected device, or right beside it', () => {
+      S().setSelection(['A']);
+      const [x, y] = pin('A.t1');
+      finger(name, [x, y], pin('B.t1'), dots.get('A.t1'));
+      expect(wires()).toEqual(['A.t1>B.t1']);
+      S().undo();
+      S().setSelection(['A']);
+      finger(name, [x + 3, y - 5], pin('B.t1'), bodies.get('A'));
       expect(wires()).toEqual(['A.t1>B.t1']);
       expect(at('A')).toEqual([100, 300]);
     });
 
-    it('counts a press on the device right beside the pin', () => {
-      const [x, y] = pin('A.t1');
-      drag(tool, [x + 3, y + 5], pin('B.t1'), bodies.get('A'));
-      expect(wires()).toEqual(['A.t1>B.t1']);
-    });
-
-    it('moves the device from its middle', () => {
-      const y = (pin('A.t1')[1] + pin('A.t2')[1]) / 2;
-      drag(tool, [100, y], [100, y + 50], bodies.get('A'));
-      expect(wires()).toEqual([]);
-      expect(at('A')).toEqual([100, 350]);
-    });
-
-    it('a tap on the pin selects the device', () => {
-      send(tool, 'Down', pin('A.t1'), dots.get('A.t1'));
-      send(tool, 'Up', pin('A.t1'), dots.get('A.t1'));
-      expect(S().selection).toEqual(['A']);
-      expect(wires()).toEqual([]);
-    });
-
-    it('a tap or a short slip beside a busbar draws nothing the drawing already has', () => {
-      const [x, y] = pin('A.t1');
-      const d = S().diagram;
-      // The wire has an id of its own, as in files a host wrote.
-      S().setDiagram({
-        ...d,
-        buses: [{ id: 'B1', layout: { at: [x, y], span: 400, axis: 'x' } }],
-        wires: [{ id: 'w1', ends: ['B1', 'A.t1'] }],
-      });
+    it('a second finger takes a move back', () => {
+      S().setSelection(['A']);
       const before = S().diagram;
-      const press: [number, number] = [x - 5, y + 8];
-      send(tool, 'Down', press, bodies.get('A'));
-      send(tool, 'Up', press, bodies.get('A'));
-      expect(S().selection).toEqual(['A']);
-      drag(tool, press, [x - 11, y + 8], bodies.get('A'));
+      const [x, y] = middle('A');
+      const tool = touchRunner(name, bodies.get('A')!, [x, y], ctx.viewport)!;
+      send(tool, 'Down', [x, y], bodies.get('A'));
+      send(tool, 'Move', [x + 40, y + 30]);
+      send(tool, 'Cancel', [0, 0]);
       expect(S().diagram).toBe(before);
+      expect(S().selection).toEqual(['A']);
+      expect(S().past).toHaveLength(0);
     });
 
-    it('with the mouse only the select tool does the same', () => {
-      drag(tool, pin('A.t1'), pin('B.t1'), dots.get('A.t1'), 'mouse');
-      expect(wires()).toEqual(tool === SelectTool ? ['A.t1>B.t1'] : []);
-      expect(at('A')).toEqual([tool === SelectTool ? 100 : 200, 300]);
+    it('a tap selects, on the device, its pin or just beside it', () => {
+      const tap = (p: readonly [number, number], target: Element = host) => {
+        S().clearSelection();
+        const tool = touchRunner(name, target, p, ctx.viewport)!;
+        send(tool, 'Down', p, target);
+        send(tool, 'Up', p, target);
+        return S().selection;
+      };
+      expect(tap(middle('A'), bodies.get('A'))).toEqual(['A']);
+      expect(tap(pin('A.t1'), dots.get('A.t1'))).toEqual(['A']);
+      const [x, y] = pin('B.t1');
+      expect(tapTarget(host, [x, y - 10], ctx.viewport)).toEqual({ id: 'B' });
+      expect(tapTarget(host, [x, y - 60], ctx.viewport)).toBeNull();
     });
   });
 }
+
+describe('with the mouse nothing changes', () => {
+  it('select pulls a wire from any pin and moves any device, pan pulls none', () => {
+    S().setActiveTool('select');
+    drag(SelectTool, pin('A.t1'), pin('B.t1'), dots.get('A.t1'), 'mouse');
+    expect(wires()).toEqual(['A.t1>B.t1']);
+    const [x, y] = middle('C');
+    drag(SelectTool, [x, y], [x, y + 50], bodies.get('C'), 'mouse');
+    expect(at('C')).toEqual([300, 350]);
+  });
+
+  it('pan moves the device under it', () => {
+    S().setActiveTool('pan');
+    drag(PanTool, pin('A.t1'), pin('B.t1'), dots.get('A.t1'), 'mouse');
+    expect(wires()).toEqual([]);
+    expect(at('A')).toEqual([200, 300]);
+  });
+});
+
+describe('what a finger has hold of', () => {
+  const grab = (p: readonly [number, number], target: Element = host) =>
+    touchGrab(target, [p[0] * scale, p[1] * scale], ctx.viewport);
+
+  it('a small symbol can be grabbed as wide as a fingertip', () => {
+    scale = 0.3;
+    S().setSelection(['A']);
+    const [x, y] = middle('A');
+    expect(grab([x + 18 / scale, y])).toEqual({ id: 'A' });
+    expect(grab([x + 40 / scale, y])).toBeNull();
+  });
+
+  it('a small symbol still moves from its middle and wires from beyond its ends', () => {
+    scale = 0.5;
+    S().setSelection(['A']);
+    const [x, y] = middle('A');
+    const p = pin('A.t1');
+    expect(grab([x, y], bodies.get('A'))).toEqual({ id: 'A' });
+    expect(grab([p[0], p[1] + (p[1] < y ? -8 : 8) / scale])).toEqual({ pin: 'A.t1' });
+  });
+
+  it('nothing while nothing is selected, and never a neighbour', () => {
+    expect(grab(middle('A'), bodies.get('A'))).toBeNull();
+    S().setSelection(['A']);
+    expect(grab(middle('A'), bodies.get('B'))).toBeNull();
+  });
+});
 
 it('on an overview, where the pins are hidden, a press beside one is not a wire', () => {
   scale = 0.3;
   S().setActiveTool('pan');
   const [x, y] = pin('A.t1');
-  drag(PanTool, [x + 3, y + 5], pin('B.t1'), bodies.get('A'));
+  finger('pan', [x + 3, y + 5], pin('B.t1'), bodies.get('A'));
   expect(wires()).toEqual([]);
 });

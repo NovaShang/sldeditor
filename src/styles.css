@@ -1163,8 +1163,8 @@
    and grows on zoom. */
 
 /* Touch / coarse-pointer adaptations.
-   - Terminals always visible: there's no hover, and the wire/place tools
-     would otherwise expose them only on hover.
+   - Pins are where they are of use: on what is selected, and everywhere while
+     the wire or place tool is in hand. A finger pulls wires from those only.
    - Hover-tint affordances (element/wire hit-area :hover) become sticky
      after a tap on touch devices, so silence them.
    - The hover tooltip (ElementHoverLabel) has no useful touch equivalent;
@@ -1179,16 +1179,9 @@
     height: 2.5rem;
     width: 2.5rem;
   }
-  .ole-terminal {
-    display: inline;
+  /* A tap on a device's text means the device, with Pan in hand too. */
+  .ole-canvas-root[data-tool='pan'] .ole-element-label {
     pointer-events: auto;
-  }
-  /* …except on an overview: there the dots, which never get smaller than a
-     few px, drown the symbols. The wire and place tools and the selected
-     device still show theirs. */
-  .ole-canvas-root[data-overview]:not(.tool-wire, .tool-place)
-    .ole-terminal:not([data-on-selected='true']) {
-    display: none;
   }
   .ole-element:hover .ole-element-hit {
     fill: transparent;
@@ -1215,12 +1208,34 @@
     r: 5;
     r: max(5px, calc(3px / var(--canvas-scale, 1)));
   }
+  /* On an overview dots of that size drown the symbols: small ones to aim a
+     wire at, none for placing, where the symbol finds its pin by itself. */
+  .ole-canvas-root[data-overview].tool-wire .ole-terminal:not([data-on-selected='true'], [data-active='true']) {
+    r: calc(1.75px / var(--canvas-scale, 1));
+    stroke-width: 1;
+  }
+  .ole-canvas-root[data-overview].tool-place .ole-terminal:not([data-on-selected='true'], [data-active='true']) {
+    display: none;
+  }
 }
 
-/* The inspector as a phone bottom sheet (`InspectorSheet`): opaque, not
-   glass — it overlays the bottom toolbar, which must not show through. */
-.ole-glass.ole-inspector-sheet {
+/* A sheet along the bottom edge (`BottomSheet`), and the menus of the bars:
+   opaque, not glass. A sheet lies over the toolbar, and a menu inside a glass
+   bar gets no blur of its own, so the drawing showed between its lines. */
+.ole-glass.ole-bottom-sheet,
+.ole-glass.ole-upward-popover {
   background-color: var(--card);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ole-bottom-sheet {
+    animation: ole-sheet-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes ole-sheet-in {
+  from {
+    transform: translateY(40%);
+    opacity: 0;
+  }
 }
 
 /* Finger-sized form controls and menus (coarse primary pointer).
@@ -1242,11 +1257,11 @@
     min-height: 44px;
   }
   /* The inspector's 28px rows (fields, segmented choices, ± steppers) are a
-     mouse size; in the phone sheet they get room for a fingertip. */
-  .ole-inspector-sheet :is(input, select, button).h-7 {
+     mouse size; in a phone sheet they get room for a fingertip. */
+  .ole-bottom-sheet :is(input, select, button).h-7 {
     height: 2.5rem;
   }
-  .ole-inspector-sheet button.w-7 {
+  .ole-bottom-sheet button.w-7 {
     width: 2.5rem;
   }
 }

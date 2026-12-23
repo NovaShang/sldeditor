@@ -37,7 +37,7 @@ export function ColorRow({
   return (
     <Field label={label} mixed={value === null}>
       {/* Wraps: ten swatches do not fit one row of the panel. */}
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1 pointer-coarse:grid pointer-coarse:grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))]">
         {COLOR_ORDER.map((c) => (
           <button
             key={c}
@@ -46,10 +46,10 @@ export function ColorRow({
             aria-label={t(`props.color.${c}` as Parameters<typeof t>[0])}
             title={t(`props.color.${c}` as Parameters<typeof t>[0])}
             onClick={() => onChange(c)}
-            // Finger: the swatches share the row at full touch height instead of
-            // 24px squares (squeezed to 12px wide in the narrow panel).
+            // Finger: a grid of targets at full touch height, on a second row
+            // where the panel is narrow.
             className={cn(
-              'size-6 rounded-md border transition-shadow pointer-coarse:h-11 pointer-coarse:w-0 pointer-coarse:flex-1',
+              'size-6 rounded-md border transition-shadow pointer-coarse:h-11 pointer-coarse:w-full',
               current === c
                 ? 'border-primary ring-1 ring-primary'
                 : 'border-border/60 hover:border-border',
