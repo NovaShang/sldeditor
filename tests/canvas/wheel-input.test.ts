@@ -13,8 +13,8 @@ import {
 
 type Ev = Partial<WheelSample> & { dt?: number };
 
-function player() {
-  const reader = createWheelReader();
+function player(linux = false) {
+  const reader = createWheelReader(linux);
   let time = 1000;
   return (evs: Ev[], ctrlDown = false): WheelAction[] =>
     evs.map(({ dt = 16, ...e }) => {
@@ -38,7 +38,7 @@ const types = (a: WheelAction[]) => [...new Set(a.map((x) => x.type))];
 const factor = (a: WheelAction[]) =>
   a.reduce((k, x) => (x.type === 'zoom' ? k * x.factor : k), 1);
 
-/** A trackpad in Chrome, Edge and Safari: wheelDelta is 3 per px. */
+/** A trackpad on a Mac: wheelDelta is 3 per px. */
 const pad = (dx: number, dy: number, dt = 16): Ev => ({
   deltaX: dx,
   deltaY: dy,
@@ -46,11 +46,26 @@ const pad = (dx: number, dy: number, dt = 16): Ev => ({
   wheelDeltaY: -3 * dy,
   dt,
 });
-/** Chrome on Windows and Linux: 100 px and 120 ticks per notch. */
-const notch = (n: number, dt = 120, browserZoom = 1): Ev => ({
-  deltaY: (n * 100) / browserZoom,
-  wheelDeltaY: -120 * n,
+/** Chromium on Windows and Linux, any touchpad: wheelDelta is the delta. Browser
+ *  zoom divides both, and wheelDelta is cut to a whole number. */
+const touchpad = (dx: number, dy: number, dt = 16, browserZoom = 1): Ev => ({
+  deltaX: dx / browserZoom,
+  deltaY: dy / browserZoom,
+  wheelDeltaX: -Math.trunc(dx / browserZoom),
+  wheelDeltaY: -Math.trunc(dy / browserZoom),
   dt,
+});
+/** Chromium on Windows: 100 px per three lines, 120 ticks per notch. */
+const notch = (n: number, dt = 120, browserZoom = 1, lines = 3): Ev => ({
+  deltaY: (n * lines * 100) / 3 / browserZoom,
+  wheelDeltaY: -Math.trunc((120 * n) / browserZoom),
+  dt,
+});
+/** Chromium on Linux: 120 px per notch. */
+const linuxNotch = (n: number, browserZoom = 1): Ev => ({
+  deltaY: (n * 120) / browserZoom,
+  wheelDeltaY: -Math.trunc((120 * n) / browserZoom),
+  dt: 120,
 });
 /** Chrome and Safari on a Mac: accelerated tenths of a tick, fixed point. */
 const macNotch = (tenths: number, dt = 60, browserZoom = 1): Ev => {
@@ -85,17 +100,43 @@ describe('trackpad', () => {
     expect(types(player()(fx))).toEqual(['pan']);
   });
 
-  it('pans on a Windows precision touchpad with fractional deltas', () => {
-    const win = [0.8, 2.4, 7.2, 15.2, 28.8, 40, 33.6, 12.8, 3.2, 0.8].map((v) => ({
-      ...pad(0, v),
-      wheelDeltaY: -Math.round(v * 3),
-    }));
-    expect(types(player()(win))).toEqual(['pan']);
+  const SWIPE = [1, 3, 8, 17, 31, 44, 60, 52, 37, 21, 12, 6, 3, 2, 1, 1];
+
+  it('pans on a Windows precision touchpad, straight down and at any browser zoom', () => {
+    for (const z of [1, 0.75, 0.9, 1.1, 1.25, 1.5, 1.75, 2]) {
+      for (const from of [0, 2, 4, 6]) {
+        const out = player()(SWIPE.slice(from).map((v) => touchpad(0, v, 16, z)));
+        expect(types(out), `browser zoom ${z}, first event ${SWIPE[from]}`).toEqual(['pan']);
+      }
+    }
+  });
+
+  it('pans on a Windows touchpad right after a wheel', () => {
+    const play = player();
+    play([notch(1), notch(1)]);
+    expect(types(play(SWIPE.map((v, i) => touchpad(0, v, i ? 16 : 400))))).toEqual(['pan']);
+  });
+
+  it('pans on a Linux touchpad with fractional deltas', () => {
+    const out = player(true)([0.7, 4.32, 11.9, 26.45, 40.1, 22.08, 6.6].map((v) => touchpad(0, v)));
+    expect(types(out)).toEqual(['pan']);
+  });
+
+  it('a slide that starts at exactly a notch: still a pan, on Linux after one event', () => {
+    const slide = [120, 97.3, 70.1, 41.8].map((v) => touchpad(0, v));
+    expect(types(player()(slide))).toEqual(['pan']);
+    expect(types(player(true)(slide).slice(1))).toEqual(['pan']);
   });
 
   it('pans while the browser itself is zoomed', () => {
     for (const z of [0.75, 0.9, 1.1, 1.25, 1.5, 2]) {
-      const evs = SLIDE.map((e) => ({ ...e, deltaX: e.deltaX! / z, deltaY: e.deltaY! / z }));
+      const evs = SLIDE.map((e) => ({
+        dt: e.dt,
+        deltaX: e.deltaX! / z,
+        deltaY: e.deltaY! / z,
+        wheelDeltaX: Math.trunc(e.wheelDeltaX! / z),
+        wheelDeltaY: Math.trunc(e.wheelDeltaY! / z),
+      }));
       expect(types(player()(evs)), `browser zoom ${z}`).toEqual(['pan']);
     }
   });
@@ -116,14 +157,15 @@ describe('trackpad', () => {
     const inn = play(pinch);
     const out = play(pinch.map((e) => ({ ...e, deltaY: -e.deltaY })));
     expect(types(inn)).toEqual(['zoom']);
-    expect(factor(inn)).toBeGreaterThan(1.2);
+    // Browsers send 100 px for fingers spread by a factor of e.
+    expect(factor(inn)).toBeCloseTo(Math.exp(0.173), 6);
     expect(factor(inn) * factor(out)).toBeCloseTo(1, 10);
   });
 
   it('keeps panning when a pinch turns into a slide', () => {
     const play = player();
     play([{ deltaY: -3.5, wheelDeltaY: 120, ctrlKey: true }]);
-    expect(types(play([{ deltaY: 40, wheelDeltaY: -120 }, pad(0, 60)]))).toEqual(['pan']);
+    expect(types(play([pad(0, 40), pad(0, 60)]))).toEqual(['pan']);
   });
 });
 
@@ -134,12 +176,21 @@ describe('mouse wheel', () => {
     expect(factor(play([notch(-1), notch(1)]))).toBeCloseTo(1, 10);
   });
 
-  it('zooms the same whatever the size of a notch in px', () => {
-    // Browser zoom, lines-per-notch setting, Linux Chrome.
-    for (const px of [33.3333, 53, 66.66666412353516, 90.9090909, 100, 120, 133.3333, 166.6667]) {
-      const out = player()([{ deltaY: -px, wheelDeltaY: 120 }]);
-      expect(factor(out), `${px}px`).toBeCloseTo(NOTCH_ZOOM, 6);
+  it('zooms one step per notch whatever the lines setting and the browser zoom', () => {
+    for (const z of [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75]) {
+      for (const lines of [1, 2, 3, 5, 10]) {
+        const out = player()([notch(-1, 120, z, lines)]);
+        expect(factor(out), `${lines} lines at ${z}`).toBeCloseTo(NOTCH_ZOOM, 6);
+      }
+      const linux = player(true)([linuxNotch(-1, z)]);
+      expect(factor(linux), `Linux at ${z}`).toBeCloseTo(NOTCH_ZOOM, 6);
     }
+  });
+
+  it('zooms with a Linux wheel right after the touchpad', () => {
+    const play = player(true);
+    play([3, 9, 20, 8].map((v) => touchpad(0, v)));
+    expect(types(play([{ ...linuxNotch(1), dt: 400 }, linuxNotch(1)]))).toEqual(['zoom']);
   });
 
   it('zooms in smaller steps with Ctrl or Cmd', () => {
@@ -155,6 +206,12 @@ describe('mouse wheel', () => {
   it('adds up the fractions of a high-resolution wheel to the same notch', () => {
     const eighth = { deltaY: -12.5, wheelDeltaY: 15, dt: 12 };
     const out = player()(Array.from({ length: 8 }, () => eighth));
+    expect(types(out)).toEqual(['zoom']);
+    expect(factor(out)).toBeCloseTo(NOTCH_ZOOM, 6);
+  });
+
+  it('zooms with a high-resolution wheel on Linux', () => {
+    const out = player(true)(Array.from({ length: 8 }, () => touchpad(0, -15)));
     expect(types(out)).toEqual(['zoom']);
     expect(factor(out)).toBeCloseTo(NOTCH_ZOOM, 6);
   });

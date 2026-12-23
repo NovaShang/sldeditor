@@ -16,8 +16,10 @@
  * Known to be wrong:
  *   - A Magic Mouse sends exactly what a trackpad sends: it pans.
  *   - So does a mouse whose driver replaces the wheel with smooth scrolling.
- *   - Touchpads whose driver pretends to be a wheel (old Windows and Linux
- *     drivers): they zoom.
+ *   - Touchpads whose driver pretends to be a wheel (Windows touchpads that
+ *     are not precision touchpads, old Linux drivers): they zoom.
+ *   - In Chrome on Linux a wheel and a touchpad differ only in the size of the
+ *     steps: a wheel that does not turn by notches or eighths of one pans.
  *   - Changing from trackpad to mouse without a pause: the mouse pans until
  *     the events stop for a moment.
  */
@@ -33,7 +35,7 @@ export interface WheelSample {
   metaKey: boolean;
   shiftKey: boolean;
   timeStamp: number;
-  /** Chrome, Edge and Safari; 120 per notch of a wheel. */
+  /** Legacy, and the best trace there is: see `classify`. */
   wheelDeltaX?: number;
   wheelDeltaY?: number;
 }
@@ -45,8 +47,9 @@ export type WheelAction =
 /** Zoom of one wheel notch. Out is the exact inverse of in. */
 export const NOTCH_ZOOM = 1.16;
 export const FINE_NOTCH_ZOOM = 1.08;
-/** Zoom per px of pinch: browsers report 100 px for a factor of e. */
-const PINCH_RATE = Math.log(1.02);
+/** Zoom per px of pinch. Browsers report 100 px for a factor of e, so at this
+ *  rate the drawing grows exactly as the fingers spread. */
+const PINCH_RATE = 0.01;
 /** Zoom per px of a two-finger slide with Ctrl or Cmd held down. */
 const SLIDE_ZOOM_RATE = 0.004;
 /** One event never zooms by more than this, whatever the driver sends. */
@@ -74,10 +77,55 @@ function isMacNotch(delta: number): boolean {
   });
 }
 
-/** `sure: false` when the event itself does not tell. */
-function classify(e: WheelSample): { source: WheelSource; sure: boolean } {
-  const mouse = { source: 'mouse', sure: true } as const;
-  const trackpad = { source: 'trackpad', sure: true } as const;
+/**
+ * What Chromium makes of a scroll (ui/events, blink `WheelEvent`), as
+ * `wheelDelta` per px of `delta`. Browser zoom divides both alike, display
+ * scaling cancels out, and `wheelDelta` is cut to a whole number.
+ *
+ *   Windows wheel, also high-resolution   3.6 / lines per notch: 1.2 as set up
+ *   Windows precision touchpad            1
+ *   Linux, wheel and touchpad             1; a wheel gives 120 px per notch
+ *   Mac trackpad                          3, as in Safari and Firefox
+ *   Mac wheel                             any: 120 for an accelerated delta
+ */
+const TOUCHPAD_RATIO = 1;
+const MAC_TRACKPAD_RATIO = 3;
+const WINDOWS_LINE_RATIO = 3.6;
+const MAX_LINES = 20;
+
+function hasRatio(ticks: number, px: number, ratio: number): boolean {
+  const v = px * ratio;
+  return ticks === Math.trunc(v + 1e-3) || ticks === Math.trunc(v - 1e-3);
+}
+
+/** The lines per notch of a Windows wheel that fit, or 0. */
+function windowsLines(ticks: number, px: number): number {
+  // The usual setting first: small values fit several.
+  if (hasRatio(ticks, px, WINDOWS_LINE_RATIO / 3)) return 3;
+  for (let lines = 1; lines <= MAX_LINES; lines++) {
+    if (hasRatio(ticks, px, WINDOWS_LINE_RATIO / lines)) return lines;
+  }
+  return 0;
+}
+
+/** Whole notches of 120 px, in a browser zoomed to one of its presets. */
+function isLinuxNotch(px: number): boolean {
+  return PAGE_ZOOMS.some((z) => {
+    const n = (px * z) / 120;
+    return Math.round(n) > 0 && Math.abs(n - Math.round(n)) < 1e-4;
+  });
+}
+
+interface Verdict {
+  source: WheelSource;
+  /** `sure` holds for the gesture. `likely` beats the device seen last, `guess`
+   *  does not; either gives way to a sure event. */
+  trust: 'sure' | 'likely' | 'guess';
+}
+
+function classify(e: WheelSample, linux: boolean): Verdict {
+  const mouse: Verdict = { source: 'mouse', trust: 'sure' };
+  const trackpad: Verdict = { source: 'trackpad', trust: 'sure' };
   // Firefox counts lines for a wheel and pixels for a trackpad.
   if (e.deltaMode !== DELTA_PIXEL) return mouse;
   // A wheel turns about one axis at a time.
@@ -86,18 +134,31 @@ function classify(e: WheelSample): { source: WheelSource; sure: boolean } {
   const px = Math.abs(e.deltaY || e.deltaX);
   if (isMacNotch(px)) return mouse;
 
+  const guess: Verdict = { source: px >= 50 ? 'mouse' : 'trackpad', trust: 'guess' };
   const ticks = Math.abs((e.deltaY ? e.wheelDeltaY : e.wheelDeltaX) ?? 0);
-  if (ticks > 0) {
-    // Exactly 3 for a trackpad and 1.2 for a wheel at the usual three lines
-    // per notch, both times the browser zoom.
-    const perPx = ticks / px;
-    // High-resolution wheels send fractions of a notch.
-    if (ticks % 120 !== 0) return perPx < 2.1 ? mouse : trackpad;
-    // Whole notches; but 40 px of trackpad reads as one too.
-    if (perPx < 12 && Math.abs(perPx - 3) > 0.01) return mouse;
+  if (ticks === 0) return guess;
+
+  const wheel = windowsLines(ticks, px) > 0;
+  // A few px fit several rows; no wheel starts that small.
+  const few: Verdict = { source: 'trackpad', trust: 'likely' };
+  if (hasRatio(ticks, px, TOUCHPAD_RATIO)) {
+    if (wheel) return few;
+    // Only on Linux does a wheel say the same: in notches of 120 px, or
+    // eighths of one, where a touchpad moves by fractions of a px.
+    if (linux && (isLinuxNotch(px) || px % 15 === 0)) return { source: 'mouse', trust: 'likely' };
+    return trackpad;
   }
-  return { source: px >= 50 ? 'mouse' : 'trackpad', sure: false };
+  if (hasRatio(ticks, px, MAC_TRACKPAD_RATIO)) {
+    if (wheel) return few;
+    // 40 px of trackpad reads as one notch of a fast Mac wheel.
+    return px % 40 === 0 ? guess : trackpad;
+  }
+  // The rest: Mac wheels at speed, and what test tools send.
+  return wheel || (ticks % 120 === 0 && px >= 10) ? mouse : guess;
 }
+
+/** 120 divided by the browser zooms near 100 %, cut to a whole number. */
+const ZOOMED_NOTCHES = new Set([1.1, 1.25, 1.5, 1.75, 0.9, 0.75].map((z) => Math.trunc(120 / z)));
 
 /** Signed notches of a mouse event; positive turns towards the user. */
 function notches(e: WheelSample): number {
@@ -111,11 +172,14 @@ function notches(e: WheelSample): number {
     n = Number.isInteger(size) ? Math.max(1, Math.round(size / 3)) : size / 3;
   } else if (e.deltaMode !== DELTA_PIXEL) {
     n = 1;
-  } else if (isMacNotch(size) || Math.abs(ticks / size - 3) < 0.01) {
+  } else if (isMacNotch(size) || hasRatio(ticks, size, MAC_TRACKPAD_RATIO)) {
     // A Mac: one event per notch; the size says how fast the wheel turns.
     n = Math.min(1, Math.max(0.5, size / 40));
+  } else if (ticks === 0 || ticks / size >= 12) {
+    n = size / 100;
   } else {
-    n = ticks > 0 && ticks / size < 12 ? ticks / 120 : size / 100;
+    // What a zoomed browser makes of one notch is still one notch.
+    n = ZOOMED_NOTCHES.has(ticks) ? 1 : ticks / 120;
   }
   return Math.sign(delta) * Math.min(n, MAX_NOTCHES);
 }
@@ -125,27 +189,23 @@ export interface WheelReader {
   read(e: WheelSample, ctrlDown: boolean): WheelAction;
 }
 
-export function createWheelReader(): WheelReader {
+/** `linux`: the browser runs on Linux, where a wheel looks like a touchpad. */
+export function createWheelReader(linux = false): WheelReader {
   let last = -Infinity;
   /** The source of the gesture in progress. */
   let source: WheelSource = 'mouse';
   let sure = false;
-  /** The source last seen for certain. */
+  /** The source last recognised. */
   let known: WheelSource | null = null;
 
   const identify = (e: WheelSample): WheelSource => {
     const fresh = e.timeStamp - last > GESTURE_GAP_MS;
     last = e.timeStamp;
     if (!fresh && sure) return source;
-    const c = classify(e);
-    if (c.sure) {
-      known = c.source;
-      source = c.source;
-      sure = true;
-    } else if (fresh) {
-      source = known ?? c.source;
-      sure = false;
-    }
+    const c = classify(e, linux);
+    sure = c.trust === 'sure';
+    if (c.trust !== 'guess') known = source = c.source;
+    else if (fresh) source = known ?? c.source;
     return source;
   };
 

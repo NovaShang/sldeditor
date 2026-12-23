@@ -222,7 +222,7 @@ export function useViewport(
       vp.current.scale = next;
     };
 
-    const wheel = createWheelReader();
+    const wheel = createWheelReader(/Linux/.test(navigator.platform));
     // A pinch arrives as a wheel event with `ctrlKey` set and no key press.
     let ctrlDown = false;
     const onCtrlKey = (e: KeyboardEvent) => {
