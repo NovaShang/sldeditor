@@ -19,6 +19,7 @@
  * included, and pointer-up dispatches one action.
  */
 
+import { labelOffsetOf } from '../../lib/element-labels';
 import { soleSelectedAnnotation, useEditorStore } from '../../store';
 import {
   annotationKind,
@@ -34,7 +35,7 @@ import {
 import { tableCellAt } from '../../lib/annotation-geom';
 import { busNameBase, busNameBox, placeBusNames } from '../../lib/circuit-marks';
 import { resolveLabelFontSize } from '../../lib/element-labels';
-import { snap } from '../grid';
+import { isSnapEnabled, snap } from '../grid';
 import {
   hitAnnotation,
   hitElement,
@@ -67,12 +68,15 @@ import {
   type InsertPlan,
 } from '../insert-on-wire';
 import { dropMoved, planMoved, previewJoins } from '../join-feedback';
-import { travel } from '../gesture';
+import { isShiftHeld, travel } from '../gesture';
+import { guidedOffset, guideScene, guidesAt, publishGuides, type Guide, type GuideScene } from '../align-guides';
 import { previewDrop, previewNewWire, type Drop } from '../live-routes';
+import type { InternalModel } from '../../compiler';
 import { withMergedJunction } from '../../store/connect-wire';
 import { endOwner } from '../../store/group-move';
 import { isCircuitDiagram } from '../../model/diagram-type';
 import type { Tool, ToolContext } from './types';
+import { getScale } from '../zoom-bus';
 import { armEditCaret } from '../text-caret';
 
 const MARQUEE_THRESHOLD = 3;
@@ -125,14 +129,36 @@ interface DropPlan {
   joins: { id: JunctionId; to: WireEnd } | null;
   /** Points where pins meet and connect. */
   touches: Pt[];
+  /** What is in line, or evenly spaced, where it lands. */
+  guides: Guide[];
 }
 
-function planDrop(d: DragState, cursor: Pt, worldTol: number): DropPlan {
-  const { internal } = useEditorStore.getState();
-  const by: Pt = [snap(cursor[0] - d.startSvg[0]), snap(cursor[1] - d.startSvg[1])];
+/** With Shift held a drag goes one way: along x or along y, whichever it has
+ *  gone further. */
+const lockedAxis = (by: Pt): 0 | 1 | undefined =>
+  isShiftHeld() ? (Math.abs(by[0]) >= Math.abs(by[1]) ? 0 : 1) : undefined;
+
+/** The offset of a drag by `from` → `to`, with the lock. */
+function offsetOf(from: Pt, to: Pt): { raw: Pt; only: 0 | 1 | undefined } {
+  const raw: Pt = [to[0] - from[0], to[1] - from[1]];
+  const only = lockedAxis(raw);
+  if (only !== undefined) raw[1 - only] = 0;
+  return { raw, only };
+}
+
+/** Reach of the guides on screen; in the drawing never so far that a step of
+ *  the grid could not be reached. */
+const GUIDE_PX = 6;
+const guideTol = () => Math.min(8, Math.max(isSnapEnabled() ? 5 : 0, GUIDE_PX / getScale()));
+
+function planDrop(d: DragState, pointer: Pt, worldTol: number): DropPlan {
+  const { diagram, internal } = useEditorStore.getState();
+  const { raw, only } = offsetOf(d.startSvg, pointer);
+  const cursor: Pt = [d.startSvg[0] + raw[0], d.startSvg[1] + raw[1]];
+  let by: Pt = [snap(raw[0]), snap(raw[1])];
   const deltas = new Map<ElementId, Pt>(d.objects.map((id) => [id, by]));
   const drop: Drop = { deltas, annotations: new Map(d.annotations.map((id) => [id, by])) };
-  const plan: DropPlan = { drop, inLine: null, joins: null, touches: [] };
+  const plan: DropPlan = { drop, inLine: null, joins: null, touches: [], guides: [] };
   // The store takes a page and what is on it along as they are.
   if (d.sheetId) return { ...plan, drop: { ...drop, sheet: { id: d.sheetId, by } } };
 
@@ -161,7 +187,13 @@ function planDrop(d: DragState, cursor: Pt, worldTol: number): DropPlan {
     }
   }
 
-  return { ...plan, ...planMoved(d.objects, by, d.annotations) };
+  if (d.objects.length === 0) return { ...plan, ...planMoved(d.objects, by, d.annotations) };
+  if (d.scene?.of !== internal) d.scene = { of: internal, ...guideScene(diagram, internal, d.objects) };
+  by = guidedOffset(d.scene, raw, { tol: guideTol(), grid: isSnapEnabled(), only });
+  const moved = planMoved(d.objects, by, d.annotations);
+  // Where it lands: pins that meet pull a lone device the last few units.
+  const lands = moved.drop.deltas.get(d.objects[0]) ?? by;
+  return { ...plan, ...moved, guides: guidesAt(d.scene, lands, only) };
 }
 
 /** The rail-branch route to a landing (see `railBranchPath`), with the
@@ -230,6 +262,8 @@ interface DragState {
   /** The one device this drag carries when it is alone and unconnected —
    *  dropped on a wire, it goes in line. Undefined until first asked. */
   loose?: ElementId | null;
+  /** What it can line up with. */
+  scene?: GuideScene & { of: InternalModel };
 }
 
 interface MarqueeState {
@@ -330,7 +364,7 @@ export const SelectTool: Tool = {
         pointerId: e.pointerId,
         id: labelId,
         startSvg: ctx.viewport.screenToSvg(e.clientX, e.clientY),
-        origin: el ? (el.labelOffset ?? [0, 0]) : busLabelOrigin(ctx, bus!),
+        origin: el ? (labelOffsetOf(el) ?? [0, 0]) : busLabelOrigin(ctx, bus!),
         isBus: !!bus,
         moved: false,
       };
@@ -561,8 +595,7 @@ export const SelectTool: Tool = {
   onPointerMove(e, ctx) {
     if (labelDrag && e.pointerId === labelDrag.pointerId) {
       const cur = ctx.viewport.screenToSvg(e.clientX, e.clientY);
-      const dx = snap(cur[0] - labelDrag.startSvg[0]);
-      const dy = snap(cur[1] - labelDrag.startSvg[1]);
+      const [dx, dy] = offsetOf(labelDrag.startSvg, cur).raw.map(snap);
       if (!labelDrag.moved && (dx !== 0 || dy !== 0)) {
         labelDrag.moved = true;
         if (!ctx.hostEl.hasPointerCapture(e.pointerId)) {
@@ -579,8 +612,7 @@ export const SelectTool: Tool = {
 
     if (annDrag && e.pointerId === annDrag.pointerId) {
       const cur = ctx.viewport.screenToSvg(e.clientX, e.clientY);
-      const dx = snap(cur[0] - annDrag.startSvg[0]);
-      const dy = snap(cur[1] - annDrag.startSvg[1]);
+      const [dx, dy] = offsetOf(annDrag.startSvg, cur).raw.map(snap);
       if (!annDrag.moved && (dx !== 0 || dy !== 0)) {
         annDrag.moved = true;
         if (!ctx.hostEl.hasPointerCapture(e.pointerId)) {
@@ -637,6 +669,7 @@ export const SelectTool: Tool = {
       // Otherwise ring the pins that would connect if it were let go here.
       if (drag.moved) {
         const plan = planDrop(drag, cur, worldTolAt(ctx, e.clientX, e.clientY));
+        publishGuides(plan.guides);
         publishInsertPreview(plan.inLine);
         previewJoins(plan.touches);
         previewDrop(ctx.hostEl, plan.drop);
@@ -657,8 +690,7 @@ export const SelectTool: Tool = {
         ctx.hostEl.releasePointerCapture(e.pointerId);
       }
       const cur = ctx.viewport.screenToSvg(e.clientX, e.clientY);
-      const dx = snap(cur[0] - labelDrag.startSvg[0]);
-      const dy = snap(cur[1] - labelDrag.startSvg[1]);
+      const [dx, dy] = offsetOf(labelDrag.startSvg, cur).raw.map(snap);
       const node = labelNode(ctx, labelDrag.id);
       if (node) node.removeAttribute('transform');
       if (labelDrag.moved && (dx !== 0 || dy !== 0)) {
@@ -683,8 +715,7 @@ export const SelectTool: Tool = {
         ctx.hostEl.releasePointerCapture(e.pointerId);
       }
       const cur = ctx.viewport.screenToSvg(e.clientX, e.clientY);
-      const dx = snap(cur[0] - annDrag.startSvg[0]);
-      const dy = snap(cur[1] - annDrag.startSvg[1]);
+      const [dx, dy] = offsetOf(annDrag.startSvg, cur).raw.map(snap);
       previewDrop(ctx.hostEl, null);
       if (annDrag.moved && (dx !== 0 || dy !== 0)) {
         useEditorStore.getState().updateAnnotation(annDrag.id, {
@@ -764,6 +795,7 @@ export const SelectTool: Tool = {
         const { drop, inLine, joins } = planDrop(drag, cur, worldTolAt(ctx, e.clientX, e.clientY));
         const store = useEditorStore.getState();
         const moves = [...drop.deltas.values(), ...(drop.annotations?.values() ?? [])].some(([dx, dy]) => dx || dy);
+        publishGuides([]);
         publishInsertPreview(null);
         previewJoins([]);
         previewDrop(ctx.hostEl, null);
@@ -837,6 +869,7 @@ export const SelectTool: Tool = {
       annDrag = null;
     }
     if (drag && e.pointerId === drag.pointerId) {
+      publishGuides([]);
       publishInsertPreview(null);
       previewJoins([]);
       previewDrop(ctx.hostEl, null);
@@ -905,6 +938,7 @@ export const SelectTool: Tool = {
 
   onDeactivate(ctx) {
     if (drag || annDrag) {
+      publishGuides([]);
       publishInsertPreview(null);
       previewJoins([]);
       previewDrop(ctx.hostEl, null);

@@ -8,11 +8,15 @@
 
 import { create } from 'zustand';
 import { getViewportApi } from '../canvas/viewport-bus';
+import { middleOfCanvas, pointerOnCanvas } from '../canvas/pointer';
 import { hitBus, hitTerminal } from '../canvas/hit-test';
-import type { DiagramType, WireEnd } from '../model';
+import type { DiagramType, ElementId, WireEnd } from '../model';
 import type { LibraryEntry } from '../model/library';
 import { entryFitsDiagramType } from '../model/diagram-type';
 import { dropElement, dropElementFromTerminal } from '../canvas/drop-on-bus';
+import { familyOf } from '../lib/kind-families';
+import { useEditorStore } from '../store';
+import { looseWires } from '../store/replace-kind';
 import { emitGesture } from '../store/gesture-events';
 
 export interface QuickInsertAt {
@@ -22,6 +26,8 @@ export interface QuickInsertAt {
   world: [number, number];
   /** Pin or junction under the cursor: the pick is placed wired to it. */
   source: WireEnd | null;
+  /** Set when the pick is the new type of this device. */
+  replaces?: ElementId;
 }
 
 interface QuickInsertState {
@@ -45,43 +51,37 @@ export function openQuickInsert(clientX: number, clientY: number): void {
   useQuickInsert.setState({ at: { screen: [clientX, clientY], world, source } });
 }
 
+/** Open the palette to choose another type for a device. */
+export function openChangeKind(id: ElementId, clientX: number, clientY: number): void {
+  useQuickInsert.setState({ at: { screen: [clientX, clientY], world: [0, 0], source: null, replaces: id } });
+}
+
+/** What a device can become without a wire coming loose, the nearest first:
+ *  the same group of the library, then as many ratings kept as possible. */
+export function kindSuggestions(id: ElementId, entries: readonly LibraryEntry[]): LibraryEntry[] {
+  const { diagram, internal } = useEditorStore.getState();
+  const old = internal.elements.get(id)?.libraryDef;
+  if (!old) return [];
+  const params = (e: LibraryEntry) => (e.params ?? []).filter((p) => old.params?.some((q) => q.name === p.name)).length;
+  const rank = (e: LibraryEntry) =>
+    (familyOf(e.id)?.kinds.includes(old.id) ? 100 : 0) +
+    (e.category === old.category ? 10 : 0) +
+    (!!e.series === !!old.series ? 5 : 0) +
+    params(e) +
+    (e.terminals.length === old.terminals.length ? 2 : 0);
+  return entries
+    .filter((e) => e.id !== old.id && looseWires(diagram, internal, id, e.id) === 0)
+    .sort((a, b) => rank(b) - rank(a));
+}
+
 export function closeQuickInsert(): void {
   useQuickInsert.setState({ at: null });
 }
 
-let lastPointer: [number, number] | null = null;
-let tracking = false;
-
-/** Remember where the mouse is, so "/" can open the palette under it. */
-export function trackPointer(): void {
-  if (tracking || typeof window === 'undefined') return;
-  tracking = true;
-  window.addEventListener(
-    'pointermove',
-    (e) => {
-      lastPointer = [e.clientX, e.clientY];
-    },
-    { passive: true, capture: true },
-  );
-}
-
-/**
- * Open at the mouse when it is over the canvas, else in the middle of the
- * canvas (keyboard users, a mouse resting on a panel).
- */
+/** Open at the mouse when it is over the canvas, else in the middle of it. */
 export function openQuickInsertAtPointer(): void {
-  if (typeof document === 'undefined') return;
-  const root = document.querySelector('.ole-canvas-root');
-  if (!root) return;
-  const r = root.getBoundingClientRect();
-  const inside =
-    lastPointer !== null &&
-    lastPointer[0] >= r.left &&
-    lastPointer[0] <= r.right &&
-    lastPointer[1] >= r.top &&
-    lastPointer[1] <= r.bottom;
-  const [x, y] = inside ? lastPointer! : [r.left + r.width / 2, r.top + r.height / 2];
-  openQuickInsert(x, y);
+  const at = pointerOnCanvas() ?? middleOfCanvas();
+  if (at) openQuickInsert(...at);
 }
 
 /** Kinds picked here this session, latest first: shown before typing. */

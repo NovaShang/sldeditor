@@ -163,7 +163,7 @@ describe('rail inspector', () => {
   it('offers every rail preset', async () => {
     await mount(doc(true), <RightPanel />);
     await act(async () => useEditorStore.getState().setSelection(['B1']));
-    const chips = [...container.querySelectorAll('[role="group"] button')].map((b) => b.textContent);
+    const chips = [...container.querySelectorAll('[role="group"][aria-label="Conductor"] button')].map((b) => b.textContent);
     expect(chips).toEqual(['L1', 'L2', 'L3', 'N', 'PE', 'L', '+24V', '0V']);
   });
 
@@ -171,7 +171,7 @@ describe('rail inspector', () => {
     await mount(doc(false), <RightPanel />);
     await act(async () => useEditorStore.getState().setSelection(['B1']));
     expect(container.textContent).toContain('Bus');
-    expect(container.querySelector('[role="group"]')).toBeNull();
+    expect(container.querySelector('[role="group"][aria-label="Conductor"]')).toBeNull();
   });
 });
 

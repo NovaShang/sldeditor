@@ -34,8 +34,11 @@ import { autoLayout } from './auto-layout';
 import { gridLayout } from './grid-layout';
 import { diagramTypeOf, isCircuitDiagram } from '../model/diagram-type';
 import { elementLabelBoxes } from '../lib/element-labels';
+import { paramLines } from '../lib/param-labels';
+import { wireParams } from '../model/wire-params';
 import { computeWireHops, hoppedPath } from '../lib/wire-hops';
 import { plainRoutes, routeWires, wireEndWorld } from './auto-route';
+import { placeCables } from './label-room';
 import { applySymbolStandard, mergeCustomKinds } from './library-index';
 import {
   emptyInternalModel,
@@ -524,11 +527,19 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile, s
     routed = plainRoutes(automatic, m);
     delete m.unclear;
   }
+  const fields = wireParams(diagram.meta?.symbolStandard);
+  const cableOf = (w: Wire) => {
+    const cable = paramLines(fields, w).join(' ');
+    return cable ? { cable } : {};
+  };
   // One pass in document order: it is the drawing order.
   for (const w of validWires) {
     const kept = still?.get(w.id);
     if (kept) {
-      m.wireRenders.set(w.id, kept);
+      if (kept.cableAt) {
+        const { cableAt: _then, cablePlace: _place, ...line } = kept;
+        m.wireRenders.set(w.id, line);
+      } else m.wireRenders.set(w.id, kept);
       continue;
     }
     const path = manual.get(w.id) ?? routed.get(w.id);
@@ -538,9 +549,11 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile, s
       path,
       ...(manual.has(w.id) ? { userEdited: true } : {}),
       ...(w.label ? { label: w.label } : {}),
+      ...cableOf(w),
       ...(w.color ? { color: w.color } : {}),
     });
   }
+  placeCables(m, diagram);
 }
 
 /**

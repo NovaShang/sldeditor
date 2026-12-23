@@ -6,6 +6,7 @@
 
 import { libraryById } from '../element-library';
 import type { LibraryEntry, SymbolStandard } from '../model';
+import { fieldsForStandard } from '../lib/param-labels';
 import { normalizeSymbolTextPaint } from '../lib/symbol-text';
 
 export const LIBRARY: ReadonlyMap<string, LibraryEntry> = new Map(
@@ -75,9 +76,11 @@ function withPrintableText(entry: LibraryEntry): LibraryEntry {
  * drifting; a per-renderer lookup is exactly how an export ends up disagreeing
  * with the canvas.
  *
- * Only the drawing changes. `terminals`, `params`, `state`, `category` and
- * `stretchable` come from the base entry untouched, so switching standards can
- * never move a pin, re-route a wire, or alter what the compiler sees.
+ * Only the drawing changes. `terminals`, `state`, `category` and `stretchable`
+ * come from the base entry untouched, so switching standards can never move a
+ * pin, re-route a wire, or alter what the compiler sees. Of `params` only the
+ * wording of a label may differ (`LibraryParamField.ansi`), never what is
+ * stored.
  *
  * `iec` (and absent) returns the input map unchanged — same object, so the
  * common case allocates nothing on a keystroke.
@@ -90,10 +93,16 @@ export function applySymbolStandard(
   let out: Map<string, LibraryEntry> | null = null;
   for (const [id, entry] of library) {
     const variant = entry.variants?.[standard];
-    if (!variant) continue;
+    const params = entry.params && fieldsForStandard(entry.params, standard);
+    if (!variant && params === entry.params) continue;
     out ??= new Map(library);
+    if (!variant) {
+      out.set(id, { ...entry, params });
+      continue;
+    }
     out.set(id, {
       ...entry,
+      ...(params ? { params } : {}),
       viewBox: variant.viewBox,
       width: variant.width,
       height: variant.height,

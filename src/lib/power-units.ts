@@ -29,6 +29,10 @@ const FAMILIES: readonly PowerUnitFamily[] = [
   { units: ['var', 'kvar', 'Mvar'] },
 ];
 
+/** Volts: typed in either unit ("480 V" in a kV field), but the field and the
+ *  label keep the unit they have. */
+const VOLTAGE: PowerUnitFamily = { units: ['V', 'kV', 'MV'] };
+
 /** Spellings accepted for each unit (lower-cased), beyond the canonical one. */
 const ALIASES: Record<string, string> = {
   w: 'W',
@@ -51,7 +55,11 @@ interface Located {
 
 function locate(unit: string | undefined): Located | null {
   if (!unit) return null;
-  const canon = ALIASES[unit.trim().toLowerCase()];
+  const name = unit.trim().toLowerCase();
+  if (name === 'v' || name === 'kv') {
+    return { family: VOLTAGE, step: name === 'v' ? 0 : 1, unit: name === 'v' ? 'V' : 'kV' };
+  }
+  const canon = ALIASES[name];
   if (!canon) return null;
   for (const family of FAMILIES) {
     const step = family.units.indexOf(canon);
@@ -62,7 +70,20 @@ function locate(unit: string | undefined): Located | null {
 
 /** The units a param stored in `unit` can be shown / typed in, or null. */
 export function powerUnitChoices(unit: string | undefined): readonly string[] | null {
-  return locate(unit)?.family.units ?? null;
+  const at = locate(unit);
+  return at && at.family !== VOLTAGE ? at.family.units : null;
+}
+
+/** Whether a number typed for `unit` may carry another unit of its kind. */
+export function hasUnitFamily(unit: string | undefined): boolean {
+  return locate(unit) !== null;
+}
+
+/** Whether two params measure the same thing, whatever unit each stores. */
+export function sameQuantity(a: string | undefined, b: string | undefined): boolean {
+  if ((a ?? '') === (b ?? '')) return true;
+  const [x, y] = [locate(a), locate(b)];
+  return !!x && !!y && x.family === y.family;
 }
 
 /** Twelve significant digits: enough for any rating, none of the float dust. */
@@ -109,6 +130,28 @@ export function formatParamValue(value: unknown, unit: string | undefined): stri
     return `${convertPower(value, unit, shown)}${shown}`;
   }
   return `${value}${unit ?? ''}`;
+}
+
+/**
+ * The same for a param marked `autoUnit`: also up. Volts change to kV at 1000,
+ * power at 10 000 (a 2500 kVA genset is not a 2.5 MVA one).
+ */
+export function formatParamValueAuto(value: unknown, unit: string | undefined): string {
+  const at = locate(unit);
+  if (typeof value !== 'number' || !at || !Number.isFinite(value) || value === 0) return formatParamValue(value, unit);
+  const up = at.family === VOLTAGE ? 1000 : 10_000;
+  const top = at.family === VOLTAGE ? 1 : 2;
+  let step = at.step;
+  let v = value;
+  while (step < top && Math.abs(v) >= up) {
+    v = clean(v / 1000);
+    step++;
+  }
+  while (step > 0 && Math.abs(v) < 1) {
+    v = clean(v * 1000);
+    step--;
+  }
+  return `${v}${at.family.units[step]}`;
 }
 
 /**

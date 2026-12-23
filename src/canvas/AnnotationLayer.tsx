@@ -39,11 +39,12 @@ import {
   labelBlockWidth,
   labelLineHeight,
   labelLines,
+  labelOffsetOf,
   nameLines,
   placeLabel,
   resolveLabelFontSize,
 } from '../lib/element-labels';
-import { placeWireLabels } from '../lib/wire-labels';
+import { placeWireTexts } from '../lib/wire-labels';
 import { inkClass } from '../lib/colors';
 import { useRuntime } from '../runtime/runtime-context';
 import { useLiveModel } from './live-routes';
@@ -91,7 +92,7 @@ export function AnnotationLayer() {
           place,
           Math.max(1, lines.length),
           fontSize,
-          re.element.labelOffset,
+          labelOffsetOf(re.element),
         );
         if (editingElement === re.element.id) {
           return (
@@ -162,19 +163,19 @@ export function AnnotationLayer() {
  *  not. */
 function WireLabels({ fontSize }: { fontSize: number }) {
   const { wireRenders } = useLiveModel();
-  const wireLabels = useMemo(
-    () => placeWireLabels(wireRenders, fontSize),
+  const wireTexts = useMemo(
+    () => placeWireTexts(wireRenders, fontSize),
     [wireRenders, fontSize],
   );
   return (
     <>
-      {Array.from(wireRenders.values()).map((r) => {
-        const placed = wireLabels.get(r.wireId);
-        if (!placed) return null;
+      {wireTexts.map((placed) => {
+        const r = wireRenders.get(placed.wireId)!;
         return (
           <text
-            key={`wire-${r.wireId}`}
+            key={`${placed.part}-${r.wireId}`}
             data-wire-label={r.wireId}
+            transform={placed.upward ? `rotate(-90 ${placed.world[0]} ${placed.world[1]})` : undefined}
             x={placed.world[0]}
             y={placed.world[1]}
             textAnchor={placed.textAnchor}

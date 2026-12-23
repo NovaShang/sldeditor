@@ -38,6 +38,10 @@ import {
 import { atLeast, useEditorTier } from '../hooks/editor-tier';
 import { usePanels } from '../hooks/use-panels';
 import { useHostActions } from '../hooks/use-host-actions';
+import { cutSelected } from '../canvas/delete-selection';
+import { fitToContentSoon } from '../canvas/fit-to-content';
+import { pasteHere } from '../canvas/paste';
+import { revealSoon } from '../canvas/reveal';
 import { useNotice } from '../hooks/use-notice';
 import { useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
@@ -446,7 +450,7 @@ export function FloatingToolbar() {
         <div
           role="status"
           className={cn(
-            'ole-glass pointer-events-none flex items-center rounded-full border border-border px-3 py-1 text-xs text-foreground shadow-sm',
+            'ole-glass pointer-events-none flex max-w-[calc(100vw-1.5rem)] items-center rounded-2xl border border-border px-3 py-1 text-center text-xs text-foreground shadow-sm',
             landscape && 'absolute bottom-full start-0 mb-1.5',
           )}
         >
@@ -732,10 +736,8 @@ function useLayoutActions() {
   const explicit = layout ?? {};
   return {
     hasAnyElement: elements.length > 0,
-    hasArrangedAny: Object.keys(explicit).length > 0,
     hasGapsAll: elements.some((el) => !explicit[el.id]),
     hasSelection: selection.length > 0,
-    selectionHasArranged: selection.some((id) => !!explicit[id]),
     selectionHasGaps: selection.some((id) => !explicit[id]),
   };
 }
@@ -770,6 +772,17 @@ function NumberWiresButton({ iconOnly }: { iconOnly?: boolean }) {
   );
 }
 
+/** Lay out and show the result: it may stand somewhere else now. */
+function layoutAll(): void {
+  useEditorStore.getState().autoArrangeAll();
+  fitToContentSoon();
+}
+function layoutSelection(): void {
+  const s = useEditorStore.getState();
+  s.autoArrangeSelection();
+  revealSoon(s.selection);
+}
+
 function LayoutMenuButton({ iconOnly }: { iconOnly?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -795,16 +808,16 @@ function LayoutMenuButton({ iconOnly }: { iconOnly?: boolean }) {
       }
     >
       <PopoverItem
-        onClick={run(() => useEditorStore.getState().autoArrangeAll())}
+        onClick={run(() => layoutAll())}
         icon={<Wand2 />}
-        disabled={!a.hasAnyElement || !a.hasArrangedAny}
+        disabled={!a.hasAnyElement}
       >
         {t('layout.allAuto')}
       </PopoverItem>
       <PopoverItem
-        onClick={run(() => useEditorStore.getState().autoArrangeSelection())}
+        onClick={run(() => layoutSelection())}
         icon={<Wand2 />}
-        disabled={!a.hasSelection || !a.selectionHasArranged}
+        disabled={!a.hasSelection}
       >
         {t('layout.selAuto')}
       </PopoverItem>
@@ -1005,7 +1018,7 @@ function OverflowMenuButton({
       </PopoverItem>
       <div aria-hidden className="my-1 h-px bg-border" />
       <PopoverItem
-        onClick={run(() => useEditorStore.getState().cutSelection())}
+        onClick={run(() => cutSelected())}
         icon={<Scissors />}
         disabled={!hasSelection}
       >
@@ -1019,7 +1032,7 @@ function OverflowMenuButton({
         {t('menu.copy')}
       </PopoverItem>
       <PopoverItem
-        onClick={run(() => useEditorStore.getState().pasteClipboard())}
+        onClick={run(() => pasteHere())}
         icon={<Clipboard />}
         disabled={!hasClipboard}
       >
@@ -1037,16 +1050,16 @@ function OverflowMenuButton({
       ) : (
         <>
           <PopoverItem
-            onClick={run(() => useEditorStore.getState().autoArrangeAll())}
+            onClick={run(() => layoutAll())}
             icon={<Wand2 />}
-            disabled={!a.hasAnyElement || !a.hasArrangedAny}
+            disabled={!a.hasAnyElement}
           >
             {t('layout.allAuto')}
           </PopoverItem>
           <PopoverItem
-            onClick={run(() => useEditorStore.getState().autoArrangeSelection())}
+            onClick={run(() => layoutSelection())}
             icon={<Wand2 />}
-            disabled={!a.hasSelection || !a.selectionHasArranged}
+            disabled={!a.hasSelection}
           >
             {t('layout.selAuto')}
           </PopoverItem>

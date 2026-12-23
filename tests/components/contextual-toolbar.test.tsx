@@ -49,13 +49,13 @@ const bar = () => host.querySelector<HTMLElement>('[role="toolbar"]')!;
 const labels = () => [...bar().querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
 const click = (label: string) =>
   act(() => bar().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
-const palette = () => bar().querySelector('[role="group"]');
+const palette = () => bar().querySelector('[role="menu"]');
 const select = (...ids: string[]) => act(() => S().setSelection(ids));
 
 describe('ContextualToolbar', () => {
-  it('has four buttons, with the colours behind one of them', () => {
+  it('keeps the colours behind one of its six buttons', () => {
     select('QF1');
-    expect(labels()).toHaveLength(4);
+    expect(labels()).toEqual(['Duplicate', 'Change type', 'Rotate 90°', 'Mirror', 'Colour', 'Delete']);
     expect(palette()).toBeNull();
   });
 
@@ -66,8 +66,7 @@ describe('ContextualToolbar', () => {
 
   it('paints the selection and closes; one undo takes it back', () => {
     select('QF1');
-    const color = bar().querySelector('[aria-haspopup]')!.getAttribute('aria-label')!;
-    click(color);
+    click('Colour');
     expect(palette()!.querySelectorAll('button')).toHaveLength(10);
     act(() => palette()!.querySelectorAll('button')[1].click());
     expect(S().diagram.elements[0].color).toBe('red');
@@ -78,7 +77,7 @@ describe('ContextualToolbar', () => {
 
   it('Esc closes the palette first and leaves the selection', () => {
     select('QF1');
-    act(() => bar().querySelector<HTMLButtonElement>('[aria-haspopup]')!.click());
+    click('Colour');
     const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     act(() => void window.dispatchEvent(esc));
     expect(palette()).toBeNull();
@@ -88,7 +87,7 @@ describe('ContextualToolbar', () => {
 
   it('another selection starts with the palette closed', () => {
     select('QF1');
-    act(() => bar().querySelector<HTMLButtonElement>('[aria-haspopup]')!.click());
+    click('Colour');
     expect(palette()).not.toBeNull();
     select('QF2');
     expect(palette()).toBeNull();

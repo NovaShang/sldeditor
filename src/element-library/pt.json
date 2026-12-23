@@ -20,6 +20,36 @@
       "orientation": "s"
     }
   ],
+  "params": [
+    {
+      "name": "ratio",
+      "label": "变比",
+      "type": "string",
+      "showOnCanvas": "listed"
+    },
+    {
+      "name": "accuracy",
+      "label": "准确级",
+      "type": "string",
+      "showOnCanvas": "listed"
+    },
+    {
+      "name": "burden",
+      "label": "额定负荷",
+      "type": "number",
+      "unit": "VA",
+      "oneUnit": true,
+      "showOnCanvas": "listed",
+      "standard": "iec"
+    },
+    {
+      "name": "ansiBurden",
+      "label": "负荷代号",
+      "type": "string",
+      "showOnCanvas": "listed",
+      "standard": "ansi"
+    }
+  ],
   "source": {
     "kind": "elmt",
     "path": "91_en_60617/en_60617_06/en_60617_06_13/en_60617_06_13_01A.elmt",

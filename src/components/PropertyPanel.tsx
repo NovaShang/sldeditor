@@ -5,30 +5,24 @@
  * lives in the panel header.
  */
 
-import { convertPower, displayPowerUnit, entryPowerUnit, powerUnitChoices, readPowerInput } from '../lib/power-units';
-import { readNumberWithUnit, splitMark, splitUnit, type NumberReading } from '../lib/number-entry';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { libraryById } from '../element-library';
-import { useLocale, useT, type Locale, type LocaleKey } from '../i18n';
+import { useT, type LocaleKey } from '../i18n';
 import { useLibT } from '../i18n/library';
 import { soleSelectedAnnotation, useEditorStore } from '../store';
 import {
   annotationKind,
   isCircuitDiagram,
-  SYMBOL_SCALE_MAX,
-  SYMBOL_SCALE_MIN,
   type AnnotationId,
-  type Bus,
-  type BusId,
-  type Element,
-  type ElementId,
-  type Junction,
-  type LibraryParamField,
-  type LibraryStateField,
   type AnnotationStroke,
   type AnnotationStrokeWidth,
   type BoxAnnotation,
+  type Bus,
+  type BusId,
   type DiagramColor,
+  type Element,
+  type Junction,
+  type LibraryEntry,
   type LineAnnotation,
   type ParamValue,
   type TableAnnotation,
@@ -40,7 +34,7 @@ import {
   TABLE_DEFAULT_CELL_H,
   TABLE_DEFAULT_CELL_W,
 } from '../lib/annotation-geom';
-import { COLOR_ORDER, inkClass } from '../lib/colors';
+import { inkClass } from '../lib/colors';
 import {
   applyConductor,
   applyRailPreset,
@@ -62,8 +56,24 @@ import { sheetIndexAt } from '../model';
 import { pinLabelOf } from '../model/diagram-type';
 import { addContactItems } from './contact-actions';
 import { useContextMenu } from './ContextMenu';
-import { ESC_KEEPS_TEXT, isImeKey, markTypingEnded, onLeavingPage } from '../canvas/text-edit';
-import { showEditedBus } from '../store/bus-label';
+import { isImeKey } from '../canvas/text-edit';
+import { MultiInspector } from './MultiInspector';
+import { busTarget, elementTarget, isLabelShown, setLabelsShown, wireTarget } from './param-edit';
+import { ParamRows, StateRows } from './param-rows';
+import {
+  Appearance,
+  ColorRow,
+  endFieldEdit,
+  Field,
+  LabelRow,
+  NumberRow,
+  Section,
+  SegRow,
+  TextAreaRow,
+  TextRow,
+  useDraft,
+} from './property-fields';
+import { SizeRow } from './SizeRow';
 
 export function PropertyPanel() {
   const t = useT();
@@ -84,9 +94,6 @@ export function PropertyPanel() {
   if (selectedNode) return <NodePanel key={selectedNode} nodeId={selectedNode} />;
   if (soleAnnotation) return <AnnotationPanel key={soleAnnotation} annId={soleAnnotation} />;
 
-  // Mixed / multi selections get a plain count. There is no bulk editing for
-  // anything, so the only requirement is that a mixed set doesn't fall
-  // through to a single-object editor.
   const total = selection.length + selectedAnnotations.length;
 
   if (total === 0) {
@@ -97,13 +104,7 @@ export function PropertyPanel() {
     );
   }
 
-  if (total > 1) {
-    return (
-      <div className="px-4 py-5 text-center text-xs text-muted-foreground">
-        {t('props.multi', { n: total })}
-      </div>
-    );
-  }
+  if (total > 1) return <MultiInspector key={[...selection, '|', ...selectedAnnotations].join()} />;
 
   const id = selection[0];
   const bus = (buses ?? []).find((b) => b.id === id);
@@ -112,15 +113,24 @@ export function PropertyPanel() {
   if (junction) return <JunctionPanel key={id} junction={junction} />;
   const element = elements.find((e) => e.id === id);
   if (!element) return null;
-  const lib = libraryById[element.kind];
+  return <ElementInspector key={id} element={element} />;
+}
 
+function ElementInspector({ element }: { element: Element }) {
+  const t = useT();
+  const id = element.id;
+  const library = useEditorStore((s) => s.internal.library);
+  const lib = library.get(element.kind);
+  const update = (patch: Partial<Element>) => useEditorStore.getState().updateElement(id, patch);
   return (
-    <div key={id} className="flex flex-col gap-2.5 overflow-y-auto px-3 py-3 text-xs">
+    <div className="flex flex-col gap-2.5 overflow-y-auto px-3 py-3 text-xs">
       <KindFamilyRow id={id} kind={element.kind} />
       <TextRow
         label={t('props.name')}
-        value={element.name ?? ''}
-        placeholder={element.id}
+        // Without a name of its own the drawing shows the id, so that is the
+        // name, not a hint about one.
+        value={element.name?.trim() ? element.name : id}
+        replaceable={!element.name?.trim()}
         // A device tag is routinely stacked ("QF1" over "630A/25kA"). This is
         // the same field as the canvas in-place editor and must behave the
         // same way (Enter done, Shift+Enter new line), or a name typed on the
@@ -129,273 +139,72 @@ export function PropertyPanel() {
         multiline
         onCommit={(v) => {
           const next = nameLines(v, '').join('\n');
-          useEditorStore
-            .getState()
-            .updateElement(id, { name: next === '' ? undefined : next });
+          if (!element.name?.trim() && (next === '' || next === id)) return false;
+          update({ name: next === '' ? undefined : next });
         }}
       />
-      <Field label={t('props.label')}>
-        <ToggleButton
-          active={!element.labelHidden}
-          onClick={() =>
-            useEditorStore
-              .getState()
-              .updateElement(id, { labelHidden: element.labelHidden ? undefined : true })
-          }
-        >
-          {element.labelHidden ? t('props.labelHidden') : t('props.labelShown')}
-        </ToggleButton>
-      </Field>
-      <TextAreaRow
-        key={id}
-        label={t('props.note')}
-        value={element.note ?? ''}
-        onCommit={(v) =>
-          useEditorStore
-            .getState()
-            .updateElement(id, { note: v.trim() === '' ? undefined : v.trim() })
-        }
-      />
-      <ColorRow
-        label={t('props.color')}
-        value={element.color}
-        onChange={(c) =>
-          useEditorStore
-            .getState()
-            .updateElement(id, { color: c === 'default' ? undefined : c })
-        }
-      />
-      {lib && <SizeRow id={id} />}
+      <Section>
+        <ParamRows targets={[elementTarget(element, library)]} />
+        <ExtraParams element={element} lib={lib} />
+        <StateRows elements={[element]} library={library} />
+      </Section>
       <PinNumbersSection id={id} element={element} />
       <DeviceContactsSection id={id} element={element} />
       {isContinuation(element.kind) && <PartnerRow id={id} name={element.name} />}
-      {lib?.state && lib.state.length > 0 && (
-        <div className="mt-1 flex flex-col gap-1.5 border-t border-border/40 pt-2.5">
-          {lib.state.map((field) => (
-            <StateField key={field.name} id={id} element={element} field={field} />
-          ))}
-        </div>
-      )}
-      <ParamsSection
-        id={id}
-        element={element}
-        schema={lib?.params ?? []}
-      />
+      <Section>
+        <LabelRow shown={!element.labelHidden} onChange={(on) => setLabelsShown([id], on)} />
+        <TextAreaRow
+          label={t('props.note')}
+          value={element.note ?? ''}
+          onCommit={(v) => update({ note: v.trim() === '' ? undefined : v.trim() })}
+        />
+      </Section>
+      <Appearance color={element.color}>
+        <ColorRow
+          label={t('props.color')}
+          value={element.color}
+          onChange={(c) => update({ color: c === 'default' ? undefined : c })}
+        />
+        {lib && <SizeRow ids={[id]} />}
+      </Appearance>
     </div>
   );
 }
 
-function ParamsSection({
-  id,
-  element,
-  schema,
-}: {
-  id: ElementId;
-  element: Element;
-  schema: LibraryParamField[];
-}) {
-  const schemaKeys = new Set(schema.map((p) => p.name));
-  const extras = element.params
-    ? Object.entries(element.params).filter(([k]) => !schemaKeys.has(k))
-    : [];
-  if (schema.length === 0 && extras.length === 0) return null;
-  return (
-    <div className="mt-1 flex flex-col gap-1.5 border-t border-border/40 pt-2.5">
-      {schema.map((field) => (
-        <SchemaParamField
-          key={field.name}
-          id={id}
-          element={element}
-          field={field}
-        />
-      ))}
-      {extras.map(([key, value]) => (
-        <ParamField
-          key={key}
-          id={id}
-          element={element}
-          fieldKey={key}
-          value={value}
-        />
-      ))}
-    </div>
-  );
+/** Params in the file that the library does not declare, by their own names. */
+function ExtraParams({ element, lib }: { element: Element; lib: LibraryEntry | undefined }) {
+  const declared = new Set((lib?.params ?? []).map((p) => p.name));
+  return Object.entries(element.params ?? {})
+    .filter(([key]) => !declared.has(key))
+    .map(([key, value]) => <ExtraParam key={key} element={element} name={key} value={value} />);
 }
 
-/**
- * What the checks assume when a number is left empty. Shown as the
- * placeholder, so an unset power factor reads "default 0.9" rather than a 0
- * that looks like a value (10-25 walkthrough).
- */
-const IMPLIED_DEFAULTS: Record<string, number> = { cosphi: 0.9 };
-
-/**
- * Schema-driven param row: uses the library entry's declared label / unit /
- * type / default.
- */
-function SchemaParamField({
-  id,
-  element,
-  field,
-}: {
-  id: ElementId;
-  element: Element;
-  field: LibraryParamField;
-}) {
-  const t = useT();
-  const libT = useLibT();
-  const own = element.params?.[field.name];
-  const cur = own ?? field.default;
-  const label = libT(`${element.kind}.param.${field.name}`, field.label ?? field.name);
-  const onCommit = (next: ParamValue | undefined) => {
-    const params = { ...(element.params ?? {}) };
-    // Only an empty value drops the key. A value that merely *equals* the
-    // library default is still an explicit choice and has to persist: canvas
-    // labels render from `element.params` without consulting defaults, so
-    // discarding it made the most common ratings unlabelable — an RCD left at
-    // its default 30 mA could never display "30mA", which is exactly the text
-    // users were typing by hand as floating annotations. It also made the two
-    // authoring paths disagree, since the AI writing `IDn: 30` through
-    // apply_ops did produce a label.
-    if (next === undefined || next === '') delete params[field.name];
-    else params[field.name] = next;
-    useEditorStore.getState().updateElement(id, {
-      params: Object.keys(params).length > 0 ? params : undefined,
-    });
-  };
-
-  if (field.type === 'boolean') {
-    return (
-      <Field label={label}>
-        <ToggleButton active={!!cur} onClick={() => onCommit(!cur)}>
-          {cur ? t('common.yes') : t('common.no')}
-        </ToggleButton>
-      </Field>
-    );
-  }
-  if (field.type === 'number') {
-    // A library default that is not in the device is not on the drawing
-    // either: say so with a placeholder, never as a value that looks set.
-    const implied =
-      IMPLIED_DEFAULTS[field.name] ?? (typeof field.default === 'number' ? field.default : undefined);
-    const value = typeof own === 'number' ? own : undefined;
-    const choices = powerUnitChoices(field.unit);
-    if (field.unit && choices) {
-      // The generic load's P is stored in MW while motors, sockets and lights
-      // are in kW: show and take a rating in any unit of its family, stored
-      // in the library's unit as always.
-      return (
-        <PowerRow
-          key={`${id}:${field.name}`}
-          label={label}
-          value={value}
-          storedUnit={field.unit}
-          choices={choices}
-          unitLabel={t('props.unit')}
-          onCommit={onCommit}
-        />
-      );
-    }
-    const front = libraryById[element.kind]?.params?.find((p) => p.prefixes === field.name && p.options);
-    if (front?.options) {
-      return (
-        <MarkedNumberRow
-          label={label}
-          value={value}
-          unit={field.unit}
-          marks={front.options}
-          onCommit={(n, mark) => {
-            const params = { ...(element.params ?? {}) };
-            if (n === undefined) delete params[field.name];
-            else params[field.name] = n;
-            if (mark) params[front.name] = mark;
-            useEditorStore.getState().updateElement(id, {
-              params: Object.keys(params).length > 0 ? params : undefined,
-            });
-          }}
-        />
-      );
-    }
-    return (
-      <NumberRow
-        label={label}
-        value={value}
-        unit={field.unit}
-        placeholder={implied !== undefined ? t('props.defaultHint', { v: implied }) : undefined}
-        onCommit={onCommit}
-      />
-    );
-  }
-  if (field.options) {
-    // The chosen one again takes it off, so no "none" button is needed; a
-    // value from elsewhere that is not on the list still shows.
-    const value = typeof own === 'string' ? own : '';
-    const options = value && !field.options.includes(value) ? [value, ...field.options] : field.options;
-    return (
-      <SegRow
-        label={label}
-        value={value}
-        options={options.map((o) => ({ value: o, label: o }))}
-        onChange={(v) => onCommit(v === value ? undefined : v)}
-      />
-    );
-  }
-  return (
-    <TextRow
-      label={label}
-      value={typeof cur === 'string' ? cur : ''}
-      unit={field.unit}
-      onCommit={(v) => onCommit(v.trim() === '' ? undefined : v)}
-    />
-  );
-}
-
-/**
- * Param row driven purely by the stored value's type (no library schema
- * required). Number/boolean/string are each rendered with the right input;
- * empty strings clear the key so users don't leave dangling `""` values.
- */
-function ParamField({
-  id,
-  element,
-  fieldKey,
-  value,
-}: {
-  id: ElementId;
-  element: Element;
-  fieldKey: string;
-  value: ParamValue;
-}) {
+function ExtraParam({ element, name, value }: { element: Element; name: string; value: ParamValue }) {
   const t = useT();
   const onCommit = (next: ParamValue | undefined) => {
     const params = { ...(element.params ?? {}) };
-    if (next === undefined) delete params[fieldKey];
-    else params[fieldKey] = next;
-    useEditorStore.getState().updateElement(id, {
+    if (next === undefined) delete params[name];
+    else params[name] = next;
+    useEditorStore.getState().updateElement(element.id, {
       params: Object.keys(params).length > 0 ? params : undefined,
     });
   };
-
   if (typeof value === 'boolean') {
     return (
-      <Field label={fieldKey}>
-        <ToggleButton active={value} onClick={() => onCommit(!value)}>
-          {value ? t('common.yes') : t('common.no')}
-        </ToggleButton>
-      </Field>
+      <SegRow
+        label={name}
+        value={value ? 'yes' : 'no'}
+        options={[
+          { value: 'yes', label: t('common.yes') },
+          { value: 'no', label: t('common.no') },
+        ]}
+        onChange={(v) => onCommit(v === 'yes')}
+      />
     );
   }
-  if (typeof value === 'number') {
-    return (
-      <NumberRow label={fieldKey} value={value} onCommit={onCommit} />
-    );
-  }
+  if (typeof value === 'number') return <NumberRow label={name} value={value} onCommit={onCommit} />;
   return (
-    <TextRow
-      label={fieldKey}
-      value={value}
-      onCommit={(v) => onCommit(v.trim() === '' ? undefined : v)}
-    />
+    <TextRow label={name} value={value} onCommit={(v) => onCommit(v.trim() === '' ? undefined : v)} />
   );
 }
 
@@ -407,10 +216,10 @@ function BusInspector({ bus }: { bus: Bus }) {
   const t = useT();
   const id = bus.id;
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
+  const library = useEditorStore((s) => s.internal.library);
   const onName = (v: string) => {
     useEditorStore.getState().renameBus(id, v.trim() || undefined);
   };
-  const nameShown = circuit ? bus.showName !== false : bus.showName === true;
   return (
     <div className="flex flex-col gap-2.5 overflow-y-auto px-3 py-3 text-xs">
       {circuit && <RailConductorRow bus={bus} />}
@@ -420,48 +229,26 @@ function BusInspector({ bus }: { bus: Bus }) {
         placeholder={bus.id}
         onCommit={onName}
       />
-      <Field label={t('props.label')}>
-        <ToggleButton active={nameShown} onClick={() => updateBusEntry(id, { showName: !nameShown })}>
-          {nameShown ? t('props.labelShown') : t('props.labelHidden')}
-        </ToggleButton>
-      </Field>
-      <TextAreaRow
-        key={id}
-        label={t('props.note')}
-        value={bus.note ?? ''}
-        onCommit={(v) =>
-          updateBusEntry(id, { note: v.trim() === '' ? undefined : v.trim() })
-        }
-      />
-      <ColorRow
-        label={t('props.color')}
-        value={bus.color}
-        onChange={(c) => updateBusEntry(id, { color: c === 'default' ? undefined : c })}
-      />
-      <BusParams bus={bus} circuit={circuit} />
-    </div>
-  );
-}
-
-function BusParams({ bus, circuit }: { bus: Bus; circuit: boolean }) {
-  const onCommit = (key: string, next: ParamValue | undefined) => {
-    const params = { ...(bus.params ?? {}) };
-    if (next === undefined || next === '') delete params[key];
-    else params[key] = next;
-    updateBusEntry(bus.id, {
-      params: Object.keys(params).length > 0 ? params : undefined,
-      ...(key === 'Un' && next !== undefined ? showEditedBus(bus, circuit) : {}),
-    });
-  };
-  const cur = bus.params ?? {};
-  return (
-    <div className="mt-1 flex flex-col gap-1.5 border-t border-border/40 pt-2.5">
-      <NumberRow
-        label="Un"
-        value={typeof cur.Un === 'number' ? cur.Un : undefined}
-        unit="kV"
-        onCommit={(v) => onCommit('Un', v)}
-      />
+      <Section>
+        <ParamRows targets={[busTarget(bus, library, circuit)]} />
+      </Section>
+      <Section>
+        <LabelRow shown={isLabelShown(bus, true, circuit)} onChange={(on) => setLabelsShown([id], on)} />
+        <TextAreaRow
+          label={t('props.note')}
+          value={bus.note ?? ''}
+          onCommit={(v) =>
+            updateBusEntry(id, { note: v.trim() === '' ? undefined : v.trim() })
+          }
+        />
+      </Section>
+      <Appearance color={bus.color}>
+        <ColorRow
+          label={t('props.color')}
+          value={bus.color}
+          onChange={(c) => updateBusEntry(id, { color: c === 'default' ? undefined : c })}
+        />
+      </Appearance>
     </div>
   );
 }
@@ -656,67 +443,6 @@ function resizeTableCols(
   return { colWidths, cells };
 }
 
-/** Segmented single-choice control (2–3 options). */
-/**
- * The whole palette as swatches, always visible.
- *
- * A row of swatches rather than a dropdown because colour is a glanceable
- * property: the user is looking at the drawing, not reading a list, and one
- * click has to be enough. `default` shows as the theme's own ink so "back to
- * normal" is a swatch like any other rather than a hidden reset.
- */
-function ColorRow({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: DiagramColor | undefined;
-  onChange: (c: DiagramColor) => void;
-}) {
-  const t = useT();
-  const current = value ?? 'default';
-  return (
-    <Field label={label}>
-      {/* Wraps: ten swatches do not fit one row of the panel. */}
-      <div className="flex flex-wrap gap-1">
-        {COLOR_ORDER.map((c) => (
-          <button
-            key={c}
-            type="button"
-            aria-pressed={current === c}
-            aria-label={t(`props.color.${c}` as Parameters<typeof t>[0])}
-            title={t(`props.color.${c}` as Parameters<typeof t>[0])}
-            onClick={() => onChange(c)}
-            // Finger: the swatches share the row at full touch height instead of
-            // 24px squares (squeezed to 12px wide in the narrow panel).
-            className={cn(
-              'size-6 rounded-md border transition-shadow pointer-coarse:h-11 pointer-coarse:w-0 pointer-coarse:flex-1',
-              current === c
-                ? 'border-primary ring-1 ring-primary'
-                : 'border-border/60 hover:border-border',
-            )}
-          >
-            {/* Green-yellow shows both halves (as the conductor chip does);
-                an inline background would override that class. */}
-            <span
-              className={cn(
-                'block size-full rounded-[3px]',
-                c === 'green-yellow' ? 'ole-pe-swatch' : inkClass(c),
-              )}
-              style={
-                c === 'green-yellow'
-                  ? undefined
-                  : { backgroundColor: c === 'default' ? 'var(--foreground)' : 'currentColor' }
-              }
-            />
-          </button>
-        ))}
-      </div>
-    </Field>
-  );
-}
-
 /** Stroke style + weight — shared by every shape that has a stroke. */
 function StrokeRows({
   stroke,
@@ -756,44 +482,6 @@ function StrokeRows({
   );
 }
 
-export function SegRow<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: { value: T; label: string; glyph?: React.ReactNode }[];
-  onChange: (v: T) => void;
-}) {
-  return (
-    <Field label={label}>
-      <div className="flex overflow-hidden rounded-md border border-border/60">
-        {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            aria-pressed={value === o.value}
-            aria-label={o.label}
-            title={o.label}
-            onClick={() => onChange(o.value)}
-            className={cn(
-              'h-7 flex-1 truncate px-1.5 text-[11px] transition-colors',
-              o.glyph && 'flex items-center justify-center',
-              value === o.value
-                ? 'bg-primary text-primary-foreground'
-                : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
-            )}
-          >
-            {o.glyph ?? o.label}
-          </button>
-        ))}
-      </div>
-    </Field>
-  );
-}
-
 /**
  * A stroke option drawn rather than named.
  *
@@ -819,12 +507,6 @@ function StrokeGlyph({ width, dash }: { width: number; dash?: string }) {
   );
 }
 
-/**
- * Symbol size as a typed percentage — any value from 25% to 400%, the same
- * continuous range the corner grips on the canvas drag through (the grips are
- * the main way to resize; this is for an exact number). ↺ returns to 100%.
- * Commits on Enter or blur, one undo entry per commit.
- */
 /**
  * Switch a contact between NO / NC / the four time-delay forms, or an
  * off-page connector between outgoing and incoming — in place, wires kept
@@ -915,46 +597,6 @@ function PartnerRow({ id, name }: { id: string; name: string | undefined }) {
   );
 }
 
-function SizeRow({ id }: { id: string }) {
-  const t = useT();
-  const scale = useEditorStore((s) => s.internal.layout.get(id)?.scale ?? 1);
-  const pct = Math.round(scale * 100);
-  const set = (p: number) =>
-    useEditorStore.getState().updatePlacement(id, { scale: Math.round(p) / 100 });
-  const label = t('props.size');
-  return (
-    <Field label={label}>
-      <div className="flex items-start gap-1">
-        <NumberInput
-          label={label}
-          shown={String(pct)}
-          unit="%"
-          normalize={(n) =>
-            n > 0
-              ? Math.min(SYMBOL_SCALE_MAX * 100, Math.max(SYMBOL_SCALE_MIN * 100, Math.round(n)))
-              : null
-          }
-          onCommit={(n) => {
-            if (n === undefined || n === pct) return false;
-            set(n);
-          }}
-        />
-        {pct !== 100 && (
-          <button
-            type="button"
-            title={t('props.sizeReset')}
-            aria-label={t('props.sizeReset')}
-            onClick={() => set(100)}
-            className="h-7 w-7 shrink-0 rounded-md text-[13px] leading-none text-muted-foreground hover:bg-accent"
-          >
-            ↺
-          </button>
-        )}
-      </div>
-    </Field>
-  );
-}
-
 /** Integer stepper with − / + buttons (rows/cols count). */
 function StepperRow({
   label,
@@ -1035,6 +677,7 @@ function WirePanel({ wireId }: { wireId: WireId }) {
   const library = useEditorStore((s) => s.internal.library);
   const circuit = useEditorStore((s) => s.internal.diagramType === 'circuit');
   const setSelectedNode = useEditorStore((s) => s.setSelectedNode);
+  const standard = useEditorStore((s) => s.diagram.meta?.symbolStandard);
   const wire = (wires ?? []).find((w) => w.id === wireId);
   if (!wire) {
     return (
@@ -1063,7 +706,7 @@ function WirePanel({ wireId }: { wireId: WireId }) {
   const a = describeEnd(wire.ends[0]);
   const b = describeEnd(wire.ends[1]);
   return (
-    <div className="flex flex-col gap-3 px-3 py-3 text-xs">
+    <div className="flex flex-col gap-3 overflow-y-auto px-3 py-3 text-xs">
       <div className="space-y-1">
         <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
           {t('props.wire')}
@@ -1081,15 +724,9 @@ function WirePanel({ wireId }: { wireId: WireId }) {
             .updateWire(wireId, { label: v.trim() === '' ? undefined : v.trim() })
         }
       />
-      <ColorRow
-        label={t('props.color')}
-        value={wire.color}
-        onChange={(c) =>
-          useEditorStore
-            .getState()
-            .updateWire(wireId, { color: c === 'default' ? undefined : c })
-        }
-      />
+      <Section>
+        <ParamRows targets={[wireTarget(wire, standard)]} />
+      </Section>
       <ul className="space-y-0.5 border-t border-border/40 pt-2">
         {[a, b].map((e, i) => (
           <li
@@ -1116,6 +753,17 @@ function WirePanel({ wireId }: { wireId: WireId }) {
           {t('props.selectWholeNode')}
         </button>
       )}
+      <Appearance color={wire.color}>
+        <ColorRow
+          label={t('props.color')}
+          value={wire.color}
+          onChange={(c) =>
+            useEditorStore
+              .getState()
+              .updateWire(wireId, { color: c === 'default' ? undefined : c })
+          }
+        />
+      </Appearance>
     </div>
   );
 }
@@ -1522,6 +1170,7 @@ function NodePanel({ nodeId }: { nodeId: string }) {
   const wires = useEditorStore((s) => s.diagram.wires);
   const terminalToNode = useEditorStore((s) => s.internal.terminalToNode);
   const setSelection = useEditorStore((s) => s.setSelection);
+  const standard = useEditorStore((s) => s.diagram.meta?.symbolStandard);
 
   if (!node) {
     return (
@@ -1545,6 +1194,7 @@ function NodePanel({ nodeId }: { nodeId: string }) {
   }
 
   const elById = new Map(elements.map((e) => [e.id, e]));
+  const nodeWires = (wires ?? []).filter((w) => terminalToNode.get(w.ends[0]) === nodeId);
 
   return (
     <div className="flex flex-col gap-3 px-3 py-3 text-xs">
@@ -1565,12 +1215,12 @@ function NodePanel({ nodeId }: { nodeId: string }) {
 
       {/* A node is one potential: a preset colours every wire on it and
           writes the designation once, on its longest wire. */}
-      <ConductorRow
-        node
-        wireIds={(wires ?? [])
-          .filter((w) => terminalToNode.get(w.ends[0]) === nodeId)
-          .map((w) => w.id)}
-      />
+      <ConductorRow node wireIds={nodeWires.map((w) => w.id)} />
+      {nodeWires.length > 0 && (
+        <Section>
+          <ParamRows targets={nodeWires.map((w) => wireTarget(w, standard))} />
+        </Section>
+      )}
 
       <ul className="space-y-0.5 border-t border-border/40 pt-2">
         {[...byElement.entries()].map(([eId, pins]) => {
@@ -1597,604 +1247,3 @@ function NodePanel({ nodeId }: { nodeId: string }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Form bits
-// ---------------------------------------------------------------------------
-
-export function Field({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      {/* Wraps rather than truncates: "Active po…" told the user nothing. */}
-      <label title={label} className="w-16 shrink-0 break-words text-[11px] leading-tight text-muted-foreground">
-        {label}
-      </label>
-      <div className="min-w-0 flex-1">{children}</div>
-    </div>
-  );
-}
-
-/**
- * The uncommitted text of a field that commits on blur (TextRow, PinField,
- * NumberInput). A typed value must never be silently dropped, so besides blur
- * it is also committed when the field unmounts — the inspector remounts per
- * selected object (see `PropertyPanel`), and some ways of changing the
- * selection never blur the field (outline clicks, the assistant, a chrome
- * button that keeps focus where it is). The unmount commit goes through the
- * field's own latest `commit`, i.e. to the object it was editing.
- *
- * `set` writes through a ref as well as state, so a blur dispatched in the
- * same tick as a keystroke or an Escape revert sees the current text, not
- * the previous render's.
- */
-function useDraft(value: string, commit: (text: string) => void) {
-  const [text, setText] = useState(value);
-  const focused = useRef(false);
-  const live = useRef({ text, value, commit });
-  live.current.value = value;
-  live.current.commit = commit;
-  // The last text handed to `commit`: blur followed by unmount (or a commit
-  // the store normalises back to the old value) must not commit it twice.
-  const lastSent = useRef<string | null>(null);
-
-  const set = (next: string) => {
-    live.current.text = next;
-    setText(next);
-  };
-  const flush = () => {
-    const cur = live.current;
-    if (cur.text === cur.value || cur.text === lastSent.current) return;
-    lastSent.current = cur.text;
-    cur.commit(cur.text);
-  };
-  const flushRef = useRef(flush);
-  flushRef.current = flush;
-  useEffect(() => onLeavingPage(() => flushRef.current()), []);
-
-  // External change (undo/redo, the assistant): adopt it unless the user is
-  // typing here — resetting mid-edit would clobber keystrokes.
-  useEffect(() => {
-    if (focused.current) return;
-    live.current.text = value;
-    setText(value);
-    lastSent.current = null;
-  }, [value]);
-
-  useEffect(() => () => flushRef.current(), []);
-
-  return {
-    text,
-    set,
-    /** Back to the stored value; the blur that usually follows is a no-op. */
-    revert: () => {
-      set(live.current.value);
-      lastSent.current = null;
-    },
-    onFocus: () => {
-      focused.current = true;
-    },
-    onBlur: () => {
-      focused.current = false;
-      flush();
-    },
-  };
-}
-
-/** Enter or Esc in a text field: both keep the text, as on the canvas. */
-function endFieldEdit(
-  key: string,
-  draft: { revert: () => void },
-  el: HTMLElement | null,
-): void {
-  if (key === 'Escape' && !ESC_KEEPS_TEXT) draft.revert();
-  if (key === 'Enter') markTypingEnded();
-  el?.blur();
-}
-
-/** Rows a `multiline` TextRow will grow to before it starts scrolling. */
-const TEXT_ROW_MAX_ROWS = 6;
-
-export function TextRow({
-  label,
-  value,
-  placeholder,
-  unit,
-  multiline,
-  onCommit,
-}: {
-  label: string;
-  value: string;
-  placeholder?: string;
-  unit?: string;
-  /**
-   * The value may hold line breaks and the box grows with the content.
-   * Enter still commits — it is a name, and "type it, press Enter" is what
-   * everyone does; with Enter as a newline, most users' first Enter became
-   * a stray line break in the name instead of "done". A deliberate line
-   * break is Shift+Enter, the same as when renaming on the canvas.
-   * ⌘/Ctrl+Enter and Escape commit too.
-   */
-  multiline?: boolean;
-  onCommit: (v: string) => void;
-}) {
-  const draft = useDraft(value, onCommit);
-  const local = draft.text;
-  const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
-  const commonProps = {
-    value: local,
-    placeholder,
-    // A name reads in its own direction: "-QF1" stays "-QF1" in a
-    // right-to-left interface.
-    dir: 'auto' as const,
-    onChange: (e: { target: { value: string } }) => draft.set(e.target.value),
-    onFocus: draft.onFocus,
-    onBlur: draft.onBlur,
-    className: cn(
-      'w-full rounded-md border border-border/60 bg-background/50 px-2 text-[11px] focus:border-border focus:outline-none focus:ring-1 focus:ring-ring',
-      unit && 'pe-8',
-      multiline ? 'resize-none py-1.5 leading-snug' : 'h-7',
-    ),
-  };
-  return (
-    <Field label={label}>
-      <div className="relative">
-        {multiline ? (
-          <textarea
-            ref={ref}
-            rows={Math.min(
-              TEXT_ROW_MAX_ROWS,
-              Math.max(1, local.split('\n').length),
-            )}
-            onKeyDown={(e) => {
-              // Shift+Enter falls through to the textarea: a line break.
-              if (!isImeKey(e.nativeEvent) && ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Escape')) {
-                e.preventDefault();
-                endFieldEdit(e.key, draft, ref.current);
-              }
-              // Everything else belongs to the box — but must not reach the
-              // canvas hotkeys behind it.
-              e.stopPropagation();
-            }}
-            {...commonProps}
-          />
-        ) : (
-          <input
-            ref={ref}
-            type="text"
-            onKeyDown={(e) => {
-              if (isImeKey(e.nativeEvent)) return;
-              if (e.key === 'Enter' || e.key === 'Escape') endFieldEdit(e.key, draft, ref.current);
-            }}
-            {...commonProps}
-          />
-        )}
-        {unit && (
-          <span className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
-            {unit}
-          </span>
-        )}
-      </div>
-    </Field>
-  );
-}
-
-/** How long after the last keystroke a note auto-saves. */
-const NOTE_AUTOSAVE_MS = 350;
-
-/**
- * Multi-line text row that **auto-saves while typing** (debounced) and
- * flushes on blur/unmount. Notes used to persist on blur only, which read
- * as data loss: type a note, press Enter (newline — documented behavior),
- * see no confirmation, click elsewhere → "my note disappeared". Auto-saving
- * also covers the panel unmounting while occluded, where blur never fires.
- *
- * Call sites must pass a `key` tied to the edited entity so a pending
- * debounce can never flush into a different element after a selection
- * change (the remount's unmount-flush commits against the old closure).
- */
-function TextAreaRow({
-  label,
-  value,
-  onCommit,
-}: {
-  label: string;
-  value: string;
-  onCommit: (v: string) => void;
-}) {
-  const [local, setLocal] = useState(value);
-  const focused = useRef(false);
-  const timer = useRef<number | null>(null);
-  // Live refs so the debounce/unmount flush always sees the latest text and
-  // never re-commits what it already sent (commits trim, so the store value
-  // can legitimately differ from `local` while typing trailing whitespace).
-  const latest = useRef({ local, value, onCommit });
-  latest.current = { local, value, onCommit };
-  const lastSent = useRef<string | null>(null);
-
-  // External change (undo/redo, AI edit): adopt it unless the user is
-  // actively typing here — resetting mid-edit would clobber keystrokes.
-  useEffect(() => {
-    if (!focused.current) {
-      setLocal(value);
-      lastSent.current = null;
-    }
-  }, [value]);
-
-  const flush = () => {
-    if (timer.current !== null) {
-      window.clearTimeout(timer.current);
-      timer.current = null;
-    }
-    const cur = latest.current;
-    if (cur.local === cur.value || cur.local === lastSent.current) return;
-    lastSent.current = cur.local;
-    cur.onCommit(cur.local);
-  };
-  const flushRef = useRef(flush);
-  flushRef.current = flush;
-  useEffect(() => onLeavingPage(() => flushRef.current()), []);
-
-  // Flush on unmount so nothing is lost when the panel closes while the
-  // textarea still holds uncommitted text.
-  useEffect(() => () => flushRef.current(), []);
-
-  return (
-    <Field label={label}>
-      <textarea
-        rows={2}
-        value={local}
-        onFocus={() => {
-          focused.current = true;
-        }}
-        onChange={(e) => {
-          setLocal(e.target.value);
-          if (timer.current !== null) window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(() => {
-            timer.current = null;
-            flushRef.current();
-          }, NOTE_AUTOSAVE_MS);
-        }}
-        onBlur={() => {
-          focused.current = false;
-          flush();
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && !isImeKey(e.nativeEvent)) e.currentTarget.blur();
-        }}
-        className="w-full resize-none rounded-md border border-border/60 bg-background/50 px-2 py-1 text-[11px] focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
-      />
-    </Field>
-  );
-}
-
-/**
- * The text box of a numeric field. A plain text input on purpose:
- * `type="number"` reads a decimal comma by the browser's language, not the
- * user's, and keeps what it cannot read to itself (see `number-entry.ts`).
- *
- * Text that is not a number, or could be two different ones, is never
- * committed and never thrown away: it stays in the box, marked invalid as
- * soon as it is typed, with a line that says what to write instead.
- */
-function NumberInput({
-  label,
-  shown,
-  unit,
-  placeholder,
-  arrows,
-  read,
-  normalize,
-  onCommit,
-}: {
-  label: string;
-  /** The stored value as text; '' when not set. */
-  shown: string;
-  /** Printed inside the box, and accepted after the number. */
-  unit?: string;
-  placeholder?: string;
-  /** ↑ / ↓ change the number by one. */
-  arrows?: boolean;
-  /** Reads the text; default: a number, optionally followed by `unit`. */
-  read?: (text: string, locale: Locale) => NumberReading;
-  /** Bring a number into range, or null when it makes no sense here. */
-  normalize?: (n: number) => number | null;
-  /** Undefined = cleared. Return false when nothing changed: the box goes
-   *  back to showing the stored value. */
-  onCommit: (v: number | undefined, text: string) => boolean | void;
-}) {
-  const t = useT();
-  const locale = useLocale((s) => s.locale);
-  const readText = (text: string): NumberReading => {
-    const r = read ? read(text, locale) : readNumberWithUnit(text, unit, locale);
-    if (!r || 'ambiguous' in r || !normalize) return r;
-    const value = normalize(r.value);
-    return value === null ? null : { value };
-  };
-  const draft = useDraft(shown, (text) => {
-    const empty = text.trim() === '';
-    const r = empty ? null : readText(text);
-    if (!empty && !(r && 'value' in r)) return;
-    if (onCommit(r && 'value' in r ? r.value : undefined, text) === false) draft.revert();
-  });
-  const ref = useRef<HTMLInputElement>(null);
-  const errorId = useId();
-  let error: string | null = null;
-  if (draft.text !== shown && draft.text.trim() !== '') {
-    const r = readText(draft.text);
-    if (!r) error = t('props.numberInvalid');
-    else if ('ambiguous' in r) {
-      error = t('props.numberAmbiguous', { a: r.ambiguous[0], b: r.ambiguous[1] });
-    }
-  }
-  return (
-    <div className="min-w-0 flex-1">
-      <div className="relative">
-        <input
-          ref={ref}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          aria-label={label}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
-          value={draft.text}
-          placeholder={placeholder}
-          onChange={(e) => draft.set(e.target.value)}
-          onFocus={draft.onFocus}
-          onBlur={draft.onBlur}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
-            if (e.key === 'Enter') ref.current?.blur();
-            if (e.key === 'Escape') {
-              draft.revert();
-              ref.current?.blur();
-            }
-            if (arrows && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-              const r = draft.text.trim() === '' ? { value: 0 } : readText(draft.text);
-              if (!r || !('value' in r)) return;
-              e.preventDefault();
-              const next = r.value + (e.key === 'ArrowUp' ? 1 : -1);
-              draft.set(String(Number(next.toPrecision(12))));
-            }
-          }}
-          className={cn(
-            'h-7 w-full min-w-0 rounded-md border border-border/60 bg-background/50 px-2 font-mono text-[11px] tabular-nums placeholder:font-sans placeholder:text-muted-foreground/70 focus:border-border focus:outline-none focus:ring-1 focus:ring-ring',
-            unit && 'pe-8',
-            error && 'border-destructive focus:border-destructive focus:ring-destructive',
-          )}
-        />
-        {unit && (
-          <span className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
-            {unit}
-          </span>
-        )}
-      </div>
-      {error && (
-        <div id={errorId} role="status" className="mt-0.5 text-[10px] leading-snug text-destructive">
-          {error}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function NumberRow({
-  label,
-  value,
-  unit,
-  placeholder,
-  normalize,
-  onCommit,
-}: {
-  label: string;
-  /** Undefined = not set: the field shows empty (with `placeholder`), not 0. */
-  value: number | undefined;
-  unit?: string;
-  placeholder?: string;
-  normalize?: (n: number) => number | null;
-  /** Called with undefined when the user clears a field that had a value. */
-  onCommit: (v: number | undefined) => void;
-}) {
-  return (
-    <Field label={label}>
-      <NumberInput
-        label={label}
-        shown={value === undefined ? '' : String(value)}
-        unit={unit}
-        placeholder={placeholder}
-        arrows
-        normalize={normalize}
-        onCommit={(n) => {
-          if (n === value) return false;
-          onCommit(n);
-        }}
-      />
-    </Field>
-  );
-}
-
-/**
- * A rating that is written with a letter in front of it: a breaker's "C16" is
- * 16 A with trip curve C. The box takes the number alone or the marking as it
- * stands on the device, and hands back both parts.
- */
-function MarkedNumberRow({
-  label,
-  value,
-  unit,
-  marks,
-  onCommit,
-}: {
-  label: string;
-  value: number | undefined;
-  unit?: string;
-  marks: readonly string[];
-  onCommit: (v: number | undefined, mark?: string) => void;
-}) {
-  return (
-    <Field label={label}>
-      <NumberInput
-        label={label}
-        shown={value === undefined ? '' : String(value)}
-        unit={unit}
-        arrows
-        read={(text, locale) => readNumberWithUnit(splitMark(text, marks)[1], unit, locale)}
-        onCommit={(n, text) => {
-          const [mark] = splitMark(text, marks);
-          if (n === value && !mark) return false;
-          onCommit(n, mark);
-          // The box shows the number; the letter has moved to its own row.
-          return n === value ? false : undefined;
-        }}
-      />
-    </Field>
-  );
-}
-
-/** The unit last chosen for a rating stored in a given unit, this session. */
-const lastPickedUnit = new Map<string, string>();
-
-/**
- * A power rating (W/kW/MW, VA/kVA/MVA, var/kvar/Mvar). Stored in the
- * library's unit; shown in the unit the canvas label uses (a 0.006 MW load
- * reads 6 kW) unless the user picks another one, and typed in the picked unit
- * or with a suffix (`6 kW`).
- */
-function PowerRow({
-  label,
-  value,
-  storedUnit,
-  choices,
-  unitLabel,
-  onCommit,
-}: {
-  label: string;
-  value: number | undefined;
-  storedUnit: string;
-  choices: readonly string[];
-  unitLabel: string;
-  onCommit: (v: number | undefined) => void;
-}) {
-  const [picked, setPickedUnit] = useState<string | null>(null);
-  const setPicked = (u: string | null) => {
-    setPickedUnit(u);
-    if (u) lastPickedUnit.set(storedUnit, u);
-  };
-  // An empty field starts in kW / kVA (or the unit picked last), whatever the
-  // library stores: "630" typed for a transformer is 630 kVA, not 630 MVA.
-  const unit =
-    picked ??
-    (value ? displayPowerUnit(value, storedUnit) : lastPickedUnit.get(storedUnit) ?? entryPowerUnit(storedUnit));
-  const shown = value === undefined ? '' : String(convertPower(value, storedUnit, unit));
-  return (
-    <Field label={label}>
-      <div className="flex items-start gap-1">
-        <NumberInput
-          label={label}
-          shown={shown}
-          read={(text, locale) => readPowerInput(text, unit, storedUnit, locale)}
-          onCommit={(n, text) => {
-            const suffix = n === undefined ? '' : splitUnit(text)[1].toLowerCase();
-            if (suffix) setPicked(choices.find((c) => c.toLowerCase() === suffix) ?? null);
-            if (n === value) return false;
-            onCommit(n);
-          }}
-        />
-        <select
-          aria-label={unitLabel}
-          value={unit}
-          onChange={(e) => setPicked(e.target.value)}
-          className="h-7 w-16 shrink-0 rounded-md border border-border/60 bg-transparent px-1 text-[11px]"
-        >
-          {choices.map((u) => (
-            <option key={u} value={u}>
-              {u}
-            </option>
-          ))}
-        </select>
-      </div>
-    </Field>
-  );
-}
-
-function ToggleButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'flex h-6 w-full items-center justify-center gap-1.5 rounded border text-[10px] transition-colors',
-        active
-          ? 'border-[var(--selection)] bg-[var(--selection)]/15 text-foreground'
-          : 'border-border/60 text-muted-foreground hover:bg-accent',
-      )}
-      aria-pressed={active}
-    >
-      {children}
-    </button>
-  );
-}
-
-function StateField({
-  id,
-  element,
-  field,
-}: {
-  id: ElementId;
-  element: Element;
-  field: LibraryStateField;
-}) {
-  const t = useT();
-  const libT = useLibT();
-  const label = libT(`${element.kind}.state.${field.name}`, field.label ?? field.name);
-  const cur = element.state?.[field.name] ?? field.default;
-  const onCommit = (next: ParamValue | undefined) => {
-    const state = { ...(element.state ?? {}) };
-    if (next === undefined || next === field.default) delete state[field.name];
-    else state[field.name] = next;
-    useEditorStore
-      .getState()
-      .updateElement(id, {
-        state: Object.keys(state).length > 0 ? state : undefined,
-      });
-  };
-
-  if (field.type === 'boolean') {
-    return (
-      <Field label={label}>
-        <ToggleButton active={!!cur} onClick={() => onCommit(!cur)}>
-          {cur ? t('common.yes') : t('common.no')}
-        </ToggleButton>
-      </Field>
-    );
-  }
-  if (field.type === 'number') {
-    return (
-      <NumberRow
-        label={label}
-        value={typeof cur === 'number' ? cur : 0}
-        onCommit={onCommit}
-      />
-    );
-  }
-  return (
-    <TextRow
-      label={label}
-      value={typeof cur === 'string' ? cur : ''}
-      onCommit={(v) => onCommit(v.trim() === '' ? undefined : v)}
-    />
-  );
-}

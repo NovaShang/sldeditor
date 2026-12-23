@@ -19,12 +19,11 @@
  */
 
 import { useEditorStore } from '../../store';
-import { dropElement, dropElementFromTerminal, type DropResult } from '../drop-on-bus';
+import { dropElement, dropsOnBus, dropElementFromTerminal, type DropResult } from '../drop-on-bus';
 import { hitTerminal } from '../hit-test';
 import { releasedOffCanvas } from '../touch';
 import type { Tool } from './types';
 
-const GRID = 10;
 
 // Touch: the finger that is about to place a symbol. The drop waits for the
 // release, so the first finger of a pinch never leaves a symbol behind, and a
@@ -73,7 +72,7 @@ export const PlaceTool: Tool = {
     const pt = ctx.viewport.screenToSvg(e.clientX, e.clientY);
     if (e.pointerType === 'touch') {
       touchId = e.pointerId;
-      useEditorStore.getState().setCursorSvg([snap(pt[0]), snap(pt[1])]);
+      useEditorStore.getState().setCursorSvg(pt);
       return;
     }
     stamp(dropElement(placeKind, pt));
@@ -81,7 +80,7 @@ export const PlaceTool: Tool = {
 
   onPointerMove(e, ctx) {
     const pt = ctx.viewport.screenToSvg(e.clientX, e.clientY);
-    useEditorStore.getState().setCursorSvg([snap(pt[0]), snap(pt[1])]);
+    useEditorStore.getState().setCursorSvg(pt);
   },
 
   onPointerUp(e, ctx) {
@@ -92,7 +91,7 @@ export const PlaceTool: Tool = {
       const { placeKind } = store;
       if (!placeKind) return;
       const pt = ctx.viewport.screenToSvg(e.clientX, e.clientY);
-      stamp(dropElementFromTerminal(placeKind, from, pt));
+      stamp(dropsOnBus(from, pt) ? dropElement(placeKind, pt) : dropElementFromTerminal(placeKind, from, pt));
       if (e.pointerType === 'touch') store.setCursorSvg(null);
       return;
     }
@@ -124,8 +123,4 @@ export const PlaceTool: Tool = {
 /** An armed "add contact" (see `armContact`) names and numbers what was placed. */
 function stamp(result: DropResult | null): void {
   if (result) useEditorStore.getState().stampPlaced(result.newElementId);
-}
-
-function snap(v: number): number {
-  return Math.round(v / GRID) * GRID;
 }

@@ -128,6 +128,23 @@ useEditorStore.subscribe((s) => console.log('diagram changed:', s.diagram));
 
 `setDiagram` replaces the document: it clears undo and forgets the open file, so the next save asks where to. For an edit the user can undo, use `dispatch`.
 
+### Editing the selection
+
+What the keyboard, the menu and the selection toolbar do is on the store, each as one undo step:
+
+| Action | What it does |
+|---|---|
+| `nudgeSelection(dx, dy)` | Moves the selection; calls in quick succession are one undo step. |
+| `arrangeSelection(op, grid?)` | `left`, `centerX`, `right`, `top`, `centerY`, `bottom`, `distributeX`, `distributeY`. Devices line up by their pins. |
+| `duplicateSelection()` | A copy of the selection as one group at the end of its row, on the same bus. |
+| `pasteClipboard({ at, grid, pointed })` | Pastes with its middle at `at`, or beside it when something stands there. `pointed: false`: nobody chose the place, so it keeps off wires and labels too. Without `at`: 20 units off the original. |
+| `deleteSelection({ closeWires })` | `closeWires: false` takes the wires of an in-line device away; by default they are closed where that is safe. Returns `true` when a wire was left open because it was not. |
+| `changeKind(id, kind)` | Another type in place. Returns `{ loose, removed, dropped }`: wires that now end free, wires taken away for lack of room, ratings the new type does not have. |
+
+### Hints on the drawing
+
+"Not finished yet" hints appear after a pause in the work, when the checks are opened and when the built-in export menu is. If your app has its own export button, call `showHealthNow()` when it is pressed.
+
 ### Drafts and previous drawings
 
 The store saves its document in the browser whenever the document changes. Each tab keeps its own draft across a reload (`sessionStorage`); a new tab starts from the latest one (`localStorage`). When `setDiagram`, File > Open or File > New replaces a drawing, or another tab takes over the shared draft, the drawing that would be lost goes into a ring of the last 30. Nothing is saved while the editor is `readOnly`.
@@ -183,6 +200,27 @@ Related exports:
 Types: `BusGeometry`, `ConnectivityNode`, `Diagnostic`, `InternalModel`, `ResolvedBus`, `ResolvedElement`, `ResolvedPlacement`, `TerminalGeometry`, `WireRender`.
 
 ---
+
+### Params on the drawing
+
+A library entry declares its params (`LibraryEntry.params`), the `busbar` entry those of a `Bus`, `wireParams(standard)` those of a `Wire`. What prints beside the object:
+
+| `showOnCanvas` | Prints |
+|---|---|
+| `true` | whenever it has a value |
+| `'listed'` | when it has a value and the object names it in `labelParams` |
+| absent | never |
+
+Params declared since 0.52 are `'listed'`, so a file that already carried a value under the same name looks as it did. You rarely write `labelParams`: an edit through the store (`dispatch` included) lists every such param it fills in. Two cases need a host's help:
+
+- You **generate a whole document and load it as a file** or only render it: write `labelParams` yourself, e.g. `{ params: { uk: 6 }, labelParams: ['uk'] }`.
+- You **put an older version back through `dispatch`**: `keepWireRoutes(version)` keeps its labels as well as its lines.
+
+`LibraryParamField.ansi` holds the American notation of the same quantity (`uk=6%` / `6%Z`), used when `meta.symbolStandard` is `'ansi'`. `standard` marks a rating that comes from the tests of one standard (`Up`, `VPR`): offered on drawings of that standard, and printed the same on both. A wire's `size` is stored with its unit; `dispatch` adds the one usual for the drawing (mm², or AWG / kcmil) to a bare number whose unit is certain.
+
+An edit through the store also looks for room for the text it enters, and writes what it found to `Element.labelPlace` and `Wire.cablePlace`. You need not write either; leave them on objects you copy or put back. A document without them is drawn with the text in its usual place.
+
+`labelParams` may also name a param that is always printed. It then prints by today's rules (`480V` rather than `0.48kV` on an ANSI busbar), which an edit through the store sees to; without it the text stays as older versions wrote it.
 
 ### Wire routing in older and generated documents
 

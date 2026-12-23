@@ -105,6 +105,12 @@ export interface WireRender {
   userEdited?: boolean;
   /** Display label carried over from `Wire.label` (phase designation etc.). */
   label?: string;
+  /** What `Wire.params` prints, apart from the label: "YJV22 4×95 mm²". */
+  cable?: string;
+  /** Where that text is (`label-room.ts`); absent when labels are off. */
+  cableAt?: import('../lib/wire-labels').PlacedWireLabelBlock;
+  /** `Wire.cablePlace` it was worked out from, or would be stored as. */
+  cablePlace?: import('../model').CablePlace;
   /** Ink colour carried over from `Wire.color`. Same pass-through as `label`:
    *  the canvas and the exporters both read the compiled model, so copying it
    *  here keeps them from disagreeing about a wire's colour. */

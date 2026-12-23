@@ -107,6 +107,15 @@ export function RightPanel() {
     }
   } else {
     count = selection.length + selectedAnnotations.length;
+    // Ten breakers: "Circuit breaker", 10 selected.
+    const picked = new Set(selection);
+    const kinds = new Set(elements.filter((e) => picked.has(e.id)).map((e) => e.kind));
+    if (kinds.size === 1 && selectedAnnotations.length === 0) {
+      const [kind] = kinds;
+      const lib = libraryById[kind];
+      const only = elements.filter((e) => picked.has(e.id)).length === picked.size;
+      if (lib && only) title = libT(`${lib.id}.name`, lib.name);
+    }
   }
 
   const body =
@@ -136,7 +145,7 @@ export function RightPanel() {
     <aside
       className={cn(
         'ole-glass ole-right-panel absolute z-10 flex flex-col overflow-hidden rounded-2xl border border-border shadow-sm',
-        compactWidth ? 'w-48' : 'w-56',
+        compactWidth ? 'w-52' : 'w-60',
       )}
       // `--ole-right-panel-reserve`: room kept free below the panel for the
       // view toolbar (default) — a host stacking its own floating buttons in

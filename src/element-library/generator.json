@@ -32,6 +32,43 @@
       "role": "n"
     }
   ],
+  "params": [
+    {
+      "name": "S",
+      "label": "容量",
+      "type": "number",
+      "unit": "kVA",
+      "showOnCanvas": "listed",
+      "autoUnit": true
+    },
+    {
+      "name": "P",
+      "label": "功率",
+      "type": "number",
+      "unit": "kW",
+      "showOnCanvas": "listed"
+    },
+    {
+      "name": "Un",
+      "label": "额定电压",
+      "type": "number",
+      "unit": "kV",
+      "showOnCanvas": "listed",
+      "ansi": {
+        "autoUnit": true
+      }
+    },
+    {
+      "name": "cosphi",
+      "label": "功率因数",
+      "type": "number",
+      "showOnCanvas": "listed",
+      "format": "cosφ={}",
+      "ansi": {
+        "format": "{}PF"
+      }
+    }
+  ],
   "source": {
     "kind": "elmt",
     "path": "91_en_60617/en_60617_06/en_60617_06_16/en_60617_06_16_01.elmt",

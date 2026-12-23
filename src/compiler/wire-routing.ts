@@ -14,6 +14,7 @@
 import type { DiagramFile, Wire, WireId } from '../model';
 import { routesAround } from '../model/wire-routing';
 import { compile, redrawWires } from './compile';
+import { keepLabelParams } from './label-params';
 import type { InternalModel } from './internal-model';
 import {
   addRuns,
@@ -37,14 +38,29 @@ function unmarked(w: Wire): Wire {
 }
 
 const kept = new WeakMap<DiagramFile, DiagramFile>();
+const labelsKept = new WeakMap<DiagramFile, DiagramFile>();
 
 /**
  * The same drawing with the choice written down: it looks exactly as `d`
  * does, and what is added to it later is routed round obstacles. Hosts need
  * it only to put an older document in place of the open one through
  * `dispatch` (restoring a version); the editor's own edits do it themselves.
+ * Values that are in the document but not on the drawing are marked as well
+ * (`keepLabelParams`).
  */
 export function keepWireRoutes(d: DiagramFile, model?: InternalModel): DiagramFile {
+  return keepLabelParams(routesKept(d, model), true);
+}
+
+/** The same for an edit of `d` itself, which is compared with `d` afterwards. */
+export function keptForEdit(d: DiagramFile, model?: InternalModel): DiagramFile {
+  const routed = routesKept(d, model);
+  let out = labelsKept.get(routed);
+  if (!out) labelsKept.set(routed, (out = keepLabelParams(routed)));
+  return out;
+}
+
+function routesKept(d: DiagramFile, model?: InternalModel): DiagramFile {
   if (routesAround(d)) return d;
   const known = kept.get(d);
   if (known) return known;
@@ -75,7 +91,7 @@ export function settleWires(
     // a new one altogether: only wires that were there keep their line.
     const old = routesAround(before)
       ? new Set<WireId>()
-      : new Set(keepWireRoutes(before, beforeModel).wires?.filter((w) => w.route === 'plain').map((w) => w.id));
+      : new Set(keptForEdit(before, beforeModel).wires?.filter((w) => w.route === 'plain').map((w) => w.id));
     d = marked(d);
     if (old.size) d.wires = d.wires!.map((w) => (old.has(w.id) && isAuto(w) ? plain(w) : w));
   }
@@ -143,7 +159,7 @@ const shift = (p?: readonly [number, number], q?: readonly [number, number]): Pt
 /** `d` with these wires given to the router; a path drawn by hand goes. */
 export function withRerouted(d: DiagramFile, ids: Iterable<WireId>, model?: InternalModel): DiagramFile {
   const again = new Set(ids);
-  const base = keepWireRoutes(d, model);
+  const base = keptForEdit(d, model);
   return {
     ...base,
     wires: base.wires?.map((w) => {

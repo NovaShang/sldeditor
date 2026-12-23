@@ -95,8 +95,41 @@ export interface LibraryParamField {
   /** Display-only unit suffix, e.g. "kV", "MVA", "Ω". */
   unit?: string;
   /** When true, the value (with unit) appears as a structural label on the
-   *  canvas next to the symbol — see `AnnotationLayer`. Off by default. */
-  showOnCanvas?: boolean;
+   *  canvas next to the symbol — see `AnnotationLayer`. Off by default.
+   *
+   *  `'listed'`: only on an object that lists this param in `labelParams`.
+   *  For every param declared after drawings with this symbol existed: files
+   *  carry undeclared params under all sorts of names, and a new declaration
+   *  must not print them. Filling a param in lists it (see `store.dispatch`). */
+  showOnCanvas?: boolean | 'listed';
+  /** What the label prints, `{}` standing for the value with its unit:
+   *  `uk={}` → "uk=6%". Default: the value with its unit. */
+  format?: string;
+  /** Always written in `unit`: a short-circuit power is given in MVA however
+   *  small, a CT burden in VA. */
+  oneUnit?: boolean;
+  /** Printed in the unit it reads best in, down as well as up: 0.48 kV as
+   *  "480V", 12000 V as "12kV". On a param with `showOnCanvas: true`, only for
+   *  a value entered since (`isPrintedAnew` in `lib/param-labels.ts`). */
+  autoUnit?: boolean;
+  /**
+   * The rule for IEC and ANSI: switching a drawing's standard changes symbols
+   * and notation, never what a rating claims.
+   *
+   *  - One quantity written two ways is ONE param, and `ansi` has the American
+   *    notation: uk=6% / 6%Z, Sk=500MVA / 500MVAsc, cosφ=0.8 / 0.8PF, 28A /
+   *    28A FLA (both the nameplate current).
+   *  - A rating that comes from the tests of one standard is a param OF THAT
+   *    STANDARD (`standard`), even where the other has a cousin: Up and VPR,
+   *    Uc and MCOV, Icw and SCCR, gG and class J, T2 and Type 2. No value is
+   *    ever turned into the other. The panel offers those of the drawing's own
+   *    standard plus any that has a value, and a value prints the same on both.
+   */
+  ansi?: Partial<Pick<LibraryParamField, 'format' | 'autoUnit'>>;
+  standard?: SymbolStandard;
+  /** A conductor's cross-section, as text that says its own unit; a number
+   *  without one is in mm² on an IEC drawing, AWG or kcmil on an ANSI one. */
+  conductor?: SymbolStandard;
   /** The values to choose from, for a `string` param with a closed set
    *  (a breaker's trip curve: B, C, D, K, Z). */
   options?: string[];
@@ -264,4 +297,14 @@ export function terminalRole(
   pin: string,
 ): TerminalRole | undefined {
   return entry?.auxTerminals?.find((t) => t.id === pin)?.role;
+}
+
+/** What a pin is for besides the main circuit: a PE / N pin, a pole designated
+ *  so, or a gate. */
+export function roleOfPin(entry: LibraryEntry | undefined, pin: string): TerminalRole | 'gate' | null {
+  const role = terminalRole(entry, pin);
+  if (role) return role;
+  const label = entry?.terminals.find((t) => t.id === pin)?.label?.toUpperCase();
+  if (label === 'PE' || label === 'N') return label === 'PE' ? 'pe' : 'n';
+  return pin === 't_g' ? 'gate' : null;
 }

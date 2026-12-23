@@ -16,8 +16,9 @@
 import type { InternalModel } from '../compiler/internal-model';
 import { targetBox } from '../health/present';
 import { pinLabelOf } from '../model/diagram-type';
-import type { DiagramColor, DiagramType, LabelMode, Orientation, TerminalRef } from '../model';
+import type { Bus, DiagramColor, DiagramType, LabelMode, LibraryParamField, Orientation, TerminalRef } from '../model';
 import { elementLabelBoxes, labelBlockWidth } from './element-labels';
+import { paramLines } from './param-labels';
 
 type Pt = [number, number];
 
@@ -159,7 +160,7 @@ export function placeBusNames(
   for (const { bus, geometry } of model.buses.values()) {
     if (circuit ? bus.showName === false : !bus.showName) continue;
     const name = bus.name?.split('\n')[0]?.trim() ?? '';
-    const text = circuit ? name : barText(name, mode === 'all' ? bus.params?.Un : undefined);
+    const text = circuit ? name : barText(name, mode === 'all' ? bus : undefined, barFields(model));
     if (!text) continue;
     const color = bus.color && bus.color !== 'default' ? { color: bus.color } : {};
     const base = busNameBase(model, bus.id, labelFontSize)!;
@@ -199,10 +200,19 @@ export function busNameBase(model: InternalModel, busId: string, fs: number): Sp
 const SAYS_VOLTAGE =
   /\p{Nd}[\s\p{Pd}]*(?:(?:[kKmM]?[vV](?:[aAdD][cC])?|[kK]ilo[vV]olts?|[vV]olts?|[кКмМ]?В|вольт|киловольт)(?!\p{L})|千?伏|کیلوولت|كيلوفولت|ولت|فولت|וולט|קילוולט|ק"ו)/u;
 
-/** "Bus A · 10kV"; the voltage is left out when the name says one already. */
-function barText(name: string, Un: unknown): string {
-  const volts = typeof Un === 'number' && Un > 0 && !SAYS_VOLTAGE.test(name) ? `${Un}kV` : '';
-  return [name, volts].filter(Boolean).join(' · ');
+/** A number of amps: "400 A", "2500A". Not "65 kA", not "10 AWG". */
+const SAYS_CURRENT = /\p{Nd}[\s\p{Pd}]*[aA](?:mps?)?(?![\p{L}\p{Nd}])/u;
+
+const barFields = (model: InternalModel) => model.library.get('busbar')?.params ?? [];
+
+/** "Bus A · 10kV · 2500A"; the voltage and the current are left out when the
+ *  name says one already. `bus` undefined: the name alone. */
+function barText(name: string, bus: Bus | undefined, fields: LibraryParamField[]): string {
+  const Un = bus?.params?.Un;
+  const said = (p: LibraryParamField) =>
+    p.name === 'Un' ? !(typeof Un === 'number' && Un > 0) || SAYS_VOLTAGE.test(name) : p.name === 'In' && SAYS_CURRENT.test(name);
+  const ratings = bus ? paramLines(fields.filter((p) => !said(p)), bus) : [];
+  return [name, ...ratings].filter(Boolean).join(' · ');
 }
 
 /** Ink extent of one placed name, for framing an export. */

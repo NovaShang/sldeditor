@@ -70,6 +70,13 @@
       "unit": "mA",
       "default": 30,
       "showOnCanvas": true
+    },
+    {
+      "name": "Icn",
+      "label": "分断能力",
+      "type": "number",
+      "unit": "kA",
+      "showOnCanvas": "listed"
     }
   ],
   "source": {

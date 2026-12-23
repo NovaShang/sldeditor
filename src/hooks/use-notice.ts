@@ -12,19 +12,20 @@ const NOTICE_MS = 2600;
 
 interface NoticeState {
   text: string | null;
-  show: (text: string) => void;
+  /** `ms`: longer for more than a glance. */
+  show: (text: string, ms?: number) => void;
 }
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 export const useNotice = create<NoticeState>((set) => ({
   text: null,
-  show: (text) => {
+  show: (text, ms = NOTICE_MS) => {
     if (timer) clearTimeout(timer);
     set({ text });
     timer = setTimeout(() => {
       timer = null;
       set({ text: null });
-    }, NOTICE_MS);
+    }, ms);
   },
 }));

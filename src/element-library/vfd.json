@@ -23,6 +23,30 @@
       "current": "ac"
     }
   ],
+  "params": [
+    {
+      "name": "P",
+      "label": "功率",
+      "type": "number",
+      "unit": "kW",
+      "showOnCanvas": "listed"
+    },
+    {
+      "name": "hp",
+      "label": "马力",
+      "type": "number",
+      "unit": "HP",
+      "showOnCanvas": "listed",
+      "standard": "ansi"
+    },
+    {
+      "name": "In",
+      "label": "额定电流",
+      "type": "number",
+      "unit": "A",
+      "showOnCanvas": "listed"
+    }
+  ],
   "source": {
     "kind": "inline"
   }

@@ -36,6 +36,28 @@
       "type": "number",
       "unit": "A",
       "showOnCanvas": true
+    },
+    {
+      "name": "fuseClass",
+      "label": "熔断体类别",
+      "type": "string",
+      "showOnCanvas": "listed",
+      "standard": "iec"
+    },
+    {
+      "name": "ulFuseClass",
+      "label": "熔断器等级 (UL)",
+      "type": "string",
+      "showOnCanvas": "listed",
+      "format": "Class {}",
+      "standard": "ansi"
+    },
+    {
+      "name": "Icn",
+      "label": "分断能力",
+      "type": "number",
+      "unit": "kA",
+      "showOnCanvas": "listed"
     }
   ],
   "label": {

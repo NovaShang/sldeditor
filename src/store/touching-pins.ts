@@ -21,10 +21,11 @@
  *    device on one conductor: nobody shorts a breaker by sliding it.
  *
  * A loose wire end lying on the pin takes part as well: the wire is attached
- * to the pin and the loose end goes.
+ * to the pin and the loose end goes. So does a busbar or rail the pin comes
+ * down on, unless the device lies along it.
  */
 
-import type { InternalModel } from '../compiler/internal-model';
+import type { BusGeometry, InternalModel } from '../compiler/internal-model';
 import { transformOrientation, transformPoint } from '../compiler/transforms';
 import { clampSymbolScale, type DiagramFile, type ElementId, type Orientation, type Wire, type WireEnd } from '../model';
 import { wireIdFromEnds } from './id-allocator';
@@ -40,7 +41,8 @@ const SAME = 0.5;
 export interface Touch {
   /** Pin of the device that was dropped. */
   pin: WireEnd;
-  /** What it meets: another device's pin, or a loose wire end's junction. */
+  /** What it meets: another device's pin, a loose wire end's junction, or a
+   *  busbar. */
   other: WireEnd;
   at: Pt;
 }
@@ -143,6 +145,12 @@ export function planTouchingPins(
       if (net.same(a.ref, b.ref) || shorts(a.ref, b.ref)) continue;
       pairs.push({ a, b, dx, dy });
     }
+    for (const [id, rb] of before.buses) {
+      if (moved.has(id)) continue;
+      const at = onBus(rb.geometry, a);
+      if (!at || net.same(a.ref, id) || shorts(a.ref, id)) continue;
+      pairs.push({ a, b: { ref: id, at }, dx: at[0] - a.at[0], dy: at[1] - a.at[1] });
+    }
   }
   if (pairs.length === 0) return NONE;
 
@@ -159,6 +167,25 @@ export function planTouchingPins(
     touches.push({ pin: a.ref, other: b.ref, at: b.at });
   }
   return touches.length > 0 ? { touches, shift } : NONE;
+}
+
+/** Where a pin meets a busbar: anywhere along it when its lead comes from
+ *  above or below, only at the end when the device lies in line with it. */
+function onBus(g: BusGeometry, pin: PinAt): Pt | null {
+  const k = g.axis === 'x' ? 0 : 1;
+  const [lo, hi] = [g.at[k] - g.span / 2, g.at[k] + g.span / 2];
+  if (Math.abs(pin.at[1 - k] - g.at[1 - k]) > NEAR) return null;
+  const at: Pt = [pin.at[0], pin.at[1]];
+  at[1 - k] = g.at[1 - k];
+  const v = pin.at[k];
+  const [towardsLo, towardsHi] = k === 0 ? ['w', 'e'] : ['n', 's'];
+  if (pin.orientation === towardsLo || pin.orientation === towardsHi) {
+    const end = pin.orientation === towardsLo ? hi : lo;
+    if (Math.abs(v - end) > NEAR) return null;
+    at[k] = end;
+    return at;
+  }
+  return v >= lo && v <= hi ? at : null;
 }
 
 /** `d` with every touch of `planTouchingPins` made a connection. */
@@ -178,7 +205,7 @@ export function connectTouchingPins(
   let wires: Wire[] = d.wires ?? [];
   let junctions = d.junctions;
   for (const { pin, other } of touches) {
-    if (!other.includes('.')) {
+    if (before.junctions.has(other)) {
       // A loose wire end: the wire now ends on the pin.
       wires = wires.map((w) => {
         if (!w.ends.includes(other)) return w;
@@ -190,7 +217,7 @@ export function connectTouchingPins(
     }
     // The neighbour stays where it is drawn: a device auto-layout placed
     // would otherwise be laid out afresh around its new wire.
-    const owner = other.slice(0, other.indexOf('.'));
+    const owner = other.includes('.') ? other.slice(0, other.indexOf('.')) : '';
     const rp = before.layout.get(owner);
     if (!layout[owner] && rp) {
       layout[owner] = {

@@ -9,6 +9,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, ChevronUp, Undo2, X } from 'lucide-react';
+import { isSliding } from '../canvas/reveal';
 import { getViewportApi } from '../canvas/viewport-bus';
 import { isCoarsePointer, useCoarsePointer } from '../hooks/use-media-query';
 import { useT } from '../i18n';
@@ -108,7 +109,8 @@ export function InspectorSheet({
       const el = ref.current;
       const api = getViewportApi();
       const canvas = document.querySelector('.ole-canvas-root');
-      if (cancelled || !el || !api || !canvas) return;
+      // On its way there already, from the outline.
+      if (cancelled || !el || !api || !canvas || isSliding()) return;
       const st = useEditorStore.getState();
       const box = measureSelection({
         elements: st.selection,

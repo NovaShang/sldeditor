@@ -130,6 +130,80 @@ const TRIP_CURVE = {
   showOnCanvas: true,
 };
 
+/**
+ * Ratings added after drawings were already in the field, by name. All of them
+ * are `showOnCanvas: 'listed'`: printed only when the device says so itself
+ * (`Element.labelParams`), so a value an older file happens to carry under the
+ * same name does not turn up on a finished drawing. See `LibraryParamField`
+ * for `format`, `ansi`, `standard`, `oneUnit` and `autoUnit`, and for the rule
+ * which of `ansi` and `standard` a rating takes.
+ */
+const R = {
+  In: { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: 'listed' },
+  // Motors: the full-load current of the NEC tables and the nameplate.
+  InMotor: { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: 'listed', ansi: { format: '{} FLA' } },
+  P: { name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: 'listed' },
+  // NEMA MG 1 motors are rated in horsepower.
+  hp: { name: 'hp', label: '马力', type: 'number', unit: 'HP', showOnCanvas: 'listed', standard: 'ansi' },
+  S: { name: 'S', label: '容量', type: 'number', unit: 'MVA', showOnCanvas: 'listed' },
+  Skva: { name: 'S', label: '容量', type: 'number', unit: 'kVA', showOnCanvas: 'listed', autoUnit: true },
+  Un: { name: 'Un', label: '额定电压', type: 'number', unit: 'kV', showOnCanvas: 'listed', ansi: { autoUnit: true } },
+  cosphi: { name: 'cosphi', label: '功率因数', type: 'number', showOnCanvas: 'listed', format: 'cosφ={}', ansi: { format: '{}PF' } },
+  poles: { name: 'poles', label: '极数', type: 'number', unit: 'P', showOnCanvas: 'listed' },
+  ratio: { name: 'ratio', label: '变比', type: 'string', showOnCanvas: 'listed' },
+  // IEC 60909-0: S"k and I"k.
+  Sk: { name: 'Sk', label: '短路容量', type: 'number', unit: 'MVA', oneUnit: true, showOnCanvas: 'listed', format: 'Sk={}', ansi: { format: '{}sc' } },
+  Isc: { name: 'Isc', label: '短路电流', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'Ik={}', ansi: { format: 'Isc={}' } },
+  // IEC 61439-1 Icw is a withstand for a time, 1 s as a rule; the SCCR of a UL
+  // assembly is found another way (UL 508A Supplement SB, UL 891).
+  Icw: { name: 'Icw', label: '短时耐受电流 (Icw)', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'Icw={}', standard: 'iec' },
+  SCCR: { name: 'SCCR', label: '短路电流额定值 (SCCR)', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: '{} SCCR', standard: 'ansi' },
+  // IEC 60076-1; %Z on an ANSI nameplate (IEEE C57.12.00).
+  uk: { name: 'uk', label: '阻抗电压', type: 'number', unit: '%', showOnCanvas: 'listed', format: 'uk={}', ansi: { format: '{}Z' } },
+  Uk12: { name: 'Uk12', label: '阻抗电压 高-中', type: 'number', unit: '%', showOnCanvas: 'listed', format: 'uk12={}', ansi: { format: '{}Z H-X' } },
+  Uk13: { name: 'Uk13', label: '阻抗电压 高-低', type: 'number', unit: '%', showOnCanvas: 'listed', format: 'uk13={}', ansi: { format: '{}Z H-Y' } },
+  Uk23: { name: 'Uk23', label: '阻抗电压 中-低', type: 'number', unit: '%', showOnCanvas: 'listed', format: 'uk23={}', ansi: { format: '{}Z X-Y' } },
+  vectorGroup: { name: 'vectorGroup', label: '联结组别', type: 'string', showOnCanvas: 'listed' },
+  accuracy: { name: 'accuracy', label: '准确级', type: 'string', showOnCanvas: 'listed' },
+  burden: { name: 'burden', label: '额定负荷', type: 'number', unit: 'VA', oneUnit: true, showOnCanvas: 'listed', standard: 'iec' },
+  // A designation, not a number: B-0.5, W, ZZ (IEEE C57.13).
+  ansiBurden: { name: 'ansiBurden', label: '负荷代号', type: 'string', showOnCanvas: 'listed', standard: 'ansi' },
+  Icn: { name: 'Icn', label: '分断能力', type: 'number', unit: 'kA', showOnCanvas: 'listed' },
+  Icu: { name: 'Icu', label: '分断能力', type: 'number', unit: 'kA', showOnCanvas: 'listed' },
+  // What the breaker is built for, beside what it is set to: Inm, or 400AF.
+  frame: { name: 'frame', label: '壳架电流', type: 'number', unit: 'A', showOnCanvas: 'listed', format: 'Frame {}', ansi: { format: '{}F' } },
+  // gG, aM (IEC 60269) and class J, L, RK1 (UL 248) are different fuses.
+  fuseClass: { name: 'fuseClass', label: '熔断体类别', type: 'string', showOnCanvas: 'listed', standard: 'iec' },
+  ulFuseClass: { name: 'ulFuseClass', label: '熔断器等级 (UL)', type: 'string', showOnCanvas: 'listed', format: 'Class {}', standard: 'ansi' },
+  // AC-3 (IEC 60947-4-1) and the NEMA size are two different ratings.
+  category: { name: 'category', label: '使用类别', type: 'string', showOnCanvas: 'listed', standard: 'iec' },
+  nemaSize: { name: 'nemaSize', label: 'NEMA 规格', type: 'string', showOnCanvas: 'listed', standard: 'ansi', format: 'Size {}' },
+  // Uc of a coil: IEC 60947-4-1, rated control circuit voltage.
+  Uc: { name: 'Uc', label: '线圈电压', type: 'string', showOnCanvas: 'listed' },
+  Ir: { name: 'Ir', label: '整定电流', type: 'string', unit: 'A', showOnCanvas: 'listed' },
+};
+
+/** Surge protective devices (IEC 61643-11, UL 1449) and arresters above 1 kV
+ *  (IEC 60099-4, IEEE C62.11): one symbol, so one set. The two families are
+ *  tested differently almost throughout, down to what "type 1" says; only the
+ *  nominal discharge current goes by one name in both. `Inom` and not `In`,
+ *  which is a rated current in amps everywhere else. */
+const SURGE = [
+  { name: 'spdType', label: '试验类别 (IEC)', type: 'string', options: ['1', '1+2', '2', '3'], showOnCanvas: 'listed', format: 'T{}', standard: 'iec' },
+  { name: 'ulType', label: '类型 (UL 1449)', type: 'string', options: ['1', '2', '3'], showOnCanvas: 'listed', format: 'Type {}', standard: 'ansi' },
+  { name: 'Ur', label: '额定电压 (Ur)', type: 'number', unit: 'kV', showOnCanvas: 'listed', format: 'Ur={}', standard: 'iec' },
+  { name: 'dutyVoltage', label: '工作循环电压', type: 'number', unit: 'kV', showOnCanvas: 'listed', format: '{} duty cycle', standard: 'ansi' },
+  { name: 'Uc', label: '持续运行电压 (Uc)', type: 'number', unit: 'V', autoUnit: true, showOnCanvas: 'listed', format: 'Uc={}', standard: 'iec' },
+  { name: 'MCOV', label: '最大持续工作电压 (MCOV)', type: 'number', unit: 'V', autoUnit: true, showOnCanvas: 'listed', format: 'MCOV={}', standard: 'ansi' },
+  { name: 'Inom', label: '标称放电电流 (In)', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'In={}' },
+  { name: 'Imax', label: '最大放电电流 (Imax)', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'Imax={}', standard: 'iec' },
+  { name: 'surgePerPhase', label: '每相浪涌电流', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: '{}/phase', standard: 'ansi' },
+  { name: 'Iimp', label: '冲击电流 (Iimp)', type: 'number', unit: 'kA', showOnCanvas: 'listed', format: 'Iimp={}', standard: 'iec' },
+  { name: 'Up', label: '电压保护水平 (Up)', type: 'number', unit: 'kV', showOnCanvas: 'listed', format: 'Up={}', standard: 'iec' },
+  { name: 'VPR', label: '电压保护额定值 (VPR)', type: 'number', unit: 'V', showOnCanvas: 'listed', format: 'VPR={}', standard: 'ansi' },
+  R.SCCR,
+];
+
 /** Lead strokes for a source that stops its artwork short of the terminal. */
 const lead = (x, y1, y2) => ({
   tag: 'line',
@@ -154,7 +228,8 @@ const MANIFEST = [
     terminals: [{ id: 'tap', x: 0, y: 0, orientation: 'n' }],
     stretchable: { axis: 'x', minLength: 20, naturalSpan: 80 },
     params: [
-      { name: 'Un', label: '额定电压', type: 'number', unit: 'kV', showOnCanvas: true },
+      { name: 'Un', label: '额定电压', type: 'number', unit: 'kV', showOnCanvas: true, ansi: { autoUnit: true } },
+      R.In, R.Icw, R.SCCR,
     ],
     label: { x: 0, y: -6, anchor: 'middle' },
   },
@@ -253,6 +328,7 @@ const MANIFEST = [
       TRIP_CURVE,
       { name: 'poles', label: '极数', type: 'number', unit: 'P', showOnCanvas: true },
       { name: 'Icu', label: '分断能力', type: 'number', unit: 'kA', showOnCanvas: true },
+      R.frame,
     ],
     label: { x: 6, y: -2, anchor: 'start' },
     // QET ships the "1"/"2" pin numbers at font-size 4 — bump for legibility.
@@ -297,6 +373,7 @@ const MANIFEST = [
     category: 'switching',
     source: { kind: 'elmt', path: '91_en_60617/en_60617_07/en_60617_07_13/en_60617_07_13_08.elmt' },
     state: [{ name: 'open', type: 'boolean', default: false, label: '断开' }],
+    params: [R.In],
   },
   {
     id: 'fuse',
@@ -328,6 +405,7 @@ const MANIFEST = [
     state: [{ name: 'blown', type: 'boolean', default: false, label: '熔断' }],
     params: [
       { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true },
+      R.fuseClass, R.ulFuseClass, R.Icn,
     ],
     label: { x: 7, y: -2, anchor: 'start' },
   },
@@ -348,6 +426,7 @@ const MANIFEST = [
     params: [
       { name: 'S', label: '容量', type: 'number', unit: 'MVA', showOnCanvas: true },
       { name: 'ratio', label: '变比', type: 'string', showOnCanvas: true },
+      R.uk, R.vectorGroup,
     ],
     label: { x: 4, y: -68, anchor: 'start' },
   },
@@ -365,6 +444,7 @@ const MANIFEST = [
       { id: 't_low_right', x: 0, y: 0, orientation: 's' },
     ],
     label: { x: 4, y: -64, anchor: 'start' },
+    params: [R.S, R.ratio, R.Uk12, R.Uk13, R.Uk23, R.vectorGroup],
   },
   {
     id: 'autotransformer',
@@ -373,6 +453,7 @@ const MANIFEST = [
     source: { kind: 'elmt', path: '91_en_60617/en_60617_06/en_60617_06_09/en_60617_06_09_06.elmt' },
     dropPrimitive: dropFormLabel,
     extraTerminals: [{ id: 't_bottom', x: -30, y: 20, orientation: 's' }],
+    params: [R.S, R.ratio, R.uk],
   },
 
   // ---- 互感器 ----
@@ -387,6 +468,7 @@ const MANIFEST = [
       { id: 't1', x: -30, y: -60, orientation: 'n' },
       { id: 't2', x: -30, y: 0, orientation: 's' },
     ],
+    params: [R.ratio, R.accuracy, R.burden, R.ansiBurden],
   },
   {
     id: 'pt',
@@ -399,6 +481,7 @@ const MANIFEST = [
       { id: 't1', x: 0, y: -40, orientation: 'n' },
       { id: 't2', x: 0, y: 71, orientation: 's' },
     ],
+    params: [R.ratio, R.accuracy, R.burden, R.ansiBurden],
   },
 
   // ---- 电源 ----
@@ -410,6 +493,7 @@ const MANIFEST = [
     source: { kind: 'elmt', path: '91_en_60617/en_60617_06/en_60617_06_16/en_60617_06_16_01.elmt' },
     extraTerminals: [{ id: 't_bottom', x: -20, y: 0, orientation: 's' }],
     textFontSize: 14,
+    params: [R.Skva, R.P, R.Un, R.cosphi],
   },
   {
     id: 'grid-source',
@@ -428,6 +512,7 @@ const MANIFEST = [
       bbox: { x1: -14, y1: -29, x2: 14, y2: 20 },
     },
     terminals: [{ id: 't_bottom', x: 0, y: 20, orientation: 's' }],
+    params: [R.Un, R.Sk, R.Isc],
   },
   {
     id: 'battery',
@@ -451,7 +536,7 @@ const MANIFEST = [
     textFontSize: 14,
     // Rated power, kW. Feeds the health check's load roll-up; before this
     // the most common loads on a drawing carried no rating at all.
-    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }],
+    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.hp, R.InMotor],
   },
   {
     id: 'async-motor',
@@ -461,7 +546,7 @@ const MANIFEST = [
     textFontSize: 14,
     // Rated power, kW. Feeds the health check's load roll-up; before this
     // the most common loads on a drawing carried no rating at all.
-    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }],
+    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.hp, R.InMotor],
   },
   {
     id: 'luminaire',
@@ -561,6 +646,7 @@ const MANIFEST = [
     name: '避雷器 (FBL)',
     category: 'protection',
     source: { kind: 'elmt', path: '91_en_60617/en_60617_07/en_60617_07_22/en_60617_07_22_03.elmt' },
+    params: [...SURGE],
   },
 
   // ---- 中性点接地 (变压器中性点接地方式) ----
@@ -791,6 +877,7 @@ const MANIFEST = [
       { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true },
       TRIP_CURVE,
       { name: 'IDn', label: '剩余动作电流', type: 'number', unit: 'mA', default: 30, showOnCanvas: true },
+      R.Icn,
     ],
   },
   {
@@ -832,6 +919,7 @@ const MANIFEST = [
       { id: 't2', x: 0, y: 30, orientation: 's' },
     ],
     state: [{ name: 'open', type: 'boolean', default: false, label: '断开' }],
+    params: [R.In],
   },
 
   // ---- 计量 / 测量 ----
@@ -894,6 +982,7 @@ const MANIFEST = [
       { id: 't2', x: 0, y: 20, orientation: 's' },
     ],
     state: [{ name: 'open', type: 'boolean', default: true, label: '断开' }],
+    params: [R.In, R.category, R.nemaSize],
   },
   {
     id: 'motor-starter',
@@ -928,6 +1017,7 @@ const MANIFEST = [
       { id: 't2', x: 0, y: 30, orientation: 's' },
     ],
     state: [{ name: 'tripped', type: 'boolean', default: false, label: '动作' }],
+    params: [R.Ir],
   },
   {
     id: 'vfd',
@@ -951,6 +1041,7 @@ const MANIFEST = [
       { id: 't_in', x: 0, y: -40, orientation: 'n' },
       { id: 't_out', x: 0, y: 40, orientation: 's' },
     ],
+    params: [R.P, R.hp, R.In],
   },
   {
     id: 'soft-starter',
@@ -974,6 +1065,7 @@ const MANIFEST = [
       { id: 't_in', x: 0, y: -40, orientation: 'n' },
       { id: 't_out', x: 0, y: 40, orientation: 's' },
     ],
+    params: [R.P, R.hp, R.In],
   },
 
   // ---- 切换 / DC ----
@@ -1006,6 +1098,7 @@ const MANIFEST = [
     state: [
       { name: 'position', type: 'string', default: 'normal', label: '位置 (normal/emergency/off)' },
     ],
+    params: [R.In, R.poles],
   },
   {
     id: 'dc-disconnector',
@@ -1029,6 +1122,7 @@ const MANIFEST = [
       { id: 't2', x: 0, y: 30, orientation: 's' },
     ],
     state: [{ name: 'open', type: 'boolean', default: false, label: '断开' }],
+    params: [R.In],
   },
   {
     id: 'dc-combiner',
@@ -1167,6 +1261,7 @@ const MANIFEST = [
       { id: 't1', x: 0, y: -20, orientation: 'n' },
       { id: 't2', x: 0, y: 20, orientation: 's' },
     ],
+    params: [R.Uc],
   },
   {
     id: 'make-contact',
@@ -1314,6 +1409,7 @@ const MANIFEST = [
     description: '负荷型熔断器隔离开关 (on-load fuse switch-disconnector)。',
     source: { kind: 'elmt', path: '91_en_60617/en_60617_07/en_60617_07_21/en_60617_07_21_09.elmt' },
     state: [{ name: 'open', type: 'boolean', default: false, label: '断开' }],
+    params: [R.In, R.fuseClass, R.ulFuseClass],
   },
 
   // ---- 负荷 (补充) ----
@@ -1366,7 +1462,7 @@ const MANIFEST = [
     textFontSize: 14,
     // Rated power, kW. Feeds the health check's load roll-up; before this
     // the most common loads on a drawing carried no rating at all.
-    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }],
+    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.hp, R.InMotor],
   },
   {
     id: 'heater',
@@ -1426,6 +1522,7 @@ const MANIFEST = [
       { id: 't1', x: 0, y: -20, orientation: 'n' },
       { id: 't2', x: 0, y: 20, orientation: 's' },
     ],
+    params: [R.Uc],
   },
   {
     id: 'buzzer',
@@ -1587,7 +1684,7 @@ const MANIFEST = [
     terminals: [
       { id: 't_out', x: 0, y: 40, orientation: 's' },
     ],
-    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }],
+    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.Skva, R.Un, R.cosphi],
   },
 
   // ---- 保护继电器 / 仪表 (补充) ----
@@ -1726,7 +1823,7 @@ const MANIFEST = [
       { id: 't_n', x: 40, y: 10, orientation: 's', label: 'N' },
       { id: 't_pe', x: 60, y: 10, orientation: 's', label: 'PE' },
     ],
-    params: [{ name: 'Un', label: '额定电压', type: 'string', showOnCanvas: true }],
+    params: [{ name: 'Un', label: '额定电压', type: 'string', showOnCanvas: true }, R.Isc],
     // Tag centred above the five conductors (extra lines stack upward), clear
     // of the pin designations, which sit left of each lead below — and above
     // the QET names (pin-glyph layer, top y = −8) for single-line drawings.
@@ -1743,7 +1840,7 @@ const MANIFEST = [
     source: { kind: 'elmt', path: '10_allpole/200_fuses_protective_gears/11_circuit_breakers/disjoncteur4.elmt' },
     terminals: threePole(-20, 20),
     state: [{ name: 'open', type: 'boolean', default: false, label: '断开' }],
-    params: [{ name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true }, TRIP_CURVE],
+    params: [{ name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true }, TRIP_CURVE, R.Icu],
     label: { x: 26, y: -2, anchor: 'start' },
     diagramTypes: ['circuit'],
   },
@@ -1757,7 +1854,7 @@ const MANIFEST = [
     source: { kind: 'elmt', path: '10_allpole/200_fuses_protective_gears/11_circuit_breakers/disjonct-m_3f.elmt' },
     terminals: threePole(-30, 20),
     state: [{ name: 'open', type: 'boolean', default: false, label: '断开' }],
-    params: [{ name: 'Ir', label: '整定电流', type: 'string', unit: 'A', showOnCanvas: true }],
+    params: [{ name: 'Ir', label: '整定电流', type: 'string', unit: 'A', showOnCanvas: true }, R.Icu],
     label: { x: 26, y: -6, anchor: 'start' },
     diagramTypes: ['circuit'],
   },
@@ -1772,7 +1869,7 @@ const MANIFEST = [
     transformPrimitive: repitch([-10, 0, 10], [-20, 0, 20]),
     terminals: threePole(-20, 20),
     state: [{ name: 'blown', type: 'boolean', default: false, label: '熔断' }],
-    params: [{ name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true }],
+    params: [{ name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true }, R.fuseClass, R.ulFuseClass, R.Icn],
     label: { x: 26, y: -2, anchor: 'start' },
     diagramTypes: ['circuit'],
   },
@@ -1804,6 +1901,7 @@ const MANIFEST = [
     state: [{ name: 'open', type: 'boolean', default: true, label: '断开' }],
     label: { x: 26, y: -2, anchor: 'start' },
     diagramTypes: ['circuit'],
+    params: [R.In, R.category, R.nemaSize],
   },
   {
     id: 'overload-relay-3p',
@@ -1841,7 +1939,7 @@ const MANIFEST = [
       { id: 't_w', x: 20, y: -20, orientation: 'n', label: 'W' },
       { id: 't_pe', x: 40, y: 20, orientation: 'e', label: 'PE' },
     ],
-    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }],
+    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.hp, R.InMotor],
     // Tag + rating left of the circle (right-aligned towards it, the usual
     // two lines centred on the circle's middle, y = 16): the right side is
     // where the PE wire leaves, and the default right-edge anchor put the
@@ -1884,7 +1982,7 @@ const MANIFEST = [
       { id: 't_w2', x: 20, y: 20, orientation: 's', label: 'W2' },
       { id: 't_pe', x: 50, y: -10, orientation: 'e', label: 'PE' },
     ],
-    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }],
+    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.hp, R.InMotor],
     // Left of the circle, centred on its middle (y = −40) — the right side
     // is where the PE wire leaves (see motor-3ph).
     label: { x: -44, y: -42, anchor: 'end' },
@@ -1931,7 +2029,7 @@ const MANIFEST = [
       ...neutralPole(-10, -30, 20),
     ],
     state: [{ name: 'open', type: 'boolean', default: false, label: '断开' }],
-    params: [{ name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true }, TRIP_CURVE],
+    params: [{ name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true }, TRIP_CURVE, R.Icn],
     label: { x: 16, y: -6, anchor: 'start' },
     diagramTypes: ['circuit'],
   },
@@ -2088,6 +2186,7 @@ const MANIFEST = [
     state: [{ name: 'open', type: 'boolean', default: true, label: '断开' }],
     label: { x: 6, y: -2, anchor: 'start' },
     diagramTypes: ['circuit'],
+    params: [R.In, R.category, R.nemaSize],
   },
   // PLC digital I/O. The element model gives every placed symbol of a kind
   // the same pins, so a PLC whose I/O count the user sets is not possible

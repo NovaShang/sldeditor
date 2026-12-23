@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { fitToContentSoon } from '../canvas';
 import { useLocale, useT } from '../i18n';
 import { NotADrawingError, openDiagram, saveDiagram } from '../lib/file-io';
+import { latinKey } from '../lib/text-entry';
 import {
   hasDiagramContent,
   isDraftPersistenceOn,
@@ -156,7 +157,7 @@ export function useFileShortcuts(
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return;
-      const k = e.key.toLowerCase();
+      const k = latinKey(e).toLowerCase();
       if (k === 'o') {
         e.preventDefault();
         void onOpen();

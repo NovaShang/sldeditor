@@ -62,6 +62,7 @@ export type {
   Orientation,
   ParamValue,
   PinName,
+  CablePlace,
   Placement,
   Provenance,
   RectAnnotation,
@@ -142,6 +143,7 @@ export {
 // of hard-coding hex values that would drift from the editor's.
 export { COLOR_ORDER, NAMED_COLORS, dxfColor, exportInk, inkClass } from './lib/colors';
 export { useHostActions } from './hooks/use-host-actions';
+export { showHealthNow } from './health/pace';
 export { useOnboarding } from './hooks/use-onboarding';
 export type { HostActions, HostMenuItem } from './hooks/use-host-actions';
 export type { ColorSpec } from './lib/colors';
@@ -282,6 +284,11 @@ export {
   parsePowerInput,
   powerUnitChoices,
 } from './lib/power-units';
+
+// Params: what a device, busbar or wire prints for them, and the params a wire
+// takes (a device's are in its `LIBRARY` entry, a busbar's in `busbar`).
+export { paramLines } from './lib/param-labels';
+export { wireParams } from './model';
 
 // Drawing health check — the same report the canvas markers and checks panel
 // show, for hosts that want it elsewhere (an AI agent reading the drawing,

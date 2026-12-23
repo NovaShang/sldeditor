@@ -20,6 +20,135 @@
       "orientation": "s"
     }
   ],
+  "params": [
+    {
+      "name": "spdType",
+      "label": "试验类别 (IEC)",
+      "type": "string",
+      "options": [
+        "1",
+        "1+2",
+        "2",
+        "3"
+      ],
+      "showOnCanvas": "listed",
+      "format": "T{}",
+      "standard": "iec"
+    },
+    {
+      "name": "ulType",
+      "label": "类型 (UL 1449)",
+      "type": "string",
+      "options": [
+        "1",
+        "2",
+        "3"
+      ],
+      "showOnCanvas": "listed",
+      "format": "Type {}",
+      "standard": "ansi"
+    },
+    {
+      "name": "Ur",
+      "label": "额定电压 (Ur)",
+      "type": "number",
+      "unit": "kV",
+      "showOnCanvas": "listed",
+      "format": "Ur={}",
+      "standard": "iec"
+    },
+    {
+      "name": "dutyVoltage",
+      "label": "工作循环电压",
+      "type": "number",
+      "unit": "kV",
+      "showOnCanvas": "listed",
+      "format": "{} duty cycle",
+      "standard": "ansi"
+    },
+    {
+      "name": "Uc",
+      "label": "持续运行电压 (Uc)",
+      "type": "number",
+      "unit": "V",
+      "autoUnit": true,
+      "showOnCanvas": "listed",
+      "format": "Uc={}",
+      "standard": "iec"
+    },
+    {
+      "name": "MCOV",
+      "label": "最大持续工作电压 (MCOV)",
+      "type": "number",
+      "unit": "V",
+      "autoUnit": true,
+      "showOnCanvas": "listed",
+      "format": "MCOV={}",
+      "standard": "ansi"
+    },
+    {
+      "name": "Inom",
+      "label": "标称放电电流 (In)",
+      "type": "number",
+      "unit": "kA",
+      "showOnCanvas": "listed",
+      "format": "In={}"
+    },
+    {
+      "name": "Imax",
+      "label": "最大放电电流 (Imax)",
+      "type": "number",
+      "unit": "kA",
+      "showOnCanvas": "listed",
+      "format": "Imax={}",
+      "standard": "iec"
+    },
+    {
+      "name": "surgePerPhase",
+      "label": "每相浪涌电流",
+      "type": "number",
+      "unit": "kA",
+      "showOnCanvas": "listed",
+      "format": "{}/phase",
+      "standard": "ansi"
+    },
+    {
+      "name": "Iimp",
+      "label": "冲击电流 (Iimp)",
+      "type": "number",
+      "unit": "kA",
+      "showOnCanvas": "listed",
+      "format": "Iimp={}",
+      "standard": "iec"
+    },
+    {
+      "name": "Up",
+      "label": "电压保护水平 (Up)",
+      "type": "number",
+      "unit": "kV",
+      "showOnCanvas": "listed",
+      "format": "Up={}",
+      "standard": "iec"
+    },
+    {
+      "name": "VPR",
+      "label": "电压保护额定值 (VPR)",
+      "type": "number",
+      "unit": "V",
+      "showOnCanvas": "listed",
+      "format": "VPR={}",
+      "standard": "ansi"
+    },
+    {
+      "name": "SCCR",
+      "label": "短路电流额定值 (SCCR)",
+      "type": "number",
+      "unit": "kA",
+      "showOnCanvas": "listed",
+      "format": "{} SCCR",
+      "standard": "ansi"
+    }
+  ],
   "source": {
     "kind": "elmt",
     "path": "91_en_60617/en_60617_07/en_60617_07_22/en_60617_07_22_03.elmt",

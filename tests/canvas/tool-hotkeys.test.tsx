@@ -99,3 +99,58 @@ describe('tool hotkeys', () => {
     expect(useEditorStore.getState().activeTool).toBe('select');
   });
 });
+
+describe('other keyboards', () => {
+  const S = () => useEditorStore.getState();
+  beforeEach(() => {
+    S().setDiagram({ version: '1', elements: [{ id: 'A', kind: 'load' }], layout: { A: { at: [0, 0] } } });
+    S().setSelection(['A']);
+  });
+
+  it.each([
+    ['Russian', 'в', 'ц'],
+    ['Arabic', 'ي', 'ص'],
+    ['Hebrew', 'ג', "'"],
+  ])('takes the letter from the place of the key: %s', (_, d, w) => {
+    expect(press(d, { code: 'KeyD', ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(S().diagram.elements).toHaveLength(2);
+    press(d === 'ג' ? 'ה' : w, { code: d === 'ג' ? 'KeyV' : 'KeyW' });
+    expect(S().activeTool).toBe(d === 'ג' ? 'select' : 'wire');
+    S().setActiveTool('select');
+    press('я', { code: 'KeyZ', ctrlKey: true });
+    expect(S().diagram.elements).toHaveLength(1);
+  });
+
+  it('leaves a Latin layout as it is: AZERTY A is A, AltGr types', () => {
+    press('w', { code: 'KeyZ' });
+    expect(S().activeTool).toBe('wire');
+    S().setActiveTool('select');
+    press('ż', { code: 'KeyZ', ctrlKey: true, altKey: true });
+    press('ą', { code: 'KeyA', ctrlKey: true, altKey: true });
+    expect(S().activeTool).toBe('select');
+  });
+});
+
+describe('a dialog or menu of the page around the editor', () => {
+  it.each(['dialog', 'alertdialog', 'menu'])('keeps its keys: %s', (role) => {
+    const S = () => useEditorStore.getState();
+    S().setDiagram({ version: '1', elements: [{ id: 'A', kind: 'load' }], layout: { A: { at: [0, 0] } } });
+    S().setSelection(['A']);
+    host.insertAdjacentHTML('beforeend', `<div role="${role}"><button>x</button></div>`);
+    const button = host.querySelector('button')!;
+    button.focus();
+    for (const key of ['Delete', 'ArrowRight', 'p', 'r', 'Escape']) press(key, {}, button);
+    press('d', { ctrlKey: true, code: 'KeyD' }, button);
+    expect(S().past).toHaveLength(0);
+    expect(S().activeTool).toBe('select');
+    expect(S().selection).toEqual(['A']);
+  });
+
+  it('but not one of the editor itself', () => {
+    host.insertAdjacentHTML('beforeend', '<div class="ole-root"><div role="dialog"><button>x</button></div></div>');
+    const button = host.querySelector('button')!;
+    button.focus();
+    press('w', {}, button);
+    expect(useEditorStore.getState().activeTool).toBe('wire');
+  });
+});

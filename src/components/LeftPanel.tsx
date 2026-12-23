@@ -5,6 +5,7 @@ import { atLeast, useEditorTier } from '../hooks/editor-tier';
 import { usePanels } from '../hooks/use-panels';
 import { useT } from '../i18n';
 import { cn } from '../lib/utils';
+import { revealSoon } from '../canvas/reveal';
 import { useEditorStore } from '../store';
 import type { Element } from '../model';
 
@@ -135,7 +136,7 @@ function OutlinePanel({
         ) : (
           <ul className="space-y-px">
             {elements.map((el) => (
-              <OutlineRow key={el.id} element={el} />
+              <OutlineRow key={el.id} element={el} onPick={sheet ? onClose : undefined} />
             ))}
           </ul>
         )}
@@ -144,7 +145,8 @@ function OutlinePanel({
   );
 }
 
-function OutlineRow({ element }: { element: Element }) {
+/** `onPick`: on a phone the list lies over the drawing and makes way. */
+function OutlineRow({ element, onPick }: { element: Element; onPick?: () => void }) {
   // Document-aware: a custom kind has no entry in the shipped index.
   const lib = useEditorStore((s) => s.internal.library.get(element.kind));
   const selected = useEditorStore((s) => s.selection.includes(element.id));
@@ -154,7 +156,11 @@ function OutlineRow({ element }: { element: Element }) {
   const showId = !atLeast(tier, 'compact');
   const onClick = (e: React.MouseEvent) => {
     if (e.shiftKey || e.metaKey || e.ctrlKey) toggleInSelection(element.id);
-    else setSelection([element.id]);
+    else {
+      setSelection([element.id]);
+      onPick?.();
+      revealSoon([element.id], { flash: true });
+    }
   };
   return (
     <li

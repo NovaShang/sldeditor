@@ -12,19 +12,23 @@
 import { routeWire } from '../compiler/auto-route';
 import { transformOrientation, transformPoint } from '../compiler/transforms';
 import type { InternalModel, ResolvedPlacement } from '../compiler/internal-model';
+import { givenParam } from '../lib/param-labels';
 import type {
   DiagramFile,
   ElementId,
+  Junction,
   LibraryEntry,
   Orientation,
   TerminalRef,
   Wire,
   WireEnd,
 } from '../model';
+import { isCircuitDiagram } from '../model/diagram-type';
 import { normalizePath } from '../model/wire-path';
 import { isWireNumber } from '../model/wire-numbers';
 import { isContinuation } from '../lib/kind-families';
-import { wireIdFromEnds } from './id-allocator';
+import { IN_LINE_ON_SLD, isPlainOnSld, isSwitchedOpen, safeToClose } from './close-safe';
+import { newJunctionId, wireIdFromEnds } from './id-allocator';
 
 type Pt = [number, number];
 
@@ -124,11 +128,44 @@ export function orientedRoute(wire: Wire, m: InternalModel): Pt[] {
   return path;
 }
 
-/** Keep the decoration a conductor carries (phase label, colour). */
-function decoration(w: Wire | undefined): Pick<Wire, 'label' | 'color'> {
+/** The cable a wire stands for, for a wire made from it. */
+export function cableOf(w: Wire | undefined): Pick<Wire, 'params' | 'labelParams'> {
   return {
+    ...(w?.params ? { params: w.params } : {}),
+    ...(w?.labelParams ? { labelParams: w.labelParams } : {}),
+  };
+}
+
+/** What a conductor carries besides its ends and route: phase label, cable,
+ *  colour. */
+export function decoration(w: Wire | undefined): Pick<Wire, 'label' | 'params' | 'labelParams' | 'color'> {
+  return {
+    ...cableOf(w),
     ...(w?.label ? { label: w.label } : {}),
     ...(w?.color ? { color: w.color } : {}),
+  };
+}
+
+/**
+ * What one wire made of two carries, or null when they are two cables: both
+ * say what they are, and not the same. A side that says nothing takes the
+ * other's word. On a single-line diagram the text on a wire is its cable too.
+ */
+function joinedDecoration(a: Wire, b: Wire, sld: boolean): ReturnType<typeof decoration> | null {
+  if (sld && a.label?.trim() && b.label?.trim() && a.label.trim() !== b.label.trim()) return null;
+  for (const name of Object.keys(a.params ?? {})) {
+    const [x, y] = [givenParam(a.params, name), givenParam(b.params, name)];
+    if (x !== undefined && y !== undefined && String(x).trim() !== String(y).trim()) return null;
+  }
+  const listed = a.labelParams || b.labelParams ? [...new Set([...(a.labelParams ?? []), ...(b.labelParams ?? [])])] : undefined;
+  const given = (w: Wire) => Object.entries(w.params ?? {}).filter(([name]) => givenParam(w.params, name) !== undefined);
+  const params = Object.fromEntries([...given(b), ...given(a)]);
+  const label = a.label || b.label;
+  const color = a.color ?? b.color;
+  return {
+    ...(Object.keys(params).length ? { params, ...(listed ? { labelParams: listed } : {}) } : {}),
+    ...(label ? { label } : {}),
+    ...(color ? { color } : {}),
   };
 }
 
@@ -222,11 +259,21 @@ function potentialNames(d: DiagramFile, m: InternalModel): Map<string, Set<strin
       if (el && isContinuation(el.element.kind)) add(node, el.element.name);
     }
   }
-  for (const w of d.wires ?? []) {
+  // On a single-line diagram the text on a wire is its cable, not a potential.
+  for (const w of isCircuitDiagram(d) ? (d.wires ?? []) : []) {
     if (w.label && !isWireNumber(w.label)) add(m.terminalToNode.get(w.ends[0]), w.label);
   }
   return out;
 }
+
+/**
+ * What Delete does with the wire a device sits in: true closes it, false takes
+ * both halves away. Shift + Delete does the other one. Closing is the default
+ * because placing opens the wire by itself: deleting is then the exact way
+ * back, a feeder never silently loses its supply, and a wire that should go as
+ * well is one more key press, while two lost ones have to be drawn again.
+ */
+export const DELETE_CLOSES_WIRE = true;
 
 /**
  * Close the conductors back up through every pole of the devices being
@@ -235,78 +282,168 @@ function potentialNames(d: DiagramFile, m: InternalModel): Map<string, Set<strin
  * a supply, and closing its gap would draw a short. A pole heals when each
  * of its pins carries exactly one wire, both far ends survive the delete
  * (and are not the same point), and the two sides are not two different
- * named potentials (rail L and rail N, conductor L1 and L2): the two wires
- * become one, keeping the label / colour and — when the router would draw
- * it differently — the route the two halves made. Returns the wires to add;
+ * named potentials (rail L and rail N, conductor L1 and L2, two busbars): the
+ * two wires become one, keeping the label, cable and colour and, when one was
+ * drawn by hand, the route the two halves made. Two different cables do not
+ * become one: they meet at a joint where the device was, each keeping what it
+ * says. Several devices in a row close as they would one after the other.
+ * Nothing closes that is not safe to (`close-safe`). Returns the wires and
+ * joints to add, and whether a gap between two things that stay was left open;
  * the caller removes the deleted devices' wires as usual.
  */
 export function healSeries(
   d: DiagramFile,
   m: InternalModel,
   deleted: ReadonlySet<string>,
-): Wire[] {
-  const wires = d.wires ?? [];
+): { wires: Wire[]; junctions: Junction[]; leftOpen: boolean } {
+  const sld = !isCircuitDiagram(d);
   let names: Map<string, Set<string>> | null = null;
-  const differentPotentials = (refA: WireEnd, refB: WireEnd) => {
+  const namesAt = (ends: WireEnd[]) => {
     names ??= potentialNames(d, m);
-    const a = names.get(m.terminalToNode.get(refA) ?? '');
-    const b = names.get(m.terminalToNode.get(refB) ?? '');
-    if (!a || !b) return false;
-    for (const n of a) if (b.has(n)) return false;
-    return true;
+    return new Set(ends.flatMap((e) => [...(names!.get(m.terminalToNode.get(e) ?? '') ?? [])]));
+  };
+  const differentPotentials = (sideA: WireEnd[], sideB: WireEnd[]) => {
+    const [a, b] = [namesAt(sideA), namesAt(sideB)];
+    return a.size > 0 && b.size > 0 && ![...a].some((n) => b.has(n));
   };
   const owner = (end: WireEnd) => {
     const dot = end.indexOf('.');
     return dot < 0 ? end : end.slice(0, dot);
   };
-  const at = new Map<WireEnd, Wire[]>();
-  for (const w of wires) {
-    for (const e of w.ends) {
-      const list = at.get(e);
-      if (list) list.push(w);
-      else at.set(e, [w]);
-    }
+  interface Run {
+    wire: Wire;
+    /** Drawn from `ends[0]` to `ends[1]`. */
+    route: () => Pt[];
+    made: boolean;
+    /** Every pole in it has its two pins on one line. */
+    straight: boolean;
+    /** The deleted devices it runs through. */
+    via: ReadonlySet<string>;
   }
-  const out: Wire[] = [];
-  const ids = new Set(wires.map((w) => w.id));
+  let leftOpen = false;
+  const refused = new Set<string>();
+  let joints: Junction[] = [];
+  const at = new Map<WireEnd, Set<Run>>();
+  const ids = new Set<string>();
+  const put = (run: Run) => {
+    ids.add(run.wire.id);
+    for (const e of run.wire.ends) {
+      const list = at.get(e);
+      if (list) list.add(run);
+      else at.set(e, new Set([run]));
+    }
+  };
+  const drop = (run: Run) => {
+    ids.delete(run.wire.id);
+    for (const e of run.wire.ends) at.get(e)?.delete(run);
+  };
+  for (const wire of d.wires ?? []) put({ wire, route: () => orientedRoute(wire, m), made: false, straight: true, via: new Set() });
+
   for (const el of d.elements) {
     if (!deleted.has(el.id)) continue;
     const lib = m.library.get(el.kind);
     const placement = m.layout.get(el.id);
-    if (!lib?.series || !placement) continue;
+    if (!lib || !placement || !(lib.series || (sld && IN_LINE_ON_SLD.has(el.kind)))) continue;
     for (const pole of polesOf(lib, placement, false)) {
       const refA = `${el.id}.${pole.a.id}` as TerminalRef;
       const refB = `${el.id}.${pole.b.id}` as TerminalRef;
-      const wa = at.get(refA);
-      const wb = at.get(refB);
-      if (wa?.length !== 1 || wb?.length !== 1 || wa[0] === wb[0]) continue;
-      const farA = wa[0].ends[0] === refA ? wa[0].ends[1] : wa[0].ends[0];
-      const farB = wb[0].ends[0] === refB ? wb[0].ends[1] : wb[0].ends[0];
-      if (farA === farB || deleted.has(owner(farA)) || deleted.has(owner(farB))) continue;
-      if (differentPotentials(refA, refB)) continue;
+      const [as, bs] = [[...(at.get(refA) ?? [])], [...(at.get(refB) ?? [])]];
+      const stays = (runs: Run[], ref: string) =>
+        runs.some((r) => r.wire.ends.some((e) => e !== ref && !deleted.has(owner(e))));
+      if (as.length !== 1 || bs.length !== 1 || as[0] === bs[0]) {
+        if (stays(as, refA) && stays(bs, refB)) leftOpen = true;
+        continue;
+      }
+      const [wa, wb] = [as[0], bs[0]];
+      const farA = wa.wire.ends[0] === refA ? wa.wire.ends[1] : wa.wire.ends[0];
+      const farB = wb.wire.ends[0] === refB ? wb.wire.ends[1] : wb.wire.ends[0];
+      if (farA === farB) continue;
+      if (differentPotentials([farA, refA], [farB, refB]) || isSwitchedOpen(el, lib)) {
+        if (stays(as, refA) && stays(bs, refB)) leftOpen = true;
+        for (const id of [el.id, ...wa.via, ...wb.via]) refused.add(id);
+        continue;
+      }
       const id = wireIdFromEnds(farA, farB);
       if (ids.has(id)) continue;
-      ids.add(id);
       // farA → refA, then refB → farB: the line the two halves drew.
-      const routeA = orientedRoute(wa[0], m);
-      const toA = wa[0].ends[0] === farA ? routeA : [...routeA].reverse();
-      const routeB = orientedRoute(wb[0], m);
-      const fromB = wb[0].ends[0] === refB ? routeB : [...routeB].reverse();
-      const joined = normalizePath([...toA, ...fromB]);
-      const healed: Wire = {
-        id,
-        ends: [farA, farB],
-        ...decoration(wa[0].label || wa[0].color ? wa[0] : wb[0]),
-      };
-      const auto = routeWire(healed, m)?.path;
-      const straight = pole.a.at[pole.axis === 'v' ? 0 : 1] === pole.b.at[pole.axis === 'v' ? 0 : 1];
-      if (straight && joined.length >= 2 && !samePath(auto ?? [], joined)) {
-        healed.path = joined;
+      const toA = () => (wa.wire.ends[0] === farA ? wa.route() : [...wa.route()].reverse());
+      const fromB = () => (wb.wire.ends[0] === refB ? wb.route() : [...wb.route()].reverse());
+      const c = pole.axis === 'v' ? 0 : 1;
+      const inLine = pole.a.at[c] === pole.b.at[c];
+      const add = (ends: [WireEnd, WireEnd], what: Partial<Wire>, by: Pt[] | undefined, route: () => Pt[], straight: boolean) =>
+        put({
+          wire: { id: wireIdFromEnds(...ends), ends, ...what, ...(by ? { path: by } : {}) },
+          route: () => normalizePath(route()),
+          made: true,
+          straight,
+          via,
+        });
+      const via = new Set([el.id, ...wa.via, ...wb.via]);
+      const what = joinedDecoration(wa.wire, wb.wire, sld);
+      drop(wa);
+      drop(wb);
+      if (what) {
+        add([farA, farB], what, wa.wire.path ?? wb.wire.path, () => [...toA(), ...fromB()], wa.straight && wb.straight && inLine);
+        continue;
       }
-      out.push(healed);
+      const joint = newJunctionId({ ...d, junctions: [...(d.junctions ?? []), ...joints] });
+      const middle: Pt = inLine
+        ? [Math.round((pole.a.at[0] + pole.b.at[0]) / 2), Math.round((pole.a.at[1] + pole.b.at[1]) / 2)]
+        : pole.a.at;
+      if (inLine) middle[c] = pole.a.at[c];
+      joints.push({ id: joint, layout: { at: middle } });
+      add([farA, joint], decoration(wa.wire), wa.wire.path, () => [...toA(), middle], wa.straight);
+      add([joint, farB], decoration(wb.wire), wb.wire.path, () => [middle, ...fromB()], wb.straight && inLine);
     }
   }
-  return out;
+
+  let runs = [...new Set([...at.values()].flatMap((s) => [...s]))].filter(
+    (run) => run.made && !run.wire.ends.some((e) => deleted.has(owner(e))),
+  );
+  // A joint whose other side went with what it was wired to joins nothing.
+  for (let n = -1; n !== runs.length; ) {
+    n = runs.length;
+    joints = joints.filter((j) => runs.filter((r) => r.wire.ends.includes(j.id)).length > 1);
+    const made = new Set(joints.map((j) => j.id));
+    runs = runs.filter((r) => r.wire.ends.every((e) => e.includes('.') || made.has(e) || m.junctions.has(e) || m.buses.has(e)));
+  }
+  // Runs that share a device stand or fall together, and so do the two halves
+  // that meet at a joint.
+  const groups: { runs: Run[]; via: Set<string> }[] = [];
+  for (const run of runs) {
+    const same = groups.filter((g) => [...run.via].some((id) => g.via.has(id)));
+    for (const g of same) groups.splice(groups.indexOf(g), 1);
+    groups.push({ runs: [run, ...same.flatMap((g) => g.runs)], via: new Set([...run.via, ...same.flatMap((g) => [...g.via])]) });
+  }
+  const isNew = (e: WireEnd) => joints.some((j) => j.id === e);
+  const closings = groups.map((g) => {
+    const points: Set<WireEnd>[] = [];
+    for (const run of g.runs) {
+      const on = points.filter((p) => run.wire.ends.some((e) => isNew(e) && p.has(e)));
+      for (const p of on) points.splice(points.indexOf(p), 1);
+      points.push(new Set([...run.wire.ends, ...on.flatMap((p) => [...p])]));
+    }
+    return points.map((p) => [...p].filter((e) => !isNew(e)));
+  });
+  const safe = safeToClose(
+    d,
+    deleted,
+    closings,
+    groups.map((g) => [...g.via].every((id) => isPlainOnSld(m.elements.get(id)?.element.kind ?? ''))),
+  );
+  const kept = new Set(groups.filter((g, i) => safe[i] && ![...g.via].some((id) => refused.has(id))).flatMap((g) => g.runs));
+  if (kept.size < runs.length) leftOpen = true;
+  runs = runs.filter((r) => kept.has(r));
+  joints = joints.filter((j) => runs.some((r) => r.wire.ends.includes(j.id)));
+
+  const out: Wire[] = [];
+  for (const run of runs) {
+    const { path: byHand, ...wire } = run.wire;
+    const joined = byHand && run.straight ? run.route() : [];
+    if (joined.length >= 2 && !samePath(routeWire(wire, m)?.path ?? [], joined)) out.push({ ...wire, path: joined });
+    else out.push(wire);
+  }
+  return { wires: out, junctions: joints, leftOpen };
 }
 
 function samePath(a: Pt[], b: Pt[]): boolean {

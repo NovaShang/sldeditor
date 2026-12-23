@@ -5,9 +5,9 @@
  * exported file.
  */
 
-import { formatParamValue } from './power-units';
+import { paramLines } from './param-labels';
 import type { ResolvedElement, ResolvedPlacement } from '../compiler';
-import type { ElementId, LabelMode, LibraryEntry, LibraryLabelAnchor } from '../model';
+import type { Element, ElementId, LabelMode, LibraryEntry, LibraryLabelAnchor } from '../model';
 import { sheetIndexAt, type Sheet } from '../model/sheet';
 import { continuationKey, isContinuation } from './kind-families';
 
@@ -75,23 +75,7 @@ export function labelLines(re: ResolvedElement, mode: LabelMode, sheetRef?: stri
   if (re.element.labelHidden) return [];
   const lines: string[] = nameLines(re.element.name, re.element.id);
   if (mode !== 'all') return lines;
-  const params = re.element.params ?? {};
-  const fields = re.libraryDef?.params ?? [];
-  const given = (name: string) => {
-    const v = params[name];
-    return v === undefined || v === null || v === '' ? undefined : v;
-  };
-  for (const p of fields) {
-    if (!p.showOnCanvas) continue;
-    const v = given(p.name);
-    if (v === undefined) continue;
-    // Printed with the value it goes in front of: "C16", the way the device
-    // itself is marked, rather than "16A" and a loose "C".
-    if (p.prefixes && given(p.prefixes) !== undefined) continue;
-    const front = fields.find((q) => q.prefixes === p.name && q.showOnCanvas);
-    const prefix = front && given(front.name);
-    lines.push(prefix !== undefined ? `${prefix}${v}` : formatParamValue(v, p.unit));
-  }
+  lines.push(...paramLines(re.libraryDef?.params ?? [], re.element));
   if (sheetRef) lines.push(sheetRef);
   return lines;
 }
@@ -197,6 +181,11 @@ export function anchorWorld(
   }
   return [x + place.at[0], y + place.at[1]];
 }
+
+/** How far an element's label is from its usual place: where the user put it,
+ *  or where a longer one found room (`compiler/label-room.ts`). */
+export const labelOffsetOf = (element: Pick<Element, 'labelOffset' | 'labelPlace'>): [number, number] | undefined =>
+  element.labelOffset ?? element.labelPlace;
 
 /** Fully-resolved label block placement for one element. */
 export interface PlacedLabel {
@@ -323,7 +312,7 @@ const WIDE_CHAR =
   /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꥠ-꥿가-힣豈-﫿︰-﹏＀-｠￠-￦]/;
 
 /** Drawn width of a label block, counting full-width characters as 1em. */
-function labelTextWidth(lines: string[], fontSize: number): number {
+export function labelTextWidth(lines: string[], fontSize: number): number {
   let max = 0;
   for (const l of lines) {
     let em = 0;
@@ -365,7 +354,7 @@ export function elementLabelBoxes(
       world: [ax, ay],
       textAnchor: align,
       dy,
-    } = placeLabel(anchor, re.libraryDef, place, lines.length, fs, re.element.labelOffset);
+    } = placeLabel(anchor, re.libraryDef, place, lines.length, fs, labelOffsetOf(re.element));
     const w = labelTextWidth(lines, fs);
     const x1 = align === 'middle' ? ax - w / 2 : align === 'end' ? ax - w : ax;
     // Ink, not line boxes: ascender above the first baseline, descender below

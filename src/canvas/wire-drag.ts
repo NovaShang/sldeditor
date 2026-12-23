@@ -15,7 +15,7 @@ import { useEditorStore } from '../store';
 import type { WireEndSpec } from '../store';
 import { endOwner } from '../store/group-move';
 import type { InternalModel } from '../compiler';
-import type { TerminalRef, Wire, WireEnd } from '../model';
+import { roleOfPin, type TerminalRef, type Wire, type WireEnd } from '../model';
 import { hitAnnotation, hitElement, hitElementLabel, hitTerminal, hitWire } from './hit-test';
 import { resolveWireTarget } from './resolve-wire-target';
 import type { ToolContext } from './tools/types';
@@ -278,12 +278,7 @@ export interface PulledWire {
  *  poles designated so, and a gate. */
 function pinRole(m: InternalModel, ref: WireEnd): 'pe' | 'n' | 'gate' | null {
   const t = m.terminals.get(ref as TerminalRef);
-  if (!t) return null;
-  if (t.role) return t.role;
-  const lib = m.elements.get(t.elementId)?.libraryDef;
-  const label = lib?.terminals.find((p) => p.id === t.pin)?.label?.toUpperCase();
-  if (label === 'PE' || label === 'N') return label === 'PE' ? 'pe' : 'n';
-  return t.pin === 't_g' ? 'gate' : null;
+  return t ? (t.role ?? roleOfPin(m.elements.get(t.elementId)?.libraryDef, t.pin)) : null;
 }
 
 /** Symbols whose main pins may stand on earth. Any other without a PE pin is

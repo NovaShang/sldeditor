@@ -10,6 +10,7 @@ export type {
   Bus,
   BusId,
   BusLayout,
+  CablePlace,
   DiagramColor,
   DiagramFile,
   DiagramMeta,
@@ -76,7 +77,8 @@ export type {
 } from './binding';
 
 export { normalizePath } from './wire-path';
-export { allTerminals, terminalRole } from './library';
+export { wireParams } from './wire-params';
+export { allTerminals, roleOfPin, terminalRole } from './library';
 
 export type {
   Sheet,

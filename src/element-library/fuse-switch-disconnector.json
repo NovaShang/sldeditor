@@ -30,6 +30,30 @@
       "label": "断开"
     }
   ],
+  "params": [
+    {
+      "name": "In",
+      "label": "额定电流",
+      "type": "number",
+      "unit": "A",
+      "showOnCanvas": "listed"
+    },
+    {
+      "name": "fuseClass",
+      "label": "熔断体类别",
+      "type": "string",
+      "showOnCanvas": "listed",
+      "standard": "iec"
+    },
+    {
+      "name": "ulFuseClass",
+      "label": "熔断器等级 (UL)",
+      "type": "string",
+      "showOnCanvas": "listed",
+      "format": "Class {}",
+      "standard": "ansi"
+    }
+  ],
   "source": {
     "kind": "elmt",
     "path": "91_en_60617/en_60617_07/en_60617_07_21/en_60617_07_21_09.elmt",

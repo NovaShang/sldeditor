@@ -20,6 +20,32 @@
       "orientation": "s"
     }
   ],
+  "params": [
+    {
+      "name": "S",
+      "label": "容量",
+      "type": "number",
+      "unit": "MVA",
+      "showOnCanvas": "listed"
+    },
+    {
+      "name": "ratio",
+      "label": "变比",
+      "type": "string",
+      "showOnCanvas": "listed"
+    },
+    {
+      "name": "uk",
+      "label": "阻抗电压",
+      "type": "number",
+      "unit": "%",
+      "showOnCanvas": "listed",
+      "format": "uk={}",
+      "ansi": {
+        "format": "{}Z"
+      }
+    }
+  ],
   "source": {
     "kind": "elmt",
     "path": "91_en_60617/en_60617_06/en_60617_06_09/en_60617_06_09_06.elmt",

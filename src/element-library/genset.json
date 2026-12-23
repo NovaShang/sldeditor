@@ -40,6 +40,34 @@
       "type": "number",
       "unit": "kW",
       "showOnCanvas": true
+    },
+    {
+      "name": "S",
+      "label": "容量",
+      "type": "number",
+      "unit": "kVA",
+      "showOnCanvas": "listed",
+      "autoUnit": true
+    },
+    {
+      "name": "Un",
+      "label": "额定电压",
+      "type": "number",
+      "unit": "kV",
+      "showOnCanvas": "listed",
+      "ansi": {
+        "autoUnit": true
+      }
+    },
+    {
+      "name": "cosphi",
+      "label": "功率因数",
+      "type": "number",
+      "showOnCanvas": "listed",
+      "format": "cosφ={}",
+      "ansi": {
+        "format": "{}PF"
+      }
     }
   ],
   "source": {
