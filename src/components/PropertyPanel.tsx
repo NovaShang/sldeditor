@@ -48,6 +48,8 @@ import {
 } from '../lib/conductors';
 import { nameLines } from '../lib/element-labels';
 import { continuationKey, familyOf, isContinuation } from '../lib/kind-families';
+import { connectorName, openConnectors, withPair, withPartnerOn } from '../store/continuation';
+import { revealSoon } from '../canvas/reveal';
 import { centerOnWorld } from '../canvas/fit-to-content';
 import { cn } from '../lib/utils';
 import { contactDeviceOf } from '../lib/contact-numbers';
@@ -551,48 +553,105 @@ function KindFamilyRow({ id, kind }: { id: string; kind: string }) {
 }
 
 /**
- * Where an off-page connector's other end is. Same name = same conductor
- * (the compiler merges them), so this lists the other connectors sharing the
- * name and jumps to one on click. No partner is not an error — it may be on
- * another drawing — so the empty state is a plain note.
+ * Where an off-page connector goes on. Same name = same conductor (the compiler
+ * merges them). With a partner: a button that goes there, named by its sheet.
+ * Without one: the sheets it could go on on, which puts the other end there,
+ * and the ends that are still open. None at all is no error, it may be on
+ * another drawing.
  */
 function PartnerRow({ id, name }: { id: string; name: string | undefined }) {
   const t = useT();
   const key = continuationKey(name);
-  // Select the array itself and derive below: a selector that builds a new
+  // Select what is stored and derive below: a selector that builds a new
   // array every call never settles under zustand 5.
-  const elements = useEditorStore((s) => s.diagram.elements);
+  const diagram = useEditorStore((s) => s.diagram);
+  const layout = useEditorStore((s) => s.internal.layout);
+  const sheets = diagram.sheets ?? [];
+  const sheetOf = (e: string) => {
+    const at = layout.get(e)?.at;
+    return at ? sheetIndexAt(sheets, at) : -1;
+  };
+  const here = sheetOf(id);
   const partners = key
-    ? elements
+    ? diagram.elements
         .filter((e) => e.id !== id && isContinuation(e.kind) && continuationKey(e.name) === key)
         .map((e) => e.id)
     : [];
   const jump = (pid: string) => {
+    useEditorStore.getState().setSelection([pid]);
+    revealSoon([pid], { flash: true });
+  };
+  if (partners.length > 0) {
+    return (
+      <Field label={t('props.partner')}>
+        <div className="flex flex-wrap gap-1">
+          {partners.map((pid) => {
+            const n = sheetOf(pid);
+            return (
+              <button
+                key={pid}
+                type="button"
+                onClick={() => jump(pid)}
+                className="min-h-7 min-w-0 rounded-md border border-border/60 px-2 py-1 text-start text-[11px] leading-tight hover:bg-accent"
+              >
+                {n >= 0 && n !== here ? t('props.partnerJumpSheet', { n: n + 1 }) : t('props.partnerShow')}
+              </button>
+            );
+          })}
+        </div>
+      </Field>
+    );
+  }
+  const open = openConnectors(diagram, id);
+  const others = sheets.map((s, i) => ({ s, i })).filter(({ i }) => i !== here);
+  if (open.length + others.length === 0) {
+    return (
+      <Field label={t('props.partner')}>
+        <span className="text-[11px] text-muted-foreground">{t(key ? 'props.partnerNone' : 'props.partnerUnnamed')}</span>
+      </Field>
+    );
+  }
+  const choose = (v: string) => {
     const st = useEditorStore.getState();
-    st.setSelection([pid]);
-    const at = st.internal.layout.get(pid)?.at;
-    if (at) centerOnWorld(at);
+    if (v.startsWith('e:')) {
+      st.dispatch((d) => withPair(d, id, v.slice(2)));
+      return;
+    }
+    let made: string | null = null;
+    st.dispatch((d) => {
+      const r = withPartnerOn(d, st.internal, id, v.slice(2));
+      made = r?.partner ?? null;
+      return r?.diagram ?? d;
+    });
+    if (made) jump(made);
   };
   return (
-    <Field label={t('props.partner')}>
-      {!key ? (
-        <span className="text-[11px] text-muted-foreground">{t('props.partnerUnnamed')}</span>
-      ) : partners.length === 0 ? (
-        <span className="text-[11px] text-muted-foreground">{t('props.partnerNone')}</span>
-      ) : (
-        <div className="flex flex-wrap gap-1">
-          {partners.map((pid) => (
-            <button
-              key={pid}
-              type="button"
-              onClick={() => jump(pid)}
-              className="h-7 rounded-md border border-border/60 px-2 text-[11px] hover:bg-accent"
-            >
-              {t('props.partnerJump', { id: pid })}
-            </button>
-          ))}
-        </div>
-      )}
+    <Field label={t('props.partnerContinue')}>
+      <select
+        aria-label={t('props.partnerContinue')}
+        value=""
+        onChange={(e) => choose(e.target.value)}
+        className="h-7 w-full min-w-0 rounded-md border border-border/60 bg-transparent px-1.5 text-[11px]"
+      >
+        <option value="" disabled>
+          {t('props.partnerPick')}
+        </option>
+        {others.map(({ s, i }) => (
+          <option key={s.id} value={`s:${s.id}`}>
+            {t('sheet.nameN', { n: i + 1 })}
+            {s.title ? ` · ${s.title}` : ''}
+          </option>
+        ))}
+        {open.map((e) => {
+          const n = sheetOf(e.id);
+          return (
+            <option key={e.id} value={`e:${e.id}`}>
+              {t('props.partnerOpen', { id: connectorName(e) })}
+              {n >= 0 ? ` · ${t('sheet.nameN', { n: n + 1 })}` : ''}
+            </option>
+          );
+        })}
+      </select>
     </Field>
   );
 }
