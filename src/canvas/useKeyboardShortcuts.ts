@@ -133,7 +133,15 @@ const takesArrows = (target: EventTarget | null) =>
 function moveInMenu(e: KeyboardEvent): boolean {
   const menu = [...document.querySelectorAll<HTMLElement>('.ole-root [role=menu]')].at(-1);
   if (!menu || menu.classList.contains('ole-health-panel')) return false;
-  const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+  // The colours stand in rows.
+  const columns = Number(menu.dataset.columns ?? 0);
+  const ahead = getComputedStyle(menu).direction === 'rtl' ? -1 : 1;
+  const steps: Record<string, number> = {
+    ArrowDown: columns || 1,
+    ArrowUp: -(columns || 1),
+    ...(columns ? { ArrowRight: ahead, ArrowLeft: -ahead } : {}),
+  };
+  const step = steps[e.key] ?? 0;
   // A slider or a choice inside has its own use for them.
   if (!step || (e.target instanceof Element && menu.contains(e.target) && e.target.closest('input, select, [role=radiogroup]'))) return true;
   const items = [...menu.querySelectorAll<HTMLElement>('button:not(:disabled), [role^=menuitem]:not(:disabled)')];

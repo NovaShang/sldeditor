@@ -449,6 +449,7 @@ export const ui: UiTable = {
   'kind.keys': '↑↓ elegir · Intro cambiar · Esc cerrar',
   'kind.loose': 'Cables que quedan sueltos: {n}',
   'kind.looseNotice': 'El nuevo tipo no tiene terminal para algunos cables. Con un extremo libre: {n}.',
+  'kind.removedNotice': 'Cables eliminados por falta de espacio: {n}.',
   'kind.dropped': 'Se quitaron valores que el nuevo tipo no tiene: {names}.',
   'ctx.deleteHintElement': 'Elimina la selección y sus cables',
   'ctx.resetWirePath': 'Restablecer al enrutado automático',

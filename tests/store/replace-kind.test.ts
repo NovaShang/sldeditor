@@ -65,7 +65,7 @@ describe('changeKind', () => {
 
   it('drops the wire when the new symbol takes all of its room', () => {
     S().setDiagram({ ...doc('breaker'), layout: { G: { at: [0, 0] }, X: { at: [0, 100] }, L: { at: [0, 170] } } });
-    expect(S().changeKind('X', 'panelboard')).toMatchObject({ loose: 1 });
+    expect(S().changeKind('X', 'panelboard')).toMatchObject({ loose: 0, removed: 1 });
     expect(S().diagram.wires!.some((w) => w.ends.includes('L.t_top'))).toBe(false);
   });
 

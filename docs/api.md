@@ -139,7 +139,7 @@ What the keyboard, the menu and the selection toolbar do is on the store, each a
 | `duplicateSelection()` | A copy of the selection as one group at the end of its row, on the same bus. |
 | `pasteClipboard({ at, grid, pointed })` | Pastes with its middle at `at`, or beside it when something stands there. `pointed: false`: nobody chose the place, so it keeps off wires and labels too. Without `at`: 20 units off the original. |
 | `deleteSelection({ closeWires })` | `closeWires: false` takes the wires of an in-line device away; by default they are closed where that is safe. Returns `true` when a wire was left open because it was not. |
-| `changeKind(id, kind)` | Another type in place. Returns `{ loose, dropped }`: wires that now end free, ratings the new type does not have. |
+| `changeKind(id, kind)` | Another type in place. Returns `{ loose, removed, dropped }`: wires that now end free, wires taken away for lack of room, ratings the new type does not have. |
 
 ### Hints on the drawing
 

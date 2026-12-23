@@ -91,9 +91,10 @@ function QuickInsertBox({ at }: { at: QuickInsertAt }) {
     const fields = internal.elements.get(replaces)?.libraryDef?.params;
     const nameOf = (p: string) =>
       paramName(libT, replacedKind ?? '', fields?.find((f) => f.name === p) ?? { name: p }, diagram.meta?.symbolStandard);
-    const { loose, dropped } = useEditorStore.getState().changeKind(replaces, entry.id);
+    const { loose, removed, dropped } = useEditorStore.getState().changeKind(replaces, entry.id);
     const said = [
       loose ? t('kind.looseNotice', { n: loose }) : '',
+      removed ? t('kind.removedNotice', { n: removed }) : '',
       dropped.length ? t('kind.dropped', { names: dropped.map(nameOf).join(', ') }) : '',
     ].filter(Boolean);
     if (said.length) useNotice.getState().show(said.join(' '), 6000);

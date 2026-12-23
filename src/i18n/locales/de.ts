@@ -463,6 +463,7 @@ export const ui: UiTable = {
   'kind.keys': '↑↓ wählen · Enter ändern · Esc schließen',
   'kind.loose': 'Leitungen, die sich lösen: {n}',
   'kind.looseNotice': 'Der neue Typ hat für einige Leitungen keinen Anschluss. Mit freiem Ende: {n}.',
+  'kind.removedNotice': 'Aus Platzmangel entfernte Leitungen: {n}.',
   'kind.dropped': 'Kennwerte, die der neue Typ nicht hat, wurden entfernt: {names}.',
   'ctx.deleteHintElement': 'Auswahl und ihre Leitungen entfernen',
   'ctx.resetWirePath': 'Auf automatische Führung zurücksetzen',

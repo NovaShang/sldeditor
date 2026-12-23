@@ -153,7 +153,7 @@ export function ColorMenu({ selectionKey }: { selectionKey: string }) {
           className={cn('size-7 pointer-coarse:size-11', open && 'bg-accent')}
           onClick={() => setOpenFor(open ? null : selectionKey)}
           aria-label={t('ctx.color')}
-          aria-haspopup="true"
+          aria-haspopup="menu"
           aria-expanded={open}
         >
           {current ? <Dot color={current} /> : <Palette />}
@@ -162,7 +162,8 @@ export function ColorMenu({ selectionKey }: { selectionKey: string }) {
       {open && (
         <div
           ref={panelRef}
-          role="group"
+          role="menu"
+          data-columns="5"
           aria-label={t('ctx.color')}
           style={{ visibility: 'hidden' }}
           className="absolute grid w-max grid-cols-5 gap-0.5 rounded-xl border border-border bg-card p-1 shadow-md"
@@ -171,12 +172,13 @@ export function ColorMenu({ selectionKey }: { selectionKey: string }) {
             <Tooltip key={c} content={t(COLOR_LABEL[c])}>
               <button
                 type="button"
+                role="menuitemradio"
                 onClick={() => {
                   setColor(c);
                   close();
                 }}
                 aria-label={t(COLOR_LABEL[c])}
-                aria-pressed={c === current}
+                aria-checked={c === current}
                 className={cn(
                   'ole-swatch flex size-7 items-center justify-center rounded-md transition-colors hover:bg-accent pointer-coarse:size-11',
                   c === current && 'bg-accent',

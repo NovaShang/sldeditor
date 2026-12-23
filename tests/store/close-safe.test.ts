@@ -164,6 +164,63 @@ describe('a wire stays open', () => {
   });
 });
 
+describe('a double-ended substation', () => {
+  /** Two supplies, two transformers, ties closed at both levels. */
+  const station = (more: { parts?: string[]; wires?: string[] } = {}) =>
+    doc({
+      buses: [['MA'], ['MB'], ['LA'], ['LB']],
+      parts: [
+        'G1:grid-source', 'G2:grid-source', 'Q1:breaker', 'Q2:breaker', 'TM:breaker', 'TL:breaker',
+        'QA:breaker', 'CA:ct', 'TA:transformer-2w', 'QC:breaker',
+        'QB:breaker', 'TB:transformer-2w', 'QD:breaker', ...(more.parts ?? []),
+      ],
+      wires: [
+        'G1.t_bottom-Q1.t1', 'Q1.t2-MA', 'G2.t_bottom-Q2.t1', 'Q2.t2-MB',
+        'MA-TM.t1', 'TM.t2-MB', 'LA-TL.t1', 'TL.t2-LB',
+        'MA-QA.t1', 'QA.t2-CA.t1', 'CA.t2-TA.t1', 'TA.t2-QC.t1', 'QC.t2-LA',
+        'MB-QB.t1', 'QB.t2-TB.t1', 'TB.t2-QD.t1', 'QD.t2-LB', ...(more.wires ?? []),
+      ],
+    });
+  const opens = (d: DiagramFile, ids: string[]) =>
+    ids.filter((id) => {
+      const { leftOpen } = remove(d, id);
+      expect(joinedWrongly(d, S().diagram)).toEqual([]);
+      return leftOpen;
+    });
+
+  it('closes the feeders of the transformers, not the ties', () => {
+    expect(opens(station(), ['QA', 'CA', 'QC', 'QB', 'QD', 'TM', 'TL'])).toEqual(['TM', 'TL']);
+    const all = remove(station(), 'QA', 'QC', 'QB', 'QD');
+    expect(all.leftOpen).toBe(false);
+    expect(joinedWrongly(station(), S().diagram)).toEqual([]);
+  });
+
+  it('nor a breaker with another beside it, nor the way round a UPS through a transformer', () => {
+    expect(opens(station({ parts: ['QP:breaker'], wires: ['MA-QP.t1', 'QP.t2-CA.t1'] }), ['QA', 'QP'])).toEqual(['QA', 'QP']);
+    const ups = doc({
+      buses: [['BI'], ['BO']],
+      parts: ['G:grid-source', 'Q:breaker', 'U:ups', 'QB:breaker', 'TB:transformer-2w', 'QO:breaker'],
+      wires: ['G.t_bottom-BI', 'BI-Q.t1', 'Q.t2-U.t_in', 'U.t_out-BO', 'BI-QB.t1', 'QB.t2-TB.t1', 'TB.t2-QO.t1', 'QO.t2-BO'],
+    });
+    expect(opens(ups, ['QB', 'QO'])).toEqual(['QB', 'QO']);
+  });
+
+  it('an open breaker stays open', () => {
+    const d = station();
+    d.elements.find((e) => e.id === 'QA')!.state = { open: true };
+    expect(opens(d, ['QA'])).toEqual(['QA']);
+  });
+
+  it('a CT between two supplies closes, one to earth does not', () => {
+    const d = doc({
+      buses: [['B1'], ['B2']],
+      parts: ['G1:grid-source', 'G2:genset', 'Q:breaker', 'C:ct', 'T:transformer-2w', 'CE:ct', 'E:earth', 'L:load'],
+      wires: ['G1.t_bottom-B1', 'B1-Q.t1', 'Q.t2-C.t1', 'C.t2-T.t1', 'T.t2-B2', 'B2-G2.t_out', 'B2-J1', 'J1-L.t_top', 'J1-CE.t1', 'CE.t2-E.t1'],
+    });
+    expect(opens(d, ['Q', 'C', 'CE'])).toEqual(['Q', 'CE']);
+  });
+});
+
 describe('generated circuits', () => {
   const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
 

@@ -546,7 +546,7 @@ export interface EditorState {
    * and the state goes; otherwise see `replace-kind.ts`. Returns how many
    * wires have no pin any more and end free, and which params went.
    */
-  changeKind: (id: ElementId, kind: string) => { loose: number; dropped: string[] };
+  changeKind: (id: ElementId, kind: string) => { loose: number; removed: number; dropped: string[] };
   /**
    * Mark a health-check issue intentional (or undo that). Stored in
    * `meta.healthDismissed` so it travels with the document; one undo entry.
@@ -2020,7 +2020,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   },
 
   changeKind: (id, kind) => {
-    const none = { loose: 0, dropped: [] };
+    const none = { loose: 0, removed: 0, dropped: [] };
     const { internal } = get();
     const def = internal.library.get(kind);
     const from = get().diagram.elements.find((e) => e.id === id)?.kind;
@@ -2031,8 +2031,8 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         made = withKind(d, internal, id, kind);
         return made?.diagram ?? d;
       });
-      const { loose, dropped } = (made as KindChange | null) ?? none;
-      return { loose, dropped };
+      const { loose, removed, dropped } = (made as KindChange | null) ?? none;
+      return { loose, removed, dropped };
     }
     const keep = new Set((def.params ?? []).map((p) => p.name));
     const fam = familyOf(kind);

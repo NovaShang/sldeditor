@@ -49,7 +49,7 @@ const bar = () => host.querySelector<HTMLElement>('[role="toolbar"]')!;
 const labels = () => [...bar().querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
 const click = (label: string) =>
   act(() => bar().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
-const palette = () => bar().querySelector('[role="group"]');
+const palette = () => bar().querySelector('[role="menu"]');
 const select = (...ids: string[]) => act(() => S().setSelection(ids));
 
 describe('ContextualToolbar', () => {

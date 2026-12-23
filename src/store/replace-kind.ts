@@ -125,6 +125,8 @@ export interface KindChange {
   diagram: DiagramFile;
   /** Wires that end free now. */
   loose: number;
+  /** Wires taken away: the new symbol stands where they were. */
+  removed: number;
   /** Ratings the new type does not have. */
   dropped: string[];
 }
@@ -187,6 +189,7 @@ export function withKind(d: DiagramFile, m: InternalModel, id: ElementId, kind: 
   };
   let body: ReturnType<typeof targetBox> | undefined;
   let loose = 0;
+  let removed = 0;
   const freeEnds = new Map<string, string>();
   const wires: Wire[] = [];
   for (const w of doc.wires ?? []) {
@@ -200,13 +203,15 @@ export function withKind(d: DiagramFile, m: InternalModel, id: ElementId, kind: 
     const ends = [...w.ends] as [WireEnd, WireEnd];
     if (to) ends[k] = `${id}.${to.id}` as TerminalRef;
     else {
-      loose++;
       const from = m.terminals.get(w.ends[k] as TerminalRef);
       const other = w.ends[1 - k];
       const far = m.terminals.get(other as TerminalRef)?.world ?? m.junctions.get(other)?.world;
       const room = from && far ? Math.hypot(far[0] - from.world[0], far[1] - from.world[1]) : Infinity;
       // Pin on pin: there is no wire to see, and nothing to leave behind.
-      if (!from || room < 1) continue;
+      if (!from || room < 1) {
+        removed++;
+        continue;
+      }
       let joint = freeEnds.get(pin);
       if (!joint) {
         const [vx, vy] = orientationVec(from.orientation);
@@ -216,7 +221,10 @@ export function withKind(d: DiagramFile, m: InternalModel, id: ElementId, kind: 
           : 0;
         const off = Math.min(inside + OFF, room - 10);
         // The new symbol takes all the room the wire had.
-        if (off < inside + 5) continue;
+        if (off < inside + 5) {
+          removed++;
+          continue;
+        }
         joint = newJunctionId(doc);
         doc = {
           ...doc,
@@ -225,6 +233,7 @@ export function withKind(d: DiagramFile, m: InternalModel, id: ElementId, kind: 
         freeEnds.set(pin, joint);
       }
       ends[k] = joint;
+      loose++;
     }
     if (ends[0] === w.ends[0] && ends[1] === w.ends[1]) wires.push(w);
     else wires.push({ ...w, id: wireIdFromEnds(...ends), ends });
@@ -292,6 +301,7 @@ export function withKind(d: DiagramFile, m: InternalModel, id: ElementId, kind: 
       },
     },
     loose,
+    removed,
     dropped,
   };
 }
