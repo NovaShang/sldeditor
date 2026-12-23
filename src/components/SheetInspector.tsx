@@ -155,10 +155,11 @@ export function SheetInspector({ sheetId }: { sheetId: string }) {
           className="h-7 w-full min-w-0 rounded-md border border-border/60 bg-transparent px-1.5 text-[11px]"
         >
           {paperSeriesOrder(diagram).map((series) => (
-            <optgroup key={series} label={series.toUpperCase()}>
+            <optgroup key={series} label={`${series.toUpperCase()} (${series === 'iso' ? 'mm' : 'in'})`}>
               {PAPER_ORDER.filter((p) => paperSeries(p) === series).map((p) => (
                 <option key={p} value={p}>
-                  {PAPER_LABEL[p]} · {paperSizeText(p)}
+                  {/* The unit is in the heading: the panel is narrow. */}
+                  {`${PAPER_LABEL[p]} ${paperSizeText(p).replace(/ (in|mm)$/, '').replace(' × ', '×')}`}
                 </option>
               ))}
             </optgroup>
@@ -348,9 +349,9 @@ function LogoRow({ shared }: { shared: TitleBlockShared }) {
   return (
     <>
       <Field label={t('sheet.logo')}>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-col gap-1.5">
           {logo && (
-            <img src={logo.src} alt="" className="h-7 max-w-14 shrink-0 rounded border border-border/60 bg-white object-contain p-0.5" />
+            <img src={logo.src} alt="" className="h-10 w-full rounded border border-border/60 bg-white object-contain p-1" />
           )}
           <ActionButton onClick={() => input.current?.click()}>
             {t(logo ? 'sheet.logoReplace' : 'sheet.logoAdd')}

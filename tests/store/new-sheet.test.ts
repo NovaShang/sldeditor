@@ -23,8 +23,8 @@ beforeEach(() => {
 describe('a new sheet', () => {
   it('fills in what is certain, in one undo step', () => {
     useHostActions.setState({ projectName: 'North pumping station' });
-    st().addSheet({ paper: 'tabloid', orientation: 'landscape' });
-    expect(st().diagram.sheets![0]).toMatchObject({ title: 'Single-line diagram', date: today(), scaleText: 'NTS' });
+    st().addSheet('tabloid', 'landscape');
+    expect(st().diagram.sheets![0]).toMatchObject({ paper: 'tabloid', title: 'Single-line diagram', date: today(), scaleText: 'NTS' });
     expect(st().diagram.meta!.titleBlock).toMatchObject({ project: 'North pumping station' });
     st().undo();
     expect(st().diagram.sheets ?? []).toEqual([]);
@@ -34,7 +34,7 @@ describe('a new sheet', () => {
   it('takes the title of the drawing, and never writes over a project', () => {
     useHostActions.setState({ projectName: 'Other' });
     load({ meta: { title: 'Main board', titleBlock: { project: 'Mine' } } });
-    st().addSheet({ paper: 'a4', orientation: 'landscape' });
+    st().addSheet('a4', 'landscape');
     expect(st().diagram.sheets![0].title).toBe('Main board');
     expect(st().diagram.meta!.titleBlock!.project).toBe('Mine');
   });
@@ -42,7 +42,7 @@ describe('a new sheet', () => {
   it('does not change the sheets that are there', () => {
     const old: Sheet = { id: 'S1', paper: 'a4', orientation: 'landscape', at: [0, 0], title: 'Old' };
     load({ sheets: [old], meta: { titleBlock: { client: 'C' } } });
-    st().addSheet({ paper: 'a4', orientation: 'landscape' });
+    st().addSheet('a4', 'landscape');
     expect(st().diagram.sheets![0]).toEqual(old);
     expect(st().diagram.meta!.titleBlock).toEqual({ client: 'C' });
   });

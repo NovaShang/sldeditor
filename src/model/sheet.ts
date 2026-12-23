@@ -369,7 +369,9 @@ export function printedSizeText(mm: number, paper: PaperId, locale?: string): st
       Math.floor(v * 10 ** digits + 1e-6) / 10 ** digits,
     );
   const metric = `${fmt(mm, 1)} mm`;
-  return isInchPaper(paper) ? `${fmt(mm / IN, 2)} in (${metric})` : metric;
+  const text = isInchPaper(paper) ? `${fmt(mm / IN, 2)} in (${metric})` : metric;
+  // Kept in one piece inside a line that runs from right to left.
+  return /^(ar|he|fa)\b/.test(locale ?? '') ? `\u2066${text}\u2069` : text;
 }
 /** What "enlarge labels for print" aims for (common minimum on drawings). */
 export const PRINT_TEXT_TARGET_MM = 2.5;
