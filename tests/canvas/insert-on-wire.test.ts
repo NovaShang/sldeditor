@@ -241,7 +241,7 @@ describe('drop on a wire', () => {
   });
 });
 
-describe('delete heals the conductor (circuit diagrams)', () => {
+describe('delete heals the conductor', () => {
   it('closes the wire back up with its label and colour', () => {
     vertical();
     dropElement('make-contact', [100, 100]);
@@ -311,7 +311,7 @@ describe('delete heals the conductor (circuit diagrams)', () => {
     ]);
   });
 
-  it('does not heal a pin that carries more than one wire, or when the far end goes too', () => {
+  it('closes the wire once through several devices in a row', () => {
     S().setDiagram(
       doc({
         elements: [
@@ -335,7 +335,7 @@ describe('delete heals the conductor (circuit diagrams)', () => {
     );
     S().setSelection(['K1', 'K2']);
     S().deleteSelection();
-    expect(pairs()).toEqual([]);
+    expect(pairs()).toEqual([pair('Q1.t2', 'Q2.t1')]);
   });
 
   /** Rails L (y 0) and N (y 440), horizontal, x 0…400. */
@@ -434,12 +434,12 @@ describe('delete heals the conductor (circuit diagrams)', () => {
     expect(pairs()).toEqual([]);
   });
 
-  it('leaves single-line diagrams alone', () => {
+  it('closes a single-line diagram up the same way', () => {
     vertical('sld');
     dropElement('fuse', [100, 100]);
     S().setSelection([newOf('fuse').id]);
     S().deleteSelection();
-    expect(pairs()).toEqual([]);
+    expect(pairs()).toEqual([pair('Q1.t2', 'Q2.t1')]);
   });
 
   it('undoes as one step', () => {
