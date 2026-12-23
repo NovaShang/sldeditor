@@ -190,6 +190,10 @@
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
 }
+/* One finger scrolls the lists; two never zoom the page (`useNoPageZoom`). */
+.ole-root[data-ole-no-page-zoom] {
+  touch-action: pan-x pan-y;
+}
 
 /* Editor-specific exposes the live canvas scale to children for stroke-width
    compensation. Also disables text selection on the diagram surface.

@@ -45,7 +45,7 @@ import { revealSoon } from '../canvas/reveal';
 import { useNotice } from '../hooks/use-notice';
 import { shortcut, useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
-import { touchKey } from '../i18n/touch-terms';
+import { touchKey, withoutKeys } from '../i18n/touch-terms';
 import { useCoarsePointer, usePhoneLandscape } from '../hooks/use-media-query';
 import { cn } from '../lib/utils';
 import { annotationKind, isCircuitDiagram } from '../model';
@@ -348,7 +348,7 @@ function ToolHint() {
   const cancelText = active === 'select' ? tk('mode.escSelect') : tk('mode.escOther');
   return (
     <div className="ole-glass pointer-events-none rounded-2xl border border-border px-3 py-1 text-center text-xs text-muted-foreground shadow-sm">
-      <span>{text}</span>
+      <span>{coarse ? withoutKeys(text) : text}</span>
       {cancelHint && <span> · {cancelText}</span>}
     </div>
   );

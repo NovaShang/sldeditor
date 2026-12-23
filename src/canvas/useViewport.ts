@@ -121,6 +121,18 @@ export function useViewport(
     let panStartTx = 0;
     let panStartTy = 0;
     let spaceDown = false;
+    /** The press now under way, or just over, belongs to the view. */
+    let viewPress = false;
+    let toolCursor = '';
+    const restoreCursor = () => {
+      // Unless the tool has changed meanwhile and brought its own.
+      if (/^grab/.test(host.style.cursor)) host.style.cursor = toolCursor;
+    };
+    const letGoOfSpace = () => {
+      if (!spaceDown) return;
+      spaceDown = false;
+      if (!panning) restoreCursor();
+    };
 
     // ---- Multi-touch pinch / two-finger pan -----------------------------
     // iPad/iPhone have no wheel events, so pinch-zoom + two-finger pan are
@@ -236,6 +248,8 @@ export function useViewport(
     };
     const onBlur = () => {
       ctrlDown = false;
+      // Let go of in another window: the next press is a press again.
+      letGoOfSpace();
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -268,8 +282,13 @@ export function useViewport(
       // Middle-click pan, or space-held + left-click pan.
       const isMiddle = e.button === 1;
       const isSpaceLeft = spaceDown && e.button === 0;
-      if (!isMiddle && !isSpaceLeft) return;
+      viewPress = isMiddle || isSpaceLeft;
+      if (!viewPress) return;
+      if (!spaceDown && !panning) toolCursor = host.style.cursor;
       e.preventDefault();
+      // This press is the view's alone: neither the tool in hand nor a grip
+      // under the pointer hears of it, and so not of its release either.
+      e.stopImmediatePropagation();
       panning = true;
       panPointerId = e.pointerId;
       panStartX = e.clientX;
@@ -289,8 +308,12 @@ export function useViewport(
       if (panning && e.pointerId === panPointerId) {
         panning = false;
         host.releasePointerCapture(e.pointerId);
-        host.style.cursor = spaceDown ? 'grab' : '';
+        if (spaceDown) host.style.cursor = 'grab';
+        else restoreCursor();
       }
+    };
+    const onClickCap = (e: MouseEvent) => {
+      if (viewPress) e.stopImmediatePropagation();
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -298,15 +321,13 @@ export function useViewport(
         // Don't hijack a space typed into a name or note.
         if (isTypingKeyEvent(e)) return;
         spaceDown = true;
+        if (!panning) toolCursor = host.style.cursor;
         host.style.cursor = 'grab';
         e.preventDefault();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        spaceDown = false;
-        if (!panning) host.style.cursor = '';
-      }
+      if (e.code === 'Space') letGoOfSpace();
     };
 
     host.addEventListener('wheel', onWheel, { passive: false });
@@ -315,7 +336,10 @@ export function useViewport(
     window.addEventListener('keydown', onCtrlKey, true);
     window.addEventListener('keyup', onCtrlKey, true);
     window.addEventListener('blur', onBlur);
-    host.addEventListener('pointerdown', onPointerDown);
+    // First of all listeners, before the tool's own on this same element.
+    host.addEventListener('pointerdown', onPointerDown, { capture: true });
+    host.addEventListener('click', onClickCap, { capture: true });
+    host.addEventListener('dblclick', onClickCap, { capture: true });
     host.addEventListener('pointermove', onPointerMove);
     host.addEventListener('pointerup', onPointerUp);
     host.addEventListener('pointercancel', onPointerUp);
@@ -341,7 +365,9 @@ export function useViewport(
       window.removeEventListener('keyup', onCtrlKey, true);
       window.removeEventListener('blur', onBlur);
       wheelRef.current = null;
-      host.removeEventListener('pointerdown', onPointerDown);
+      host.removeEventListener('pointerdown', onPointerDown, { capture: true });
+      host.removeEventListener('click', onClickCap, { capture: true });
+      host.removeEventListener('dblclick', onClickCap, { capture: true });
       host.removeEventListener('pointermove', onPointerMove);
       host.removeEventListener('pointerup', onPointerUp);
       host.removeEventListener('pointercancel', onPointerUp);

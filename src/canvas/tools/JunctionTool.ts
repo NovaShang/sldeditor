@@ -8,6 +8,7 @@
 
 import { useEditorStore } from '../../store';
 import { endOwner } from '../../store/group-move';
+import { releasedOffCanvas } from '../touch';
 import { elementUnder, resolveDragTarget, toWireTarget, worldTolAt } from '../wire-drag';
 import { publishWireTarget } from '../wire-target-bus';
 import type { Tool, ToolContext } from './types';
@@ -19,7 +20,22 @@ const landingAt = (e: PointerEvent, ctx: ToolContext) =>
     worldTolAt(ctx, e.clientX, e.clientY),
   );
 
-const clear = () => publishWireTarget(null);
+// A finger puts its point down on release (as in `PlaceTool`): the first one of
+// a pinch leaves nothing behind, and one that slides sees where it will land.
+let touchId: number | null = null;
+
+const drop = () => {
+  touchId = null;
+  publishWireTarget(null);
+};
+
+function put(e: PointerEvent, ctx: ToolContext): void {
+  const { spec } = landingAt(e, ctx);
+  const store = useEditorStore.getState();
+  if ('end' in spec) store.setSelection([endOwner(spec.end)]);
+  else if ('onWire' in spec) store.addJunction(spec.at, spec.onWire);
+  else store.addJunction(spec.junctionAt);
+}
 
 export const JunctionTool: Tool = {
   id: 'junction',
@@ -31,24 +47,29 @@ export const JunctionTool: Tool = {
   },
   onDeactivate(ctx) {
     ctx.hostEl.classList.remove('tool-wire');
-    clear();
+    drop();
   },
 
   onPointerMove(e, ctx) {
-    if (e.pointerType !== 'touch') publishWireTarget(toWireTarget(landingAt(e, ctx)));
+    if (e.pointerType !== 'touch' || e.pointerId === touchId) publishWireTarget(toWireTarget(landingAt(e, ctx)));
   },
-  onPointerLeave: clear,
-  onPointerCancel: clear,
+  onPointerUp(e, ctx) {
+    if (touchId === null || e.pointerId !== touchId) return;
+    drop();
+    if (!releasedOffCanvas(e, ctx)) put(e, ctx);
+  },
+  onPointerLeave: drop,
+  onPointerCancel: drop,
 
   onPointerDown(e, ctx) {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    const { spec } = landingAt(e, ctx);
-    const store = useEditorStore.getState();
-    if ('end' in spec) store.setSelection([endOwner(spec.end)]);
-    else if ('onWire' in spec) store.addJunction(spec.at, spec.onWire);
-    else store.addJunction(spec.junctionAt);
-    if (e.pointerType !== 'touch') publishWireTarget(toWireTarget(landingAt(e, ctx)));
+    if (e.pointerType === 'touch') {
+      touchId = e.pointerId;
+      return;
+    }
+    put(e, ctx);
+    publishWireTarget(toWireTarget(landingAt(e, ctx)));
   },
 };

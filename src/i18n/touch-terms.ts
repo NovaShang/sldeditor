@@ -29,6 +29,21 @@ const TOUCH_TERMS: Partial<Record<LocaleKey, LocaleKey>> = {
   'mode.escSelect': 'mode.escSelectTouch',
 };
 
+/** Texts whose parts name a key among other things. A finger has no Alt. */
+const SEPARATORS = /(\s*[·;；]\s*|(?<=[.。।])\s*)/;
+const KEYS = /⌥|⇧|⌘|⌫|(?:Alt|Shift|Umschalt|Mayús|Maj|Del|Entf|Suppr|Supr|Esc)(?![a-zà-ÿ])/;
+
+/** `text` without the parts that say what a key does. */
+export function withoutKeys(text: string): string {
+  const parts = text.split(SEPARATORS);
+  let out = '';
+  for (let i = 0; i < parts.length; i += 2) {
+    if (KEYS.test(parts[i])) continue;
+    out += (out && i ? parts[i - 1] : '') + parts[i];
+  }
+  return out.trim() || text;
+}
+
 /** The key to show for `key` when the primary pointer is (not) a finger. */
 export function touchKey(key: LocaleKey, coarse: boolean): LocaleKey {
   return (coarse && TOUCH_TERMS[key]) || key;

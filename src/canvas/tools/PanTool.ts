@@ -119,7 +119,9 @@ export const PanTool: Tool = {
     }
     // Defer pointer capture until the gesture actually moves so a quick tap
     // keeps its original target for the tap-select hit-test.
-    ctx.hostEl.style.cursor = 'grabbing';
+    // Not for a finger, which has no cursor: every shape inherits it, so the
+    // whole drawing is styled anew, and on a large one the view starts late.
+    if (!touch) ctx.hostEl.style.cursor = 'grabbing';
     e.preventDefault();
   },
 
@@ -176,7 +178,7 @@ export const PanTool: Tool = {
     if (ctx.hostEl.hasPointerCapture(e.pointerId)) {
       ctx.hostEl.releasePointerCapture(e.pointerId);
     }
-    ctx.hostEl.style.cursor = 'grab';
+    if (e.pointerType !== 'touch') ctx.hostEl.style.cursor = 'grab';
 
     if (pan.marquee === 'drawing') {
       const end = ctx.viewport.screenToSvg(e.clientX, e.clientY);

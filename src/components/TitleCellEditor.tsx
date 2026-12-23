@@ -121,9 +121,11 @@ function CellField({ sheet, index, total, field }: { sheet: Sheet; index: number
     const least = isCoarsePointer() ? MIN_FONT_TOUCH : MIN_FONT;
     const place = () => {
       const { tx, ty, scale } = api.getViewport();
-      const [w, h] = [Math.max(MIN_W, cell.w * scale), Math.max(MIN_H, Math.min(cell.h, 14 * k) * scale)];
-      const mid = ty + (cell.y + cell.h / 2) * scale;
       const width = root.clientWidth;
+      // Never wider than the canvas: a long text then scrolls in its field.
+      const w = Math.min(Math.max(MIN_W, cell.w * scale), width - 8);
+      const h = Math.max(MIN_H, Math.min(cell.h, 14 * k) * scale);
+      const mid = ty + (cell.y + cell.h / 2) * scale;
       const left = Math.max(4, Math.min(tx + cell.x * scale, width - w - 4));
       el.style.transform = `translate(${left}px, ${mid - h / 2}px)`;
       el.style.width = `${w}px`;

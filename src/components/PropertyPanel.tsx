@@ -76,6 +76,8 @@ import {
   useDraft,
 } from './property-fields';
 import { SizeRow } from './SizeRow';
+import { useCoarsePointer } from '../hooks/use-media-query';
+import { withoutKeys } from '../i18n/touch-terms';
 
 export function PropertyPanel() {
   const t = useT();
@@ -268,6 +270,7 @@ function updateBusEntry(id: BusId, patch: Partial<Bus>) {
 
 function AnnotationPanel({ annId }: { annId: AnnotationId }) {
   const t = useT();
+  const coarse = useCoarsePointer();
   const ann = useEditorStore((s) =>
     (s.diagram.annotations ?? []).find((a) => a.id === annId),
   );
@@ -332,7 +335,7 @@ function AnnotationPanel({ annId }: { annId: AnnotationId }) {
           />
           {r.type === 'enclosure' && (
             <div className="text-[10px] leading-snug text-muted-foreground">
-              {t('props.annEnclosureHint')}
+              {coarse ? withoutKeys(t('props.annEnclosureHint')) : t('props.annEnclosureHint')}
             </div>
           )}
         </div>

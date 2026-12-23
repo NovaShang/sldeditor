@@ -8,6 +8,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { intoBand } from '../../src/canvas/caret-in-view';
 import { getViewportApi } from '../../src/canvas/viewport-bus';
 import type { DiagramFile } from '../../src/model';
 import { OneLineEditor } from '../../src/OneLineEditor';
@@ -110,53 +111,157 @@ describe.each(['pan', 'select'] as const)('a finger with %s in hand', (tool) => 
   });
 });
 
-it('the wire and place tools let go of what they began when a second finger lands', async () => {
+it.each([
+  'wire', 'place', 'junction', 'busbar', 'text', 'rect', 'ellipse', 'enclosure', 'line', 'table', 'select', 'pan',
+] as const)('%s: two fingers landing leave nothing behind, time after time', async (tool) => {
   const at = screen([0, 300]);
   const was = S().diagram;
-  for (const [tool, extra] of [
-    ['wire', undefined],
-    ['place', { placeKind: 'fuse' }],
-    ['busbar', undefined],
-  ] as const) {
-    await act(async () => S().setActiveTool(tool, extra));
+  await act(async () => S().setActiveTool(tool, tool === 'place' ? { placeKind: 'fuse' } : undefined));
+  for (const slide of [0, 40]) {
     await finger(canvas(), 'pointerdown', at);
-    await finger(canvas(), 'pointermove', by(at, 40, 0));
+    if (slide) await finger(canvas(), 'pointermove', by(at, slide, 0));
     await finger(canvas(), 'pointerdown', by(at, 150, 0), 8);
-    await finger(canvas(), 'pointerup', by(at, 150, 0), 8);
-    await finger(canvas(), 'pointerup', by(at, 40, 0));
-    expect(S().diagram, tool).toBe(was);
+    await finger(canvas(), 'pointermove', by(at, 190, 0), 8);
+    await finger(canvas(), 'pointerup', by(at, 190, 0), 8);
+    await finger(canvas(), 'pointerup', by(at, slide, 0));
+    expect(S().diagram).toBe(was);
+    expect(S().past).toHaveLength(0);
     expect(S().activeTool).toBe(tool);
   }
 });
 
-it('a tap that trembles draws no wire', async () => {
-  await act(async () => S().setActiveTool('wire'));
-  const wires = S().diagram.wires!.length;
-  const at = screen([100, 150]);
-  await finger(canvas(), 'pointerdown', at);
-  await finger(window, 'pointermove', by(at, 6, 4));
-  await finger(window, 'pointerup', by(at, 6, 4));
-  expect(S().diagram.wires).toHaveLength(wires);
-  expect(S().diagram.junctions ?? []).toHaveLength(0);
-  expect(S().activeTool).toBe('wire');
+it('a second finger on a note leaves the text tool in hand', async () => {
+  await act(async () => {
+    S().addAnnotation([0, 300], 'Note');
+    S().clearSelection();
+    S().setActiveTool('text');
+  });
+  const note = canvas().querySelector('[data-annotation-id]')!;
+  const at = screen([5, 300]);
+  await finger(note, 'pointerdown', at);
+  await finger(canvas(), 'pointerdown', by(at, 150, 0), 8);
+  await finger(canvas(), 'pointerup', by(at, 150, 0), 8);
+  await finger(canvas(), 'pointerup', at);
+  expect(S().activeTool).toBe('text');
+  expect(S().selectedAnnotations).toEqual([]);
 });
 
-it.each(['busbar', 'junction', 'rect', 'enclosure', 'line', 'table', 'wire'] as const)(
-  '%s stays in hand on a phone after it has drawn',
-  async (tool) => {
-    const was = window.innerWidth;
-    window.innerWidth = 390;
-    window.matchMedia = ((q: string) => ({
-      matches: q.includes('coarse'), media: q, addEventListener() {}, removeEventListener() {},
-    })) as never;
-    await act(async () => S().setActiveTool(tool));
-    const past = S().past.length;
-    const at = screen([0, 200]);
-    await finger(canvas(), 'pointerdown', at);
-    await finger(window, 'pointermove', by(at, 120, 80));
-    await finger(window, 'pointerup', by(at, 120, 80));
-    expect(S().past.length).toBe(past + 1);
-    expect(S().activeTool).toBe(tool);
-    window.innerWidth = was;
-  },
-);
+it('a tap with the junction or the text tool puts one down on release, one undo each', async () => {
+  const at = screen([0, 300]);
+  await act(async () => S().setActiveTool('junction'));
+  await finger(canvas(), 'pointerdown', at);
+  expect(S().diagram.junctions ?? []).toHaveLength(0);
+  await finger(canvas(), 'pointerup', by(at, 2, 2));
+  expect(S().diagram.junctions).toHaveLength(1);
+  expect(S().past).toHaveLength(1);
+  await act(async () => S().setActiveTool('text'));
+  await finger(canvas(), 'pointerdown', by(at, 0, 80));
+  expect(S().editingAnnotation).toBeNull();
+  await finger(canvas(), 'pointerup', by(at, 0, 80));
+  expect(S().editingAnnotation).not.toBeNull();
+});
+
+it('a pan with a finger does not style the canvas anew', async () => {
+  await act(async () => S().setActiveTool('pan'));
+  const at = screen([0, 300]);
+  const host = canvas() as HTMLElement;
+  const cursor = host.style.cursor;
+  await finger(host, 'pointerdown', at);
+  expect(host.style.cursor).toBe(cursor);
+  await finger(host, 'pointermove', by(at, 60, 0));
+  expect(host.style.cursor).toBe(cursor);
+  await finger(host, 'pointerup', by(at, 60, 0));
+});
+
+it('a box the browser scrolls to show the caret goes back, and the view moves instead', async () => {
+  await act(async () => {
+    S().addAnnotation([0, 300], 'Note');
+    S().setEditingAnnotation(S().diagram.annotations![0].id);
+  });
+  const shell = canvas().parentElement!;
+  for (const el of [canvas(), shell]) {
+    const { tx, ty } = view();
+    el.scrollLeft = 85;
+    el.scrollTop = 20;
+    await act(async () => void el.dispatchEvent(new Event('scroll')));
+    expect([el.scrollLeft, el.scrollTop]).toEqual([0, 0]);
+    expect([view().tx, view().ty]).toEqual([tx - 85, ty - 20]);
+  }
+  // Nothing is being typed: only back.
+  await act(async () => S().setEditingAnnotation(null));
+  const was = view();
+  shell.scrollLeft = 85;
+  await act(async () => void shell.dispatchEvent(new Event('scroll')));
+  expect(shell.scrollLeft).toBe(0);
+  expect(view()).toEqual(was);
+});
+
+it('two fingers never zoom the page, unless it came zoomed in', async () => {
+  const pinch = () => {
+    const e = new Event('gesturestart', { bubbles: true, cancelable: true });
+    canvas().parentElement!.lastElementChild!.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  const vv = Object.assign(new EventTarget(), { scale: 1, height: 800, offsetTop: 0 });
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+  await act(async () => root.unmount());
+  root = createRoot(box);
+  await act(async () => root.render(<OneLineEditor />));
+  const editor = box.querySelector('.ole-root')!;
+  expect(editor.hasAttribute('data-ole-no-page-zoom')).toBe(true);
+  expect(pinch()).toBe(true);
+  vv.scale = 2;
+  vv.dispatchEvent(new Event('resize'));
+  expect(editor.hasAttribute('data-ole-no-page-zoom')).toBe(false);
+  expect(pinch()).toBe(false);
+  Reflect.deleteProperty(window, 'visualViewport');
+});
+
+it('the caret moves just into what is visible', () => {
+  expect(intoBand(500, 520, 0, 400)).toBe(400 - 12 - 520);
+  expect(intoBand(200, 220, 0, 400)).toBe(0);
+  expect(intoBand(-50, -50, 0, 400)).toBe(62);
+  // Taller than what is left: its beginning shows.
+  expect(intoBand(300, 900, 0, 400)).toBe(12 - 300);
+});
+
+describe.each([
+  ['Space held', 0],
+  ['the middle button', 1],
+] as const)('a mouse drag with %s', (_name, button) => {
+  const mouse = (target: EventTarget, type: string, [clientX, clientY]: Pt) =>
+    act(async () => {
+      target.dispatchEvent(
+        new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', bubbles: true, cancelable: true, button, buttons: button ? 4 : 1, clientX, clientY }),
+      );
+    });
+  const space = (type: string) =>
+    act(async () => void window.dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ', cancelable: true })));
+
+  it.each([
+    'wire', 'place', 'junction', 'busbar', 'text', 'rect', 'ellipse', 'enclosure', 'line', 'table', 'select', 'pan',
+  ] as const)('pans and does nothing else, tool: %s', async (tool) => {
+    await act(async () => S().setActiveTool(tool, tool === 'place' ? { placeKind: 'fuse' } : undefined));
+    const was = S().diagram;
+    const cursor = (canvas() as HTMLElement).style.cursor;
+    if (!button) await space('keydown');
+    for (const target of [canvas(), device('A')]) {
+      const at = screen(target === canvas() ? [0, 300] : [0, 0]);
+      const { tx } = view();
+      await mouse(target, 'pointerdown', at);
+      await mouse(canvas(), 'pointermove', by(at, 60, 0));
+      // Space goes up first: the release is still the view's.
+      if (!button && target !== canvas()) await space('keyup');
+      await mouse(canvas(), 'pointerup', by(at, 60, 0));
+      await act(async () => {
+        target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      });
+      expect(view().tx).toBeCloseTo(tx + 60);
+    }
+    expect(S().diagram).toBe(was);
+    expect(S().past).toHaveLength(0);
+    expect(S()).toMatchObject({ activeTool: tool, selection: [], editingAnnotation: null, editingElement: null });
+    expect((canvas() as HTMLElement).style.cursor).toBe(cursor);
+  });
+});

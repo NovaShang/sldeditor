@@ -9,6 +9,7 @@ import { applyTheme, type Theme } from './hooks/use-theme';
 import { useHostActions, type HealthEvent, type HostMenuItem } from './hooks/use-host-actions';
 import { usePrintDrawing } from './hooks/use-print-drawing';
 import { useToolUseReporter, type ToolUseEvent } from './hooks/use-tool-use';
+import { useNoPageZoom } from './hooks/use-no-page-zoom';
 
 export interface OneLineEditorProps {
   className?: string;
@@ -173,6 +174,7 @@ export function OneLineEditor({
   }, []);
 
   useKeyboardShortcuts();
+  useNoPageZoom(rootRef);
 
   return (
     <div ref={rootRef} className={`ole-root ${className ?? 'h-full w-full'}`}>

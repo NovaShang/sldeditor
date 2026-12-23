@@ -284,7 +284,7 @@ export function trackGrip(
       if (!isDragging()) return;
       if (before === null) {
         before = host.style.cursor;
-        host.style.cursor = cursor;
+        if (e.pointerType !== 'touch') host.style.cursor = cursor;
       }
       handlers.move(e);
     },
