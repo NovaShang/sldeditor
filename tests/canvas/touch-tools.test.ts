@@ -321,3 +321,32 @@ it('on an overview, where the pins are hidden, a press beside one is not a wire'
   finger('pan', [x + 3, y + 5], pin('B.t1'), bodies.get('A'));
   expect(wires()).toEqual([]);
 });
+
+describe('a rail of a circuit diagram', () => {
+  const rail = () => S().diagram.buses![0].layout!.at;
+  beforeEach(() => {
+    S().setDiagram({
+      version: '1',
+      meta: { diagramType: 'circuit' },
+      elements: [],
+      buses: [{ id: 'L', name: 'L1', layout: { at: [0, 0], span: 400 } }],
+      wires: [],
+    } as never);
+  });
+  const bar = () => {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('data-element-id', 'L');
+    return g;
+  };
+  it.each([0, 90])('selected, it moves with the finger, %i beside its middle', (x) => {
+    S().setSelection(['L']);
+    drag(SelectTool, [x, 0], [x, 60], bar());
+    expect(rail()).toEqual([0, 60]);
+    expect(S().diagram.wires ?? []).toEqual([]);
+  });
+  it('gives a branch to the mouse', () => {
+    S().setSelection(['L']);
+    drag(SelectTool, [90, 0], [90, 60], bar(), 'mouse');
+    expect(rail()).toEqual([0, 0]);
+  });
+});

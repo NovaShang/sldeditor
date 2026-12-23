@@ -572,8 +572,10 @@ export const SelectTool: Tool = {
 
     // Circuit diagrams: a drag from a supply rail pulls a branch out at the
     // pressed point (a click without moving selects the rail). The grip in the
-    // middle of a selected rail moves it.
+    // middle of a selected rail moves it. A finger holds only what is selected,
+    // and that moves: its branches come from the wire tool.
     if (
+      !touch &&
       !e.shiftKey &&
       store.internal.buses.has(id) &&
       isCircuitDiagram(store.diagram) &&
