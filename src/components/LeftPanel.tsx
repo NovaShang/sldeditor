@@ -54,6 +54,8 @@ function BottomLeft({ open, setOpen }: { open: boolean; setOpen: (open: boolean)
         insetInlineStart: 'calc(0.75rem + var(--ole-edge-start))',
         maxHeight: 'calc(100% - 1.5rem)',
       }}
+      // Open, it is a panel at the side: Fit view keeps clear of it.
+      data-ole-occludes={open ? '' : undefined}
     >
       {open ? (
         <OutlinePanel onClose={() => setOpen(false)} />

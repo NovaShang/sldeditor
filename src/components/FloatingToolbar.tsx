@@ -52,7 +52,10 @@ import { annotationKind, isCircuitDiagram } from '../model';
 import { soleSelectedAnnotation, useEditorStore, type ToolId } from '../store';
 import { finishDrawingOnPhone } from '../canvas/touch';
 import { TouchToolStrip, TouchUndo } from './TouchToolStrip';
-import { ViewMenuButton } from './ViewToolbar';
+import { usePhoneInspector, useInspectorWaits } from './inspector-sheet';
+import { useInspectorSubject } from './inspector-subject';
+import { InspectorPeek } from './InspectorPeek';
+import { TouchFit, ViewMenuButton } from './ViewToolbar';
 
 interface ToolDef {
   id: string;
@@ -263,7 +266,7 @@ function ToolHint() {
   // Editing an annotation overrides the tool hint: say which keys finish it.
   if (editingAnnotation) {
     return (
-      <div className="ole-glass pointer-events-none flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground shadow-sm">
+      <div className="ole-glass pointer-events-none rounded-2xl border border-border px-3 py-1 text-center text-xs text-muted-foreground shadow-sm">
         <span>{tk(editingCell ? 'mode.cellEditing' : 'mode.annEditing')}</span>
       </div>
     );
@@ -342,9 +345,9 @@ function ToolHint() {
   // so only Esc clears the selection. In drawing tools right-click also cancels.
   const cancelText = active === 'select' ? tk('mode.escSelect') : tk('mode.escOther');
   return (
-    <div className="ole-glass pointer-events-none flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground shadow-sm">
+    <div className="ole-glass pointer-events-none rounded-2xl border border-border px-3 py-1 text-center text-xs text-muted-foreground shadow-sm">
       <span>{text}</span>
-      {cancelHint && <span className="text-muted-foreground/70">· {cancelText}</span>}
+      {cancelHint && <span className="text-muted-foreground/70"> · {cancelText}</span>}
     </div>
   );
 }
@@ -415,10 +418,14 @@ export function FloatingToolbar() {
   // bar doesn't jump) — you see the hint at rest, the tooltip on hover.
   const [barHover, setBarHover] = useState(false);
 
+  const bottom = '0.75rem + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px)';
+
   // Only the bar itself takes the pointer. The column around it (the hint
   // pill, the gap, the width the hint adds beside the bar) sits over the
   // canvas, and a wire dragged onto a pin underneath must land on the pin.
   return (
+    <>
+    {!notice && showHint && !strip && <HintLine bottom={bottom} hidden={barHover} library={active === 'place'} />}
     <div
       // Hosts key "fold my floating buttons into ⋯" on this (see
       // `OneLineEditorProps.menuItems`).
@@ -437,7 +444,7 @@ export function FloatingToolbar() {
         center == null && !landscape && 'start-1/2',
       )}
       style={{
-        bottom: 'calc(0.75rem + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px))',
+        bottom: `calc(${bottom})`,
         insetInlineStart: landscape
           ? 'calc(0.75rem + var(--ole-edge-start))'
           : center == null
@@ -445,7 +452,7 @@ export function FloatingToolbar() {
             : center,
       }}
     >
-      {notice ? (
+      {notice && (
         // A result notice wins over the tool hint, at every width.
         <div
           role="status"
@@ -456,32 +463,8 @@ export function FloatingToolbar() {
         >
           {notice}
         </div>
-      ) : (
-        showHint &&
-        !strip && (
-          <div
-            className={cn(
-              'pointer-events-none transition-opacity duration-150',
-              barHover && 'opacity-0',
-            )}
-          >
-            <ToolHint />
-          </div>
-        )
       )}
-      {!landscape && coarse && (strip || unifiedBar) && (
-        // `w-0 min-w-full`: as wide as the bar, never the reason it is wider.
-        <div
-          className={cn(
-            'flex items-end justify-end gap-1.5',
-            unifiedBar ? 'w-0 min-w-full' : 'max-w-sm',
-          )}
-        >
-          {strip && <TouchToolStrip picker={picker} unified={unifiedBar} />}
-          {/* On a phone the strip needs Redo's room; More has it too. */}
-          {unifiedBar && <TouchUndo redo={!strip || !picker} />}
-        </div>
-      )}
+      {!landscape && <BarLine strip={strip} picker={picker} unified={unifiedBar} />}
       <DenseSlotContext.Provider value={{ button: dense.button, labels: dense.labels }}>
       <div
         ref={barRef}
@@ -570,16 +553,95 @@ export function FloatingToolbar() {
             )}
           </>
         )}
-        {unifiedBar && <ViewMenuButton stacked />}
+        {unifiedBar && <ViewMenuButton />}
       </div>
       </DenseSlotContext.Provider>
       {/* On a phone's side height is what is short: beside the bar, not above. */}
-      {landscape && <TouchUndo redo={false} />}
-      {landscape && strip && (
-        <div className="flex w-60 max-w-[calc(100vw-1.5rem)]">
-          <TouchToolStrip picker={picker} unified />
-        </div>
+      {landscape && <BarLine strip={strip} picker={picker} unified beside />}
+    </div>
+    </>
+  );
+}
+
+/**
+ * The line that goes with the phone's bar, above it or, with a phone on its
+ * side, `beside` it: what a finger does while a drawing tool is in hand, else
+ * what is selected (its fields unfold from there), else Fit view. Undo is
+ * always at its end, or next to the bar.
+ */
+function BarLine({
+  strip,
+  picker,
+  unified,
+  beside = false,
+}: {
+  strip: boolean;
+  picker: boolean;
+  unified: boolean;
+  beside?: boolean;
+}) {
+  const coarse = useCoarsePointer();
+  const subject = useInspectorSubject();
+  const phoneInspector = usePhoneInspector();
+  const waits = useInspectorWaits();
+  const unfolded = usePanels((s) => s.inspectorOpen);
+  const line = strip ? (
+    <TouchToolStrip picker={picker} unified={unified} />
+  ) : subject && phoneInspector && !waits && !unfolded ? (
+    <InspectorPeek subject={subject} />
+  ) : null;
+  const touchBar = coarse && unified;
+  if (beside) {
+    return (
+      <>
+        <TouchUndo redo={false} />
+        {line ? <div className="flex w-60 max-w-[calc(100vw-1.5rem)]">{line}</div> : <TouchFit />}
+      </>
+    );
+  }
+  if (!line && !touchBar) return null;
+  return (
+    // `w-0 min-w-full`: as wide as the bar, never the reason it is wider.
+    <div className={cn('flex items-end gap-1.5', unified ? 'w-0 min-w-full' : 'w-96 max-w-full')}>
+      {line ?? (
+        <>
+          <TouchFit />
+          <span className="flex-1" />
+        </>
       )}
+      {/* On a phone the line needs Redo's room; More has it too. */}
+      {touchBar && <TouchUndo redo={!line || !picker} />}
+    </div>
+  );
+}
+
+/** What the open panels along the edges take of the hint's line, px. */
+const LIBRARY_ROOM = 296;
+const OUTLINE_ROOM = 264;
+const CHECKS_ROOM = 336;
+
+/**
+ * The hint's line, above the toolbar: in the middle of what the library, the
+ * outline and the checks leave free, never underneath one of them.
+ */
+function HintLine({ bottom, hidden, library }: { bottom: string; hidden: boolean; library: boolean }) {
+  const outline = usePanels((s) => s.outlineOpen);
+  const checks = usePanels((s) => s.healthOpen);
+  const start = library ? LIBRARY_ROOM : outline ? OUTLINE_ROOM : 0;
+  return (
+    <div
+      data-ole-bottom-chrome="hint"
+      className={cn(
+        'pointer-events-none absolute z-20 flex justify-center transition-opacity duration-150',
+        hidden && 'opacity-0',
+      )}
+      style={{
+        bottom: `calc(${bottom} + 3.5rem)`,
+        insetInlineStart: `calc(0.75rem + var(--ole-edge-start) + ${start}px)`,
+        insetInlineEnd: `calc(0.75rem + var(--ole-edge-end) + ${checks ? CHECKS_ROOM : 0}px)`,
+      }}
+    >
+      <ToolHint />
     </div>
   );
 }

@@ -16,7 +16,7 @@ import type { WireEndSpec } from '../store';
 import { endOwner } from '../store/group-move';
 import type { InternalModel } from '../compiler';
 import { roleOfPin, type TerminalRef, type Wire, type WireEnd } from '../model';
-import { hitAnnotation, hitElement, hitElementLabel, hitTerminal, hitWire } from './hit-test';
+import { hitElement, hitTerminal, hitWire } from './hit-test';
 import { resolveWireTarget } from './resolve-wire-target';
 import type { ToolContext } from './tools/types';
 import type { WireTarget } from './wire-target-bus';
@@ -62,63 +62,9 @@ export function screenTolerances(): { tap: number; pin: number } {
     : { tap: SCREEN_TAP_TOL, pin: SCREEN_PIN_TOL };
 }
 
-/** Below this zoom pin dots are hidden on touch (`data-overview`): they would
- *  be larger than the symbols they belong to. */
+/** Below this zoom the canvas is an overview (`data-overview`): on touch pin
+ *  dots shrink or go, they would be larger than the symbols they belong to. */
 export const PIN_DOT_MIN_SCALE = 0.5;
-/** Reach of a finger press onto a pin of the device it hit, screen px. */
-const TOUCH_PIN_REACH = 22;
-/** …and onto a pin it just missed on empty canvas (never over 8 world units,
- *  or a zoomed-out drawing would leave nowhere to pan from). */
-const TOUCH_PIN_MISS = 14;
-const TOUCH_PIN_MISS_WORLD = 8;
-
-/**
- * The pin a finger pressed, for tools where a press on a device otherwise
- * moves it: a drag from here draws a wire. A direct hit on the dot counts, and
- * so does a press on the device's outer part near a pin: within reach, and
- * closer to the pin than halfway to the device's centre, so the middle always
- * moves the device. Only pins that show their dot count.
- */
-export function touchPinAt(
-  target: EventTarget | null,
-  client: readonly [number, number],
-  ctx: ToolContext,
-): TerminalRef | null {
-  if (!(target instanceof Element)) return null;
-  const direct = target.closest('[data-terminal-id]')?.getAttribute('data-terminal-id');
-  if (direct) return direct as TerminalRef;
-  if (hitAnnotation(target) || hitElementLabel(target) || hitWire(target)) return null;
-  // Grips and markers draw on top of a selected device.
-  if (target.closest('[class*="-handle"], .ole-health-marker')) return null;
-  const { internal, selection } = useEditorStore.getState();
-  const { scale } = ctx.viewport.getViewport();
-  const cursor = ctx.viewport.screenToSvg(client[0], client[1]);
-  const body = hitElement(target);
-  let centre: [number, number] | null = null;
-  if (body) {
-    const r = target.closest('[data-element-id]')!.getBoundingClientRect();
-    centre = ctx.viewport.screenToSvg(r.left + r.width / 2, r.top + r.height / 2);
-  }
-  let best: TerminalRef | null = null;
-  let bestD = Infinity;
-  for (const t of internal.terminals.values()) {
-    if (body && t.elementId !== body) continue;
-    if (scale < PIN_DOT_MIN_SCALE && !selection.includes(t.elementId)) continue;
-    const d = Math.hypot(t.world[0] - cursor[0], t.world[1] - cursor[1]);
-    const reach = centre
-      ? Math.min(
-          TOUCH_PIN_REACH / scale,
-          Math.hypot(t.world[0] - centre[0], t.world[1] - centre[1]) / 2,
-        )
-      : Math.min(TOUCH_PIN_MISS / scale, TOUCH_PIN_MISS_WORLD);
-    if (d <= reach && d < bestD) {
-      bestD = d;
-      best = t.ref;
-    }
-  }
-  return best;
-}
-
 /** Reach of the mouse beside a pin's dot, screen px. */
 const MOUSE_PIN_REACH = 8;
 

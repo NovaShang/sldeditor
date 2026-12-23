@@ -1,6 +1,6 @@
 /**
- * The inspector on a phone: a bottom sheet with a collapse toggle and a close
- * button, not the floating column; on a desktop-width editor, unchanged.
+ * The inspector on a phone: one line above the bottom bar, opened into a
+ * bottom sheet, not the floating column; on a desktop-width editor, unchanged.
  *
  * @vitest-environment jsdom
  */
@@ -33,9 +33,9 @@ vi.hoisted(() => {
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ContextMenuHost } from '../../src/components/ContextMenu';
-import { dispatchSyntheticPointerCancel } from '../../src/canvas/synthetic-pointer-cancel';
 import { RightPanel } from '../../src/components/RightPanel';
-import { getInspectorSheetTop } from '../../src/components/inspector-sheet';
+import { FloatingToolbar } from '../../src/components/FloatingToolbar';
+import { usePanels } from '../../src/hooks/use-panels';
 import { TierContext, type Tier } from '../../src/hooks/editor-tier';
 import { useLocale } from '../../src/i18n';
 import { useEditorStore } from '../../src/store';
@@ -64,6 +64,7 @@ beforeEach(() => {
     elements: [{ id: 'Q1', kind: 'breaker', name: 'Q1' }],
   });
   st().setSelection(['Q1']);
+  usePanels.getState().setInspectorOpen(false);
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -79,6 +80,7 @@ function render(tier: Tier) {
     root.render(
       <TierContext.Provider value={tier}>
         <ContextMenuHost>
+          <FloatingToolbar />
           <RightPanel />
         </ContextMenuHost>
       </TierContext.Provider>,
@@ -87,52 +89,67 @@ function render(tier: Tier) {
 }
 
 describe('inspector on a phone', () => {
-  it('is a bottom sheet with collapse and close', () => {
+  const byLabel = (label: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+
+  it('is one line first, a sheet on demand, and folds back', () => {
     coarse = true;
     render('mini');
-    const sheet = host.querySelector('.ole-inspector-sheet');
-    expect(sheet).not.toBeNull();
-    expect(getInspectorSheetTop()).not.toBeNull();
-    const toggle = host.querySelector<HTMLButtonElement>('button[aria-label="Collapse properties"]')!;
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    act(() => toggle.click());
-    const expand = host.querySelector<HTMLButtonElement>('button[aria-label="Expand properties"]')!;
-    expect(expand.getAttribute('aria-expanded')).toBe('false');
-    // Collapsed hides the fields but keeps them mounted: a half-typed value
-    // is not committed by a collapse.
-    expect(host.querySelector('.ole-inspector-sheet-body')!.hasAttribute('hidden')).toBe(true);
-    expect(host.querySelector('.ole-inspector-sheet-body input')).not.toBeNull();
-    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
+    const line = () => host.querySelector('.ole-inspector-peek');
+    const sheet = () => host.querySelector('.ole-inspector-sheet');
+    expect(line()!.textContent).toContain('Q1');
+    expect(sheet()).toBeNull();
+    act(() => line()!.querySelector('button')!.click());
+    expect(sheet()).not.toBeNull();
+    expect(line()).toBeNull();
+    act(() => byLabel('Collapse properties').click());
+    expect(sheet()).toBeNull();
+    expect(line()).not.toBeNull();
+    expect(st().selection).toEqual(['Q1']);
+    act(() => byLabel('Close').click());
     expect(st().selection).toEqual([]);
-    expect(host.querySelector('.ole-inspector-sheet')).toBeNull();
-    expect(getInspectorSheetTop()).toBeNull();
+    expect(line()).toBeNull();
   });
 
-  it('opens when the press that selected is over, and an open one stays', () => {
+  it('keeps what was typed when it is folded', () => {
     coarse = true;
-    act(() => st().clearSelection());
     render('mini');
-    const finger = (type: string, pointerId: number) =>
-      host.dispatchEvent(new PointerEvent(type, { pointerId, bubbles: true }));
-    const up = () => finger('pointerup', 3);
-    const press = (ids: string[]) => {
-      finger('pointerdown', 3);
-      st().setSelection(ids);
-    };
-    act(() => press(['Q1']));
-    expect(host.querySelector('.ole-inspector-sheet')).toBeNull();
-    // A second finger stops the drag; both are still down.
+    act(() => host.querySelector<HTMLElement>('.ole-inspector-peek button')!.click());
+    const field = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+      '.ole-inspector-sheet :is(input, textarea)',
+    )!;
+    const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
     act(() => {
-      finger('pointerdown', 4);
-      dispatchSyntheticPointerCancel(host, 3);
+      field.focus();
+      Object.getOwnPropertyDescriptor(proto.prototype, 'value')!.set!.call(field, 'Q9');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    act(() => void finger('pointerup', 4));
+    act(() => byLabel('Collapse properties').click());
+    expect(st().diagram.elements[0].name).toBe('Q9');
+  });
+
+  it('pulled down, the sheet folds; a little way, it stays', () => {
+    coarse = true;
+    render('mini');
+    act(() => host.querySelector<HTMLElement>('.ole-inspector-peek button')!.click());
+    const sheet = host.querySelector<HTMLElement>('.ole-inspector-sheet')!;
+    Object.defineProperty(sheet, 'offsetHeight', { value: 400 });
+    const pull = (dy: number) => {
+      const grip = host.querySelector('.ole-sheet-grip')!;
+      const send = (type: string, y: number, at: number) => {
+        const e = new PointerEvent(type, { pointerId: 5, clientY: y, bubbles: true });
+        Object.defineProperty(e, 'timeStamp', { value: at });
+        act(() => void grip.dispatchEvent(e));
+      };
+      send('pointerdown', 450, 0);
+      send('pointermove', 450 + dy, 400);
+      send('pointerup', 450 + dy, 600);
+    };
+    pull(30);
+    expect(host.querySelector('.ole-inspector-sheet')).not.toBeNull();
+    pull(260);
     expect(host.querySelector('.ole-inspector-sheet')).toBeNull();
-    act(() => void up());
-    expect(host.querySelector('.ole-inspector-sheet')).not.toBeNull();
-    act(() => press(['Q1']));
-    expect(host.querySelector('.ole-inspector-sheet')).not.toBeNull();
-    act(() => void up());
+    expect(host.querySelector('.ole-inspector-peek')).not.toBeNull();
   });
 
   it('stays the floating column on a desktop-width editor', () => {

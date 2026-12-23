@@ -5,7 +5,7 @@
  * the place state and the popover stay in lockstep.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import {
   CATEGORY_ORDER,
@@ -112,6 +112,14 @@ function writePaletteCollapsed(s: Set<string>) {
   }
 }
 
+/** The kinds picked last, latest first. A phone's list closes after every pick,
+ *  and most drawings go back and forth between a few symbols. */
+const RECENT_MAX = 4;
+let recent: string[] = [];
+function noteRecent(id: string): void {
+  recent = [id, ...recent.filter((k) => k !== id)].slice(0, RECENT_MAX);
+}
+
 export function LibraryPopover() {
   const t = useT();
   const open = useEditorStore((s) => s.activeTool === 'place');
@@ -137,9 +145,11 @@ export function LibraryPopover() {
   // at bottom-3, so reserved bottom space = 40vh + 12px (anchor) + 8px (gap).
   const BOTTOM_INSET = outlineOpen
     ? 'calc(40vh + 20px)'
-    : coarse && barAtLeast(mode, 'dense')
-      ? '120px' // …and the touch strip above that bar
-      : '68px';
+    : !barAtLeast(mode, 'dense')
+      ? '68px'
+      : coarse
+        ? '130px' // …the taller bar of a narrow editor and the strip above it
+        : '78px';
   const maxHeight = sheet
     ? undefined
     : `calc(100vh - ${TOP_INSET}px - ${BOTTOM_INSET})`;
@@ -167,6 +177,7 @@ export function LibraryPopover() {
     <div
       className={sheet ? 'absolute z-20' : 'absolute start-3 z-20'}
       style={wrapperStyle}
+      data-ole-occludes={sheet ? undefined : ''}
       role="dialog"
       aria-label={t('library.title')}
     >
@@ -240,6 +251,13 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
   const filteredByCat = search ? search.byCat : paletteByCat;
   const categories = search ? search.order : browseCategories;
 
+  // Read when the list opens: it is gone again before it could change.
+  const [lately] = useState(() => (sheet ? recent : []));
+  const recentEntries = lately.flatMap((id) => {
+    const entry = library.get(id);
+    return entry && entryFitsDiagramType(entry, diagramType) ? [entry] : [];
+  });
+
   const noMatch =
     isSearching && Object.values(filteredByCat).every((e) => !e?.length);
 
@@ -272,6 +290,18 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
       </div>
       <div className="flex-1 overflow-y-auto px-2 pb-2">
         {search && !noMatch && <OtherTypeMatches query={query} here={search.all} />}
+        {!isSearching && recentEntries.length > 0 && (
+          <section className="mb-2">
+            <h3 className="flex min-h-9 items-center px-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              {t('library.recent')}
+            </h3>
+            <ul className="space-y-px">
+              {recentEntries.map((entry) => (
+                <ElementRow key={entry.id} entry={entry} />
+              ))}
+            </ul>
+          </section>
+        )}
         {noMatch ? (
           <>
             <p className="px-3 py-6 text-center text-xs text-muted-foreground">
@@ -313,7 +343,7 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
                 </summary>
                 <ul className="mt-0.5 space-y-px">
                   {entries.map((entry) => (
-                    <ElementRow key={entry.id} entry={entry} sheet={sheet} />
+                    <ElementRow key={entry.id} entry={entry} />
                   ))}
                 </ul>
               </details>
@@ -358,13 +388,7 @@ function SearchBox({
   );
 }
 
-function ElementRow({
-  entry,
-  sheet,
-}: {
-  entry: LibraryEntry;
-  sheet: boolean;
-}) {
+function ElementRow({ entry }: { entry: LibraryEntry }) {
   const t = useT();
   const libT = useLibT();
   const name = libT(`${entry.id}.name`, entry.name);
@@ -374,21 +398,6 @@ function ElementRow({
   const armed = useEditorStore(
     (s) => s.activeTool === 'place' && s.placeKind === entry.id,
   );
-  // When a phone re-opens the library to change the symbol, highlight the most
-  // recently placed kind and scroll it into view — keeps "drop another of
-  // the same" cheap without forcing the user to re-find it in the list.
-  const recent = useEditorStore(
-    (s) =>
-      sheet &&
-      s.activeTool === 'place' &&
-      s.placeKind == null &&
-      s.lastPlaceKind === entry.id,
-  );
-  const ref = useRef<HTMLLIElement | null>(null);
-  useEffect(() => {
-    if (recent) ref.current?.scrollIntoView({ block: 'nearest' });
-  }, [recent]);
-
   const onDragStart = (e: React.DragEvent<HTMLLIElement>) => {
     e.dataTransfer.effectAllowed = 'copy';
     e.dataTransfer.setData('application/x-oneline-kind', entry.id);
@@ -418,17 +427,15 @@ function ElementRow({
 
   return (
     <li
-      ref={ref}
       className={`group flex cursor-grab items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-accent active:cursor-grabbing ${
-        armed
-          ? 'bg-accent ring-1 ring-[var(--selection)]/60'
-          : recent
-            ? 'ring-1 ring-[var(--selection)]/30'
-            : ''
+        armed ? 'bg-accent ring-1 ring-[var(--selection)]/60' : ''
       }`}
       draggable
       onDragStart={onDragStart}
-      onClick={() => setTool('place', { placeKind: entry.id })}
+      onClick={() => {
+        noteRecent(entry.id);
+        setTool('place', { placeKind: entry.id });
+      }}
       data-kind={entry.id}
       title={description ? `${name} — ${description}` : `${name} — ${t('library.itemHint')}`}
     >

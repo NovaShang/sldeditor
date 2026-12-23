@@ -113,11 +113,11 @@ describe('Rail tool on a circuit diagram', () => {
   it('wire and place hints say rail, not bus', async () => {
     await mount(doc(true), <FloatingToolbar />);
     await act(async () => useEditorStore.getState().setActiveTool('place', { placeKind: 'fuse' }));
-    expect(container.textContent).toContain('drag from a terminal / rail');
+    expect(container.textContent).toContain('drag from a pin or rail');
     await act(async () => useEditorStore.getState().setActiveTool('select'));
     await mount(doc(false), <FloatingToolbar />);
     await act(async () => useEditorStore.getState().setActiveTool('place', { placeKind: 'fuse' }));
-    expect(container.textContent).toContain('drag from a terminal / bus');
+    expect(container.textContent).toContain('drag from a pin or bus');
   });
 });
 

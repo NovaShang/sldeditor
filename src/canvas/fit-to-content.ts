@@ -21,6 +21,8 @@ const FIT_PADDING_PX = 60;
 const PHONE_SIDE_PADDING_PX = 16;
 /** Clearance kept between the fitted drawing and the bottom toolbar row. */
 const CHROME_GAP_PX = 16;
+/** Panels that leave less width than this between them are not counted. */
+const MIN_FREE_PX = 360;
 const MIN_SCALE = 0.1;
 /** A fit never zooms in past 100%: a lone symbol filling the screen reads as a
  *  bug, not as "the whole drawing". */
@@ -122,16 +124,18 @@ function getCanvasRoot(): HTMLElement | null {
 function visibleSpan(rect: DOMRect): { x0: number; x1: number } {
   let left = rect.left;
   let right = rect.right;
-  const mid = rect.left + rect.width / 2;
+  const twiceMid = rect.left + rect.right;
   for (const el of document.querySelectorAll('[data-ole-occludes]')) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.bottom < rect.top || r.top > rect.bottom) continue;
-    if (r.left > mid) right = Math.min(right, r.left);
-    else if (r.right < mid) left = Math.max(left, r.right);
+    // From edge to edge: on neither side.
+    if (r.left <= rect.left && r.right >= rect.right) continue;
+    if (r.left + r.right > twiceMid) right = Math.min(right, r.left);
+    else left = Math.max(left, r.right);
   }
-  // A panel wider than half the canvas (small windows): ignore it rather
+  // Hardly anything left between them (small windows): ignore them rather
   // than squeeze the drawing into a sliver.
-  if (right - left < rect.width / 2) return { x0: 0, x1: rect.width };
+  if (right - left < Math.min(rect.width / 2, MIN_FREE_PX)) return { x0: 0, x1: rect.width };
   return { x0: left - rect.left, x1: right - rect.left };
 }
 

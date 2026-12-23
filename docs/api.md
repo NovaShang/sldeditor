@@ -367,7 +367,7 @@ A fit (the Fit button, the automatic fits and these helpers) keeps the drawing c
 {chatOpen && <aside className="chat" data-ole-occludes="">…</aside>}
 ```
 
-Set it on the box that is actually painted, only while the panel is visible. The element can be anywhere in the document. A side panel that would leave less than half of the canvas free is ignored, so a small window does not squeeze the drawing into a strip. Nothing refits by itself when a panel opens; call `fitToContentSoon()` if you want that.
+Set it on the box that is actually painted, only while the panel is visible. The element can be anywhere in the document. Side panels that together would leave less than 360 px of the canvas free (less than half of it, on a canvas under 720 px) are ignored, so a small window does not squeeze the drawing into a strip. Nothing refits by itself when a panel opens; call `fitToContentSoon()` if you want that. What the user selects slides clear of the editor's own properties panel, and stays clear of marked panels while it does.
 
 ---
 

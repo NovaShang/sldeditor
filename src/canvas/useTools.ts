@@ -11,9 +11,10 @@ import { TOOLS } from './tools';
 import type { ToolContext } from './tools';
 import type { ViewportApi } from './useViewport';
 import { isInTextEntry } from '../lib/text-entry';
-import { cancelGesture, isGesturePointer, isPressed, trackGesture } from './gesture';
+import { cancelGesture, isGesturePointer, isPressed, TOUCH_SLOP_PX, trackGesture } from './gesture';
 import { releasedOffCanvas } from './touch';
 import { isCoarsePointer } from '../hooks/use-media-query';
+import { touchRunner } from './touch-runner';
 
 export function useTools(
   hostRef: RefObject<HTMLDivElement | null>,
@@ -49,6 +50,9 @@ export function useTools(
     // pointerdown, which would cancel exactly that.
     const onDown = (e: PointerEvent) => {
       if (isInTextEntry(e.target)) return;
+      if (e.pointerType === 'touch' && !readOnly && (toolId === 'select' || toolId === 'pan')) {
+        return onFinger(e, toolId);
+      }
       tool.onPointerDown?.(e, ctx);
       if (e.button !== 0) return;
       // From here to the release the pointer is followed wherever it goes;
@@ -65,6 +69,37 @@ export function useTools(
           if (off) tool.onPointerLeave?.(ev, ctx);
         },
         cancel: () => tool.onPointerCancel?.(new PointerEvent('pointercancel', { pointerId: e.pointerId }), ctx),
+      });
+    };
+    // A finger on the drawing: what it does depends on what it has hold of, not
+    // on which of the two tools is in hand (see `touch-grab`). Nothing hears of
+    // it until it has really moved, so a shaky tap stays a tap.
+    const onFinger = (e: PointerEvent, id: 'select' | 'pan') => {
+      const runner = touchRunner(id, e.target, [e.clientX, e.clientY], viewport);
+      if (!runner) return;
+      runner.onPointerDown?.(e, ctx);
+      let going = false;
+      const starts = (ev: PointerEvent) =>
+        (going ||= Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) >= TOUCH_SLOP_PX);
+      const settle = () => {
+        host.style.cursor = tool.cursor ?? '';
+      };
+      trackGesture(e, host, {
+        move: (ev) => {
+          if (starts(ev)) runner.onPointerMove?.(ev, ctx);
+        },
+        up: (ev) => {
+          // Lifted in one flick, before any move was heard.
+          if (!going && starts(ev)) runner.onPointerMove?.(ev, ctx);
+          const off = going && releasedOffCanvas(ev, ctx);
+          if (off && useEditorStore.getState().wireDragFrom) runner.onPointerCancel?.(ev, ctx);
+          else runner.onPointerUp?.(going ? ev : asReleasedAt(e), ctx);
+          settle();
+        },
+        cancel: () => {
+          runner.onPointerCancel?.(new PointerEvent('pointercancel', { pointerId: e.pointerId }), ctx);
+          settle();
+        },
       });
     };
     // Between gestures: the ghost of the place tool, the bus tool's cursor.
@@ -105,3 +140,12 @@ export function useTools(
     };
   }, [activeTool, readOnly, hostRef, viewport]);
 }
+
+/** The release of a finger that has not left the spot it pressed. */
+const asReleasedAt = (down: PointerEvent): PointerEvent =>
+  new PointerEvent('pointerup', {
+    pointerId: down.pointerId,
+    pointerType: down.pointerType,
+    clientX: down.clientX,
+    clientY: down.clientY,
+  });

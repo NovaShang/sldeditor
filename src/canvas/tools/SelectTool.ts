@@ -12,7 +12,8 @@
  * What a drag does is settled by what is under the pointer, never by what is
  * selected: from a pin it pulls a wire, from anywhere else on a device it
  * moves the device. `useHoverHighlight` asks the same `pinUnder`, so the pin
- * and the cursor say so before the press.
+ * and the cursor say so before the press. A finger only gets here with hold of
+ * something that is selected already, or on empty canvas (`touch-grab`).
  *
  * During a move nothing is committed: `previewDrop` shows the drawing as the
  * release would leave it, everything that belongs to the moved things
@@ -53,10 +54,10 @@ import {
   worldTolAt,
   junctionLanding,
   pinUnder,
-  touchPinAt,
   type DragTarget,
 } from '../wire-drag';
 import { publishWireTarget } from '../wire-target-bus';
+import { touchGrab } from '../touch-grab';
 import { resolveWireTarget } from '../resolve-wire-target';
 import { railBranchPath } from '../rail-branch';
 import { emitGesture } from '../../store/gesture-events';
@@ -262,6 +263,8 @@ interface DragState {
   /** The one device this drag carries when it is alone and unconnected —
    *  dropped on a wire, it goes in line. Undefined until first asked. */
   loose?: ElementId | null;
+  /** A finger: the member of the selection a tap is about. */
+  tap?: ElementId;
   /** What it can line up with. */
   scene?: GuideScene & { of: InternalModel };
 }
@@ -347,12 +350,16 @@ export const SelectTool: Tool = {
     }
 
     const store = useEditorStore.getState();
+    const touch = e.pointerType === 'touch';
+    const grab = touch ? touchGrab(e.target, [e.clientX, e.clientY], ctx.viewport) : null;
+    /** It has hold of a device or a pin near it, whatever lies on top there. */
+    const held = grab === 'target' ? null : grab;
 
     // Element label block: checked first because it draws on top of the
     // canvas and is the only thing that can be under the cursor there. Grab
     // it and you move the text, not the device — which is the whole point of
     // the gesture (users park a long description clear of the wiring).
-    const labelId = hitElementLabel(e.target);
+    const labelId = held ? null : hitElementLabel(e.target);
     if (labelId) {
       e.preventDefault();
       e.stopPropagation();
@@ -375,7 +382,7 @@ export const SelectTool: Tool = {
     // annotation can overlap them visually. Click selects + arms a drag; a
     // clean click on an *already-selected* annotation enters edit mode
     // (handled on pointer-up so a drag still moves instead of editing).
-    const annId = hitAnnotation(e.target);
+    const annId = held ? null : hitAnnotation(e.target);
     if (annId) {
       e.preventDefault();
       e.stopPropagation();
@@ -446,11 +453,11 @@ export const SelectTool: Tool = {
     }
 
     // On a pin: a drag pulls a wire out of it, whether or not the device is
-    // selected; a press that goes nowhere selects the device. A finger need
-    // not hit the dot itself (see `touchPinAt`).
-    const touch = e.pointerType === 'touch';
+    // selected; a press that goes nowhere selects the device.
     const pin = touch
-      ? touchPinAt(e.target, [e.clientX, e.clientY], ctx)
+      ? held && 'pin' in held
+        ? held.pin
+        : null
       : pinUnder(e.target, [e.clientX, e.clientY], ctx.viewport);
     if (pin) {
       e.preventDefault();
@@ -470,7 +477,7 @@ export const SelectTool: Tool = {
     // is only the target when nothing drawn is on top of that spot. Sheet
     // selection is single: shift does not extend it (a sheet is a page, not
     // an object to group with devices).
-    const sheetId = hitSheet(e.target);
+    const sheetId = held ? null : hitSheet(e.target);
     if (sheetId) {
       e.preventDefault();
       e.stopPropagation();
@@ -482,7 +489,7 @@ export const SelectTool: Tool = {
       return;
     }
 
-    let id = hitElement(e.target);
+    let id = held && 'id' in held ? held.id : hitElement(e.target);
 
     // Wire hit polylines are ~12px wide for comfortable clicking and live
     // above the bus layer in z-order. At a wire's endpoint they sit
@@ -586,6 +593,7 @@ export const SelectTool: Tool = {
     const post = useEditorStore.getState();
     const targets = e.shiftKey ? post.selection : sel.includes(id) ? sel : [id];
     if (!beginGroupDrag(e, ctx, targets, post.selectedAnnotations)) return;
+    if (touch) drag!.tap = id;
     // Defer pointer capture until the user actually starts moving (in
     // onPointerMove) — capturing on pointerdown can interfere with the
     // browser synthesizing `dblclick` from a click pair on the same target.
@@ -810,6 +818,9 @@ export const SelectTool: Tool = {
         } else if (moves) {
           dropMoved(drop.deltas, drop.annotations);
         }
+      } else if (drag.tap && drag.objects.length + drag.annotations.length > 1) {
+        // There is no Shift on a phone: a tap on one of several means that one.
+        useEditorStore.getState().setSelection([drag.tap]);
       }
       drag = null;
       return;

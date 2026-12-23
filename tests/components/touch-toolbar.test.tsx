@@ -83,7 +83,7 @@ describe('phone bottom bar', () => {
     expect(library()).not.toBeNull();
   });
 
-  it('keeps library and property sheet away while placing', () => {
+  it('keeps library and properties away while placing', () => {
     mount(true);
     click('Place');
     pick('breaker');
@@ -93,10 +93,26 @@ describe('phone bottom bar', () => {
     expect(S().selection).toHaveLength(1);
     expect(host.querySelector('.ole-inspector-sheet')).toBeNull();
     expect(library()).toBeNull();
+    expect(host.querySelector('.ole-inspector-peek')).toBeNull();
     click('Done');
-    expect(host.querySelector('.ole-inspector-sheet')).toBeNull();
+    expect(host.querySelector('.ole-inspector-peek')).toBeNull();
     act(() => S().setSelection([S().diagram.elements[0].id]));
+    // One line, and only a tap on it opens the fields.
+    expect(host.querySelector('.ole-inspector-peek')).not.toBeNull();
+    expect(host.querySelector('.ole-inspector-sheet')).toBeNull();
+    act(() => host.querySelector<HTMLElement>('.ole-inspector-peek button')!.click());
+    expect(host.querySelector('.ole-inspector-peek')).toBeNull();
     expect(host.querySelector('.ole-inspector-sheet')).not.toBeNull();
+  });
+
+  it('offers what was placed last again on top of the picker', () => {
+    mount(true);
+    click('Place');
+    pick('fuse');
+    click('Change symbol');
+    const kinds = [...host.querySelectorAll('[data-kind]')].map((e) => e.getAttribute('data-kind'));
+    expect(kinds[0]).toBe('fuse');
+    expect(library()!.textContent).toContain('Recently used');
   });
 
   it('undo and redo are one tap away', () => {

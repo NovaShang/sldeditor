@@ -23,6 +23,7 @@ import { createWheelReader } from './wheel-input';
 import { PIN_DOT_MIN_SCALE } from './wire-drag';
 import { publishScale } from './zoom-bus';
 import { isTypingKeyEvent } from '../lib/text-entry';
+import { noFling } from '../lib/no-fling';
 
 export interface Viewport {
   tx: number;
@@ -309,6 +310,7 @@ export function useViewport(
     };
 
     host.addEventListener('wheel', onWheel, { passive: false });
+    const flingBack = noFling(host);
     for (const type of GESTURE_EVENTS) host.addEventListener(type, onGesture, { passive: false });
     window.addEventListener('keydown', onCtrlKey, true);
     window.addEventListener('keyup', onCtrlKey, true);
@@ -333,6 +335,7 @@ export function useViewport(
       window.clearTimeout(cssTimer.current);
       appliedScale.current = null;
       host.removeEventListener('wheel', onWheel);
+      flingBack();
       for (const type of GESTURE_EVENTS) host.removeEventListener(type, onGesture);
       window.removeEventListener('keydown', onCtrlKey, true);
       window.removeEventListener('keyup', onCtrlKey, true);
