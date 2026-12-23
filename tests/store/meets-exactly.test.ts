@@ -110,9 +110,11 @@ describe('a device moved with its pin', () => {
     S().setDiagram(cross(wires(), [j('T', 40, 104)]));
     move();
     one('Q.t1', 'W', 'E', 'N', 'T');
-    S().setDiagram(cross(wires('red'), [j('T', 40, 104)]));
+    const [h, v] = wires('brown');
+    S().setDiagram({ ...cross([{ ...h, path: [[0, 100], [200, 100]] }, v], [j('T', 40, 104)]), meta: { diagramType: 'circuit' } });
     move();
     expect(net('Q.t1')).toBeUndefined();
+    expect(looks()).toMatchObject([{ wire: { id: 'h' }, data: { joins: 'Q.t1' } }]);
     expect(net('W')).not.toBe(net('N'));
   });
 
@@ -158,6 +160,7 @@ describe('exports break a wire beside a dot it is not joined to', () => {
 it('a dot pasted onto a crossing joins both wires, and with two colours neither', () => {
   const crossing = (a?: string, b?: string) => ({
     version: '1',
+    meta: { diagramType: 'circuit' },
     elements: [],
     junctions: [j('W', 0, 100), j('E', 200, 100), j('N', 100, 0), j('S', 100, 200), j('L', 300, 300)],
     wires: [{ id: 'h', ends: ['W', 'E'], ...(a ? { color: a } : {}) }, { id: 'v', ends: ['N', 'S'], ...(b ? { color: b } : {}) }],
@@ -172,6 +175,10 @@ it('a dot pasted onto a crossing joins both wires, and with two colours neither'
     return made;
   };
   one(paste(crossing()), 'W', 'N');
-  paste(crossing('red', 'blue'));
+  const made = paste(crossing('brown', 'blue'));
   expect(net('W')).not.toBe(net('N'));
+  const [says] = looks();
+  expect(says).toMatchObject({ targets: [made] });
+  S().putJunctionOnWire(made, says.wire!.id, says.wire!.at);
+  one('W', 'N', made);
 });

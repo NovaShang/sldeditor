@@ -4,7 +4,7 @@
  * Random edits, then the picture is read back from what is drawn (lines as the
  * exports and the canvas draw them, dots, line ends) and compared with the
  * nets. What cannot be drawn apart has to be named by the check. And no move
- * ever makes one net of two rails with different names.
+ * ever makes one net of a phase and another phase, neutral or earth.
  *
  * `PICTURE_SEEDS=2000 npx vitest run tests/property` looks further.
  *
@@ -177,15 +177,18 @@ function step(r: ReturnType<typeof random>, type: 'circuit' | 'sld'): { what: st
     return { what: `nudge ${ids} ${dx},${dy}`, moves: true };
   }
   dropMoved(new Map(ids.map((id) => [id, [dx, dy]])));
-  return { what: `drag ${ids} ${dx},${dy}`, moves: true };
+  // The loose end of a wire that is dragged is drawn onto what it meets.
+  const drawn = new Set(ids).size === 1 && m.junctions.get(ids[0])?.degree === 1;
+  return { what: `drag ${ids} ${dx},${dy}`, moves: !drawn };
 }
 
-/** Pairs of differently named rails that are one net. */
+/** Pairs of rails that conflict (circuit diagrams: elsewhere the name of a bar
+ *  is a name) and are one net. */
 function mixed(): string[] {
   const { internal: m } = S();
   const rails = [...m.buses].filter(([id, b]) => b.bus.name && m.terminalToNode.get(id));
   return rails.flatMap(([a, x], i) =>
-    rails.slice(i + 1).filter(([b, y]) => x.bus.name !== y.bus.name && m.terminalToNode.get(a) === m.terminalToNode.get(b)).map(([b]) => [a, b].sort().join('+')),
+    rails.slice(i + 1).filter(([b, y]) => m.diagramType === 'circuit' && x.bus.name !== y.bus.name && ![x, y].every((r) => /^(N|PE)$/.test(r.bus.name!)) && m.terminalToNode.get(a) === m.terminalToNode.get(b)).map(([b]) => [a, b].sort().join('+')),
   );
 }
 

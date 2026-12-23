@@ -9,7 +9,8 @@
 
 import type { InternalModel } from '../compiler/internal-model';
 import { offLeg, onBus, showsDot } from '../lib/connection-dots';
-import type { WireEnd, WireId } from '../model';
+import type { DiagramFile, WireEnd, WireId } from '../model';
+import { Nets } from '../store/known-nets';
 
 export interface LooksJoined {
   at: [number, number];
@@ -19,14 +20,21 @@ export interface LooksJoined {
   joins?: WireEnd;
   /** Or the wire that runs through there. */
   wire?: WireId;
+  /** The two are different potentials: not joined on purpose. */
+  apart?: boolean;
 }
 
 const SAME = 0.5;
 
-export function looksJoined(m: InternalModel): LooksJoined[] {
+export function looksJoined(d: DiagramFile, m: InternalModel): LooksJoined[] {
   const out: LooksJoined[] = [];
   const node = (e: WireEnd) => m.terminalToNode.get(e);
   const foreign = (a: WireEnd, b: WireEnd) => node(a) === undefined || node(a) !== node(b);
+  // Some things that lie on each other say nothing (a corner on a wire). They
+  // are told where the two are different potentials: put there by hand, they
+  // were left apart for that.
+  let nets: Nets | undefined;
+  const clash = (a: WireEnd, b: WireEnd) => !(nets ??= new Nets(m, d)).agree(a, b);
   const cells = new Map<string, { ref: WireEnd; at: readonly [number, number] }[]>();
   const around = (p: readonly [number, number]) =>
     [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => cells.get(`${Math.round(p[0]) + i},${Math.round(p[1]) + j}`) ?? []));
@@ -38,7 +46,7 @@ export function looksJoined(m: InternalModel): LooksJoined[] {
     else cells.set(k, [{ ref, at }]);
   };
   const add = (from: WireEnd, at: readonly [number, number], on: { joins: WireEnd } | { wire: WireId }) =>
-    out.push({ from, at: [at[0], at[1]], ...on });
+    out.push({ from, at: [at[0], at[1]], ...on, ...('joins' in on && clash(from, on.joins) ? { apart: true } : {}) });
 
   // Pins on busbars and on each other. PE and N pins sit on the outline of a
   // symbol and draw nothing until something is wired to them.
@@ -50,7 +58,7 @@ export function looksJoined(m: InternalModel): LooksJoined[] {
       // Leads that leave the same way: one symbol on top of another. That says
       // something about wires only where both have some.
       if (other.orientation === t.orientation && (node(t.ref) === undefined || node(o.ref) === undefined)) continue;
-      if (foreign(t.ref, o.ref) && (node(t.ref) ?? node(o.ref)) !== undefined) add(t.ref, t.world, { joins: o.ref });
+      if (foreign(t.ref, o.ref) && ((node(t.ref) ?? node(o.ref)) !== undefined || clash(t.ref, o.ref))) add(t.ref, t.world, { joins: o.ref });
     }
     put(t.ref, t.world);
     for (const [id, { geometry }] of m.buses) if (onBus(geometry, t.world) && foreign(t.ref, id)) add(t.ref, t.world, { joins: id });
@@ -59,18 +67,21 @@ export function looksJoined(m: InternalModel): LooksJoined[] {
   for (const [id, j] of m.junctions) {
     if (j.degree >= 2) {
       for (const o of around(j.world)) {
-        if (near(o.at, j.world) && foreign(id, o.ref) && (showsDot(j.degree) || !m.junctions.has(o.ref) || showsDot(m.junctions.get(o.ref)!.degree))) {
+        if (near(o.at, j.world) && foreign(id, o.ref) && (showsDot(j.degree) || !m.junctions.has(o.ref) || showsDot(m.junctions.get(o.ref)!.degree) || clash(id, o.ref))) {
           add(id, j.world, { joins: o.ref });
         }
       }
       put(id, j.world);
       // A corner on a rail is no dot.
-      if (showsDot(j.degree)) for (const [bus, { geometry }] of m.buses) if (onBus(geometry, j.world) && foreign(id, bus)) add(id, j.world, { joins: bus });
+      for (const [bus, { geometry }] of m.buses) {
+        if (onBus(geometry, j.world) && foreign(id, bus) && (showsDot(j.degree) || clash(id, bus))) add(id, j.world, { joins: bus });
+      }
     }
   }
-  // Loose ends and wired pins on a wire: a T without its dot.
+  // Loose ends and wired pins on a wire: a T without its dot. And joints that
+  // were not joined to it because the two are different.
   const tips = [
-    ...[...m.junctions].flatMap(([ref, j]) => (j.degree === 1 ? [{ ref, at: j.world }] : [])),
+    ...[...m.junctions].flatMap(([ref, j]) => (showsDot(j.degree) ? [] : [{ ref, at: j.world }])),
     ...pins.flatMap((t) => (node(t.ref) === undefined ? [] : [{ ref: t.ref as WireEnd, at: t.world }])),
   ];
   const lines = [new Map<number, typeof tips>(), new Map<number, typeof tips>()];
@@ -82,7 +93,10 @@ export function looksJoined(m: InternalModel): LooksJoined[] {
       else lines[k].set(v, [tip]);
     }
   }
+  const ends = new Map((d.wires ?? []).map((w) => [w.id, w.ends[0]]));
+  const lone = new Map<WireEnd, WireEnd[]>();
   for (const { wireId, path } of m.wireRenders.values()) {
+    const end = ends.get(wireId)!;
     const told = new Set<WireEnd>();
     for (let i = 1; i < path.length; i++) {
       const [a, b] = [path[i - 1], path[i]];
@@ -92,6 +106,16 @@ export function looksJoined(m: InternalModel): LooksJoined[] {
           if (told.has(ref) || m.wireNodes.get(wireId) === node(ref) || offLeg(a, b, at) > SAME) continue;
           if (near(path[0], at) || near(path[path.length - 1], at)) continue;
           told.add(ref);
+          const degree = m.junctions.get(ref)?.degree;
+          if (degree === 2 && !clash(ref, end)) continue;
+          if (degree === 0) {
+            // A dot without wires joins all that meets there, or none.
+            const met = lone.get(ref);
+            if (!met) lone.set(ref, [end]);
+            else if (met.some((e) => clash(e, end))) add(ref, at, { wire: wireId });
+            met?.push(end);
+            continue;
+          }
           add(ref, at, { wire: wireId });
         }
       }

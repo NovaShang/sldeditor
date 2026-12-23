@@ -458,17 +458,22 @@ export function sameLanding(a: DragTarget, b: DragTarget): boolean {
 }
 
 /** The wire a dragged junction is put down on, and where. Its own wires come
- *  along and are none. */
-export function junctionOnWire(jid: string, at: [number, number]): { onWire: WireId; at: [number, number]; hosts: WireId[] } | null {
+ *  along and are none. `refused`: the two are known to be different, so it is
+ *  put there and not joined. */
+export function junctionOnWire(
+  jid: string,
+  at: [number, number],
+): { onWire: WireId; at: [number, number]; hosts: WireId[]; refused: boolean } | null {
   const { diagram, internal } = useEditorStore.getState();
   const near = nearestWireWithin(at, WIRE_HALF, (id) => endsWire(jid, id));
   if (!near) return null;
   const spec = { onWire: near.wireId, at: [snap(near.at[0]), snap(near.at[1])] as [number, number] };
   const aimed = settle(diagram, internal, { ...spec, at: near.at }, { joint: jid });
   const to = 'end' in aimed.spec || aimed.through.length ? aimed : settle(diagram, internal, spec, { joint: jid });
+  const spot = to.at ?? spec.at;
   // Two phases are not joined by pushing something about.
-  if (!mayGoOn(internal, diagram, jid, { onWire: near.wireId, at: to.at ?? spec.at })) return null;
-  return { ...spec, at: to.at ?? spec.at, hosts: hostsOf(diagram, to) };
+  const refused = !isLooseEnd(diagram, jid) && !mayGoOn(internal, diagram, jid, { onWire: near.wireId, at: spot });
+  return { ...spec, at: spot, hosts: hostsOf(diagram, to), refused };
 }
 
 const endsWire = (jid: string, id: WireId) =>
@@ -482,17 +487,23 @@ const endsWire = (jid: string, id: WireId) =>
  * node are skipped — dropping a wire's end back onto the pin it comes from
  * is a move, not a join. Failing those, a loose wire end put down on a device
  * goes to one of its pins. Null when nothing is close enough.
+ *
+ * A loose end is drawn onto whatever it is put on. Any other junction passes
+ * over what is known to be another potential; `refused` asks for just that.
  */
 export function junctionLanding(
   jid: string,
   at: [number, number],
   worldTol: number,
+  refused = false,
 ): WireEnd | null {
-  const m = useEditorStore.getState().internal;
+  const { internal: m, diagram } = useEditorStore.getState();
   const own = m.terminalToNode.get(jid);
+  const loose = isLooseEnd(diagram, jid);
   let nets: Nets | undefined;
   const notThis = (end: WireEnd) =>
-    (own !== undefined && m.terminalToNode.get(end) === own) || !(nets ??= new Nets(m, useEditorStore.getState().diagram)).agree(jid, end);
+    (own !== undefined && m.terminalToNode.get(end) === own) ||
+    (loose ? refused : (nets ??= new Nets(m, diagram)).agree(jid, end) === refused);
   let best: WireEnd | null = null;
   let bestD = worldTol;
   const consider = (end: WireEnd, p: readonly [number, number]) => {

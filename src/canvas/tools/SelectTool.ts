@@ -192,11 +192,18 @@ function planDrop(d: DragState, pointer: Pt, worldTol: number): DropPlan {
       return { ...plan, joins: { id, to } };
     }
     const host = junctionOnWire(id, at);
-    if (host) {
+    if (host && !host.refused) {
       const { onWire, at: spot } = host;
       deltas.set(id, [spot[0] - joint.world[0], spot[1] - joint.world[1]]);
       drop.edit = { key: `on ${onWire} ${spot}`, apply: (doc) => withJunctionOnWire(doc, internal, id, { onWire, at: spot }) };
       return { ...plan, onWire: { id, ...host }, touches: [spot] };
+    }
+    // On another potential it is put exactly there and not joined.
+    const other = junctionLanding(id, at, worldTol, true);
+    const spot = (other && resolveWireTarget(other, at)?.world) ?? host?.at;
+    if (spot) {
+      deltas.set(id, [spot[0] - joint.world[0], spot[1] - joint.world[1]]);
+      return plan;
     }
   }
 

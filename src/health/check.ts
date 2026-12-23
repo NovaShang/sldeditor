@@ -480,7 +480,7 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
   // connection point sits on the same spot, the drawing shows a joint that
   // the model does not have; otherwise the wire simply stops in mid-air.
   // A junction with no wire at all is invisible and ignored.
-  const lying = looksJoined(m);
+  const lying = looksJoined(diagram, m);
   const onWire = new Set(lying.flatMap((l) => (l.wire ? [l.from] : [])));
   for (const [id, rj] of m.junctions) {
     if (rj.degree !== 1 || onWire.has(id)) continue;
@@ -555,10 +555,11 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
   }
   // Pins, dots and loose ends that lie on something without being joined.
   const told = new Set(issues.flatMap((i) => (i.data?.touching && !(circuit && SINGLE_LINE_ONLY.has(i.code)) ? i.targets : [])));
-  for (const { from, joins, wire, at } of lying) {
+  for (const { from, joins, wire, at, apart } of lying) {
     const id = pinOwner(from) ?? from;
-    // An open pin on something is part of what is said about its device.
-    if ([from, joins].some((e) => e && m.terminalToNode.get(e) === undefined && told.has(pinOwner(e) ?? e))) continue;
+    // An open pin on something is part of what is said about its device, unless
+    // the user put it there and it was not joined.
+    if (!apart && [from, joins].some((e) => e && m.terminalToNode.get(e) === undefined && told.has(pinOwner(e) ?? e))) continue;
     if (wire && issues.some((i) => i.wire?.id === wire && i.targets.includes(id) && (i.code === 'looks-joined' || i.code === 'wire-crosses'))) continue;
     issues.push({
       id: `looks-joined:${from}:${joins ?? wire}`,

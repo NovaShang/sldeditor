@@ -20,9 +20,9 @@
  *  - Pins of the same device, and any joint that would put both ends of a
  *    device on one conductor: nobody shorts a breaker by sliding it.
  *
- *  - Two things known to be different: phases, neutral and earth, rails of
- *    different names, conductors of different colours (`known-nets`). The
- *    drawing check says that they lie on each other.
+ *  - Two potentials that conflict: two phases, a phase and neutral or earth,
+ *    plus and minus (`known-nets`). It lands where it was aimed all the same,
+ *    and the drawing check says that the two are not joined.
  *
  * A loose wire end lying on the pin takes part as well: the wire is attached
  * to the pin and the loose end goes. So does a busbar or rail the pin comes
@@ -157,20 +157,24 @@ export function planTouchingPins(
     pinsOf(a).some((p) => net.same(p, b)) || pinsOf(b).some((p) => net.same(p, a));
   const apart = (a: WireEnd, b: WireEnd) => net.same(a, b) || shorts(a, b) || !net.agree(a, b);
   const pairs: { a: PinAt; b: PinAt; dx: number; dy: number }[] = [];
+  /** What met and is not joined, since the two are known to be different. */
+  const refused: typeof pairs = [];
+  const meet = (p: (typeof pairs)[number]) => {
+    if (!apart(p.a.ref, p.b.ref)) pairs.push(p);
+    else if (!net.agree(p.a.ref, p.b.ref) && !shorts(p.a.ref, p.b.ref)) refused.push(p);
+  };
   for (const a of mine) {
     for (const b of around(a.at)) {
       const dx = b.at[0] - a.at[0];
       const dy = b.at[1] - a.at[1];
       if (Math.hypot(dx, dy) > (b.exact ? SAME : NEAR)) continue;
       if (a.orientation === b.orientation) continue;
-      if (apart(a.ref, b.ref)) continue;
-      pairs.push({ a, b, dx, dy });
+      meet({ a, b, dx, dy });
     }
     for (const [id, rb] of before.buses) {
       if (moved.has(id)) continue;
       const at = onBus(rb.geometry, a);
-      if (!at || apart(a.ref, id)) continue;
-      pairs.push({ a, b: { ref: id, at }, dx: at[0] - a.at[0], dy: at[1] - a.at[1] });
+      if (at) meet({ a, b: { ref: id, at }, dx: at[0] - a.at[0], dy: at[1] - a.at[1] });
     }
   }
   for (const { id, now, was } of bars) {
@@ -180,7 +184,7 @@ export function planTouchingPins(
       // It lay there before: no news.
       const old = was && onBus(was, b);
       if (old && Math.hypot(old[0] - b.at[0], old[1] - b.at[1]) <= SAME) return;
-      if (!apart(id, b.ref)) pairs.push({ a: { ref: id, at: b.at }, b, dx: 0, dy: 0 });
+      meet({ a: { ref: id, at: b.at }, b, dx: 0, dy: 0 });
     };
     for (const list of theirs.values()) {
       // A corner or a point in the middle of a wire is no dot.
@@ -189,8 +193,9 @@ export function planTouchingPins(
   }
 
   let shift: Pt = [0, 0];
-  if (opts.magnet && moved.size === 1 && pairs.length > 0) {
-    const best = pairs.reduce((p, q) => (Math.hypot(q.dx, q.dy) < Math.hypot(p.dx, p.dy) ? q : p));
+  const near = pairs.length ? pairs : refused;
+  if (opts.magnet && moved.size === 1 && near.length > 0) {
+    const best = near.reduce((p, q) => (Math.hypot(q.dx, q.dy) < Math.hypot(p.dx, p.dy) ? q : p));
     shift = [best.dx, best.dy];
   }
   const touches: Touch[] = [];
@@ -228,7 +233,7 @@ export function planTouchingPins(
     if (met.length) met[0].through = wires.map((w) => w.id);
     else touches.push({ pin: a.ref, other: null, through: wires.map((w) => w.id), at });
   }
-  if (touches.length > 0) return { touches, shift };
+  if (touches.length > 0 || shift[0] || shift[1]) return { touches, shift };
   const cuts = moved.size === 1 ? cutsUnder(before, d, [...moved][0]) : [];
   return cuts.length ? { touches: [], shift, cuts } : NONE;
 }
@@ -323,7 +328,10 @@ export function connectTouchingPins(
   dropped: readonly ElementId[],
   opts: { magnet?: boolean } = {},
 ): { diagram: DiagramFile; points: Pt[] } {
-  if (dropped.length === 1 && before.junctions.has(dropped[0])) return joinJunction(before, d, dropped[0]);
+  if (dropped.length === 1 && before.junctions.has(dropped[0])) {
+    // Whoever drags the loose end of a wire onto something is drawing.
+    return joinJunction(before, d, dropped[0], !!opts.magnet && before.junctions.get(dropped[0])!.degree === 1);
+  }
   const { touches, shift, cuts } = planTouchingPins(before, d, dropped, opts);
   if (cuts) {
     const places = keepOwners(before, d, cuts.flatMap((c) => d.wires!.find((w) => w.id === c.wireId)!.ends));
@@ -332,7 +340,7 @@ export function connectTouchingPins(
       points: cuts.flatMap((c) => [c.pinToStart.at, c.pinToEnd.at]),
     };
   }
-  if (touches.length === 0) return { diagram: d, points: [] };
+  if (touches.length === 0 && !shift[0] && !shift[1]) return { diagram: d, points: [] };
   // The neighbour stays where it is drawn: a device auto-layout placed
   // would otherwise be laid out afresh around its new wire.
   const layout = keepOwners(before, d, touches.flatMap((t) => (t.other ? [t.other] : [])));
@@ -380,17 +388,18 @@ function keepOwners(before: InternalModel, d: DiagramFile, ends: readonly WireEn
   return layout;
 }
 
-/** A junction moved on its own joins what it is put on, to the point. */
-function joinJunction(before: InternalModel, d: DiagramFile, id: JunctionId): { diagram: DiagramFile; points: Pt[] } {
+/** A junction moved on its own joins what it is put on, to the point.
+ *  `drawn`: whatever that is, as a wire that is drawn there. */
+function joinJunction(before: InternalModel, d: DiagramFile, id: JunctionId, drawn: boolean): { diagram: DiagramFile; points: Pt[] } {
   const none = { diagram: d, points: [] };
   const p = d.junctions?.find((j) => j.id === id)?.layout?.at;
   if (!p) return none;
   const at: Pt = [p[0], p[1]];
   const spec = wireAt(d, before, at, { joint: id });
-  if (spec) return mayGoOn(before, d, id, spec) ? { diagram: withJunctionOnWire(d, before, id, spec), points: [at] } : none;
+  if (spec) return drawn || mayGoOn(before, d, id, spec) ? { diagram: withJunctionOnWire(d, before, id, spec), points: [at] } : none;
   const end = connectionAt(before, at, id);
   const nets = new Nets(before, d);
-  if (!end || nets.same(id, end) || !nets.agree(id, end)) return none;
+  if (!end || nets.same(id, end) || (!drawn && !nets.agree(id, end))) return none;
   return { diagram: withMergedJunction(d, id, end), points: [at] };
 }
 
