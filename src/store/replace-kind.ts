@@ -13,7 +13,8 @@
 
 import type { InternalModel, ResolvedPlacement } from '../compiler/internal-model';
 import { transformOrientation, transformPoint } from '../compiler/transforms';
-import { orientationVec } from '../compiler';
+import { compile, orientationVec } from '../compiler';
+import { targetBox } from '../health/present';
 import {
   allTerminals,
   roleOfPin,
@@ -97,7 +98,13 @@ function matchPins(m: InternalModel, id: ElementId, old: LibraryEntry, next: Lib
     for (const o of ['n', 's', 'w', 'e'] as const) {
       const row = (list: Pin[]) =>
         list.filter((p) => !p.role && p.o === o).sort((p, q) => p.at[acrossOf(o)] - q.at[acrossOf(o)]);
-      pair(row(before), row(after));
+      const [from, to] = [row(before), row(after)];
+      const used = from.filter((p) => wired.has(p.id));
+      const lone = from.length === 1 ? from[0] : from.length !== to.length && used.length === 1 ? used[0] : null;
+      // One line into a load with several pins goes to the middle one, and
+      // back. A switch with several poles begins with the first.
+      if (lone && !next.series && !old.series) pair([lone], [to[(to.length - 1) >> 1]].filter(Boolean));
+      else pair(from, to);
     }
     const kept = [...pins.keys()].filter((p) => wired.has(p)).length;
     const score = kept * 100 + pins.size * 2 - (turn ? 1 : 0);
@@ -171,6 +178,14 @@ export function withKind(d: DiagramFile, m: InternalModel, id: ElementId, kind: 
   const { pins, placement } = matchPins(m, id, old, next, wiredPins(d, id));
   let doc = keepPlaces(d, m);
 
+  // A loose end has to be clear of the new symbol, its leads included.
+  const inPlace: DiagramFile = {
+    ...doc,
+    elements: doc.elements.map((e) => (e.id === id ? { id, kind } : e)),
+    layout: { ...doc.layout, [id]: placement },
+    wires: undefined,
+  };
+  let body: ReturnType<typeof targetBox> | undefined;
   let loose = 0;
   const freeEnds = new Map<string, string>();
   const wires: Wire[] = [];
@@ -195,7 +210,13 @@ export function withKind(d: DiagramFile, m: InternalModel, id: ElementId, kind: 
       let joint = freeEnds.get(pin);
       if (!joint) {
         const [vx, vy] = orientationVec(from.orientation);
-        const off = Math.min(OFF, room / 2);
+        body ??= targetBox(compile(inPlace), id);
+        const inside = body
+          ? Math.max(0, vx > 0 ? body.maxX - from.world[0] : vx < 0 ? from.world[0] - body.minX : vy > 0 ? body.maxY - from.world[1] : from.world[1] - body.minY)
+          : 0;
+        const off = Math.min(inside + OFF, room - 10);
+        // The new symbol takes all the room the wire had.
+        if (off < inside + 5) continue;
         joint = newJunctionId(doc);
         doc = {
           ...doc,

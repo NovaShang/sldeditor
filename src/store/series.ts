@@ -27,6 +27,7 @@ import { isCircuitDiagram } from '../model/diagram-type';
 import { normalizePath } from '../model/wire-path';
 import { isWireNumber } from '../model/wire-numbers';
 import { isContinuation } from '../lib/kind-families';
+import { IN_LINE_ON_SLD, isSwitchedOpen, safeToClose } from './close-safe';
 import { newJunctionId, wireIdFromEnds } from './id-allocator';
 
 type Pt = [number, number];
@@ -274,18 +275,6 @@ function potentialNames(d: DiagramFile, m: InternalModel): Map<string, Set<strin
  */
 export const DELETE_CLOSES_WIRE = true;
 
-/** Not marked `series` in the library, since on a circuit diagram their pins
- *  may mean something else (a CT's S1 / S2), but in line on a single-line
- *  diagram: same current, same voltage on both sides. A transformer or a
- *  converter is not among them, nor what makes a supply of its own. */
-const IN_LINE_ON_SLD: ReadonlySet<string> = new Set([
-  'ct',
-  'energy-meter',
-  'series-reactor',
-  'soft-starter',
-  'busduct',
-]);
-
 /**
  * Close the conductors back up through every pole of the devices being
  * deleted. Only in-line devices heal (`series` in the library: contacts,
@@ -298,14 +287,15 @@ const IN_LINE_ON_SLD: ReadonlySet<string> = new Set([
  * drawn by hand, the route the two halves made. Two different cables do not
  * become one: they meet at a joint where the device was, each keeping what it
  * says. Several devices in a row close as they would one after the other.
- * Returns the wires and joints to add; the caller removes the deleted devices'
- * wires as usual.
+ * Nothing closes that is not safe to (`close-safe`). Returns the wires and
+ * joints to add, and whether a gap between two things that stay was left open;
+ * the caller removes the deleted devices' wires as usual.
  */
 export function healSeries(
   d: DiagramFile,
   m: InternalModel,
   deleted: ReadonlySet<string>,
-): { wires: Wire[]; junctions: Junction[] } {
+): { wires: Wire[]; junctions: Junction[]; leftOpen: boolean } {
   const sld = !isCircuitDiagram(d);
   let names: Map<string, Set<string>> | null = null;
   const namesAt = (ends: WireEnd[]) => {
@@ -327,7 +317,11 @@ export function healSeries(
     made: boolean;
     /** Every pole in it has its two pins on one line. */
     straight: boolean;
+    /** The deleted devices it runs through. */
+    via: ReadonlySet<string>;
   }
+  let leftOpen = false;
+  const refused = new Set<string>();
   let joints: Junction[] = [];
   const at = new Map<WireEnd, Set<Run>>();
   const ids = new Set<string>();
@@ -343,7 +337,7 @@ export function healSeries(
     ids.delete(run.wire.id);
     for (const e of run.wire.ends) at.get(e)?.delete(run);
   };
-  for (const wire of d.wires ?? []) put({ wire, route: () => orientedRoute(wire, m), made: false, straight: true });
+  for (const wire of d.wires ?? []) put({ wire, route: () => orientedRoute(wire, m), made: false, straight: true, via: new Set() });
 
   for (const el of d.elements) {
     if (!deleted.has(el.id)) continue;
@@ -354,11 +348,21 @@ export function healSeries(
       const refA = `${el.id}.${pole.a.id}` as TerminalRef;
       const refB = `${el.id}.${pole.b.id}` as TerminalRef;
       const [as, bs] = [[...(at.get(refA) ?? [])], [...(at.get(refB) ?? [])]];
-      if (as.length !== 1 || bs.length !== 1 || as[0] === bs[0]) continue;
+      const stays = (runs: Run[], ref: string) =>
+        runs.some((r) => r.wire.ends.some((e) => e !== ref && !deleted.has(owner(e))));
+      if (as.length !== 1 || bs.length !== 1 || as[0] === bs[0]) {
+        if (stays(as, refA) && stays(bs, refB)) leftOpen = true;
+        continue;
+      }
       const [wa, wb] = [as[0], bs[0]];
       const farA = wa.wire.ends[0] === refA ? wa.wire.ends[1] : wa.wire.ends[0];
       const farB = wb.wire.ends[0] === refB ? wb.wire.ends[1] : wb.wire.ends[0];
-      if (farA === farB || differentPotentials([farA, refA], [farB, refB])) continue;
+      if (farA === farB) continue;
+      if (differentPotentials([farA, refA], [farB, refB]) || isSwitchedOpen(el, lib)) {
+        if (stays(as, refA) && stays(bs, refB)) leftOpen = true;
+        for (const id of [el.id, ...wa.via, ...wb.via]) refused.add(id);
+        continue;
+      }
       const id = wireIdFromEnds(farA, farB);
       if (ids.has(id)) continue;
       // farA → refA, then refB → farB: the line the two halves drew.
@@ -372,7 +376,9 @@ export function healSeries(
           route: () => normalizePath(route()),
           made: true,
           straight,
+          via,
         });
+      const via = new Set([el.id, ...wa.via, ...wb.via]);
       const what = joinedDecoration(wa.wire, wb.wire, sld);
       drop(wa);
       drop(wb);
@@ -401,6 +407,30 @@ export function healSeries(
     const made = new Set(joints.map((j) => j.id));
     runs = runs.filter((r) => r.wire.ends.every((e) => e.includes('.') || made.has(e) || m.junctions.has(e) || m.buses.has(e)));
   }
+  // Runs that share a device stand or fall together, and so do the two halves
+  // that meet at a joint.
+  const groups: { runs: Run[]; via: Set<string> }[] = [];
+  for (const run of runs) {
+    const same = groups.filter((g) => [...run.via].some((id) => g.via.has(id)));
+    for (const g of same) groups.splice(groups.indexOf(g), 1);
+    groups.push({ runs: [run, ...same.flatMap((g) => g.runs)], via: new Set([...run.via, ...same.flatMap((g) => [...g.via])]) });
+  }
+  const isNew = (e: WireEnd) => joints.some((j) => j.id === e);
+  const closings = groups.map((g) => {
+    const points: Set<WireEnd>[] = [];
+    for (const run of g.runs) {
+      const on = points.filter((p) => run.wire.ends.some((e) => isNew(e) && p.has(e)));
+      for (const p of on) points.splice(points.indexOf(p), 1);
+      points.push(new Set([...run.wire.ends, ...on.flatMap((p) => [...p])]));
+    }
+    return points.map((p) => [...p].filter((e) => !isNew(e)));
+  });
+  const safe = safeToClose(d, deleted, closings);
+  const kept = new Set(groups.filter((g, i) => safe[i] && ![...g.via].some((id) => refused.has(id))).flatMap((g) => g.runs));
+  if (kept.size < runs.length) leftOpen = true;
+  runs = runs.filter((r) => kept.has(r));
+  joints = joints.filter((j) => runs.some((r) => r.wire.ends.includes(j.id)));
+
   const out: Wire[] = [];
   for (const run of runs) {
     const { path: byHand, ...wire } = run.wire;
@@ -408,7 +438,7 @@ export function healSeries(
     if (joined.length >= 2 && !samePath(routeWire(wire, m)?.path ?? [], joined)) out.push({ ...wire, path: joined });
     else out.push(wire);
   }
-  return { wires: out, junctions: joints };
+  return { wires: out, junctions: joints, leftOpen };
 }
 
 function samePath(a: Pt[], b: Pt[]): boolean {

@@ -439,6 +439,7 @@ export const ui: UiTable = {
   'arrange.bottom': 'Alinear abajo',
   'arrange.distributeX': 'Distribuir en horizontal',
   'arrange.distributeY': 'Distribuir en vertical',
+  'menu.wireLeftOpen': 'El cable quedó abierto: puede que sus dos lados no deban unirse. Si deben unirse, dibújelo.',
   'kind.menu': 'Cambiar tipo…',
   'kind.change': 'Cambiar tipo',
   'kind.changeHint': 'Conserva nombre, posición, cables y los valores comunes a ambos tipos',

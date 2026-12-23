@@ -5,7 +5,8 @@
  * down. On a single-line diagram both hang below the converter or the board
  * that they belong to, so they used to need a turn, every time. They are now
  * put down with a pin towards what they will be wired to: the bus or pin they
- * are placed on, a free pin above or below, else upwards.
+ * are placed on, else the nearest free pin or bus above or below. With neither,
+ * a PV module keeps its pin at the bottom: arrays are drawn first, at the top.
  *
  * Only here, at the moment of placing: symbols, stored drawings and rotations
  * that somebody has asked for are not touched, and circuit diagrams keep the
@@ -57,11 +58,16 @@ const ASIDE = 40;
 /** The way a symbol put down free at `at` should face. */
 export function facingWhenFree(m: InternalModel, at: Pt): Orientation {
   const wired = new Set([...m.nodes.values()].flatMap((n) => (n.terminals.length > 1 ? n.terminals : [])));
-  let best: { far: number; o: Orientation } = { far: REACH, o: 'n' };
+  let best: { far: number; o: Orientation } = { far: REACH, o: 's' };
   for (const t of m.terminals.values()) {
     if (t.role || wired.has(t.ref) || Math.abs(t.world[0] - at[0]) > ASIDE) continue;
     const down = at[1] - t.world[1];
     if (t.orientation !== (down > 0 ? 's' : 'n')) continue;
+    if (Math.abs(down) < best.far) best = { far: Math.abs(down), o: down > 0 ? 'n' : 's' };
+  }
+  for (const { geometry: g } of m.buses.values()) {
+    if (g.axis !== 'x' || Math.abs(at[0] - g.at[0]) > g.span / 2) continue;
+    const down = at[1] - g.at[1];
     if (Math.abs(down) < best.far) best = { far: Math.abs(down), o: down > 0 ? 'n' : 's' };
   }
   return best.o;

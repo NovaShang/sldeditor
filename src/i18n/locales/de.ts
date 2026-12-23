@@ -453,6 +453,7 @@ export const ui: UiTable = {
   'arrange.bottom': 'Unten ausrichten',
   'arrange.distributeX': 'Horizontal gleichmäßig verteilen',
   'arrange.distributeY': 'Vertikal gleichmäßig verteilen',
+  'menu.wireLeftOpen': 'Die Leitung blieb offen: Ihre beiden Seiten gehören vielleicht nicht zusammen. Zeichne sie, falls doch.',
   'kind.menu': 'Typ ändern…',
   'kind.change': 'Typ ändern',
   'kind.changeHint': 'Name, Position, Leitungen und gemeinsame Kennwerte bleiben erhalten',

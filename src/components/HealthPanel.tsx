@@ -91,6 +91,8 @@ function HealthMenuPopover({
       style={shift ? { insetInlineEnd: shift } : undefined}
       trigger={
         <Tooltip
+          // The panel opens where the tip would be, and says more.
+          disabled={open}
           content={
             <div className="space-y-0.5">
               <div className="font-medium">{t('health.title')}</div>

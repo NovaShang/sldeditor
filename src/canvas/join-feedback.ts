@@ -82,7 +82,7 @@ export function planMoved(
   const deltas = moving([by[0] + shift[0], by[1] + shift[1]]);
   const drop: Drop = { deltas, annotations: new Map(annotations.map((id) => [id, by])) };
   if (
-    touches.some((t) => !t.other.includes('.')) ||
+    touches.some((t) => internal.junctions.has(t.other)) ||
     (touches.length > 0 && diagram.elements.some((e) => !diagram.layout?.[e.id]))
   ) {
     // A loose wire end is taken up (the joint goes, the wire changes), or a

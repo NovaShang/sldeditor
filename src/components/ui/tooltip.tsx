@@ -56,7 +56,8 @@ export function Tooltip({
 }: TooltipProps) {
   const triggerRef = useRef<HTMLElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
-  const [open, setOpen] = useState(false);
+  const [hovered, setOpen] = useState(false);
+  const open = hovered && !disabled;
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const id = useId();
   const timer = useRef<number | undefined>(undefined);
@@ -154,7 +155,6 @@ export function Tooltip({
     <>
       {wrappedTrigger}
       {open &&
-        !disabled &&
         typeof document !== 'undefined' &&
         createPortal(
           <div className="ole-root ole-portal">

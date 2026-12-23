@@ -194,3 +194,47 @@ describe('coincidences that are not a new connection', () => {
     expect(wires()).toEqual([]);
   });
 });
+
+describe('a pin brought onto a busbar', () => {
+  const board = (extra: Partial<DiagramFile> = {}) =>
+    doc({
+      elements: [{ id: 'Q1', kind: 'breaker' }],
+      buses: [{ id: 'B1', layout: { at: [0, 0], span: 200 } }],
+      layout: { Q1: { at: [300, 300] } },
+      ...extra,
+    });
+
+  it('is connected, from below and from above, in one undo step', () => {
+    for (const [y, pin] of [[20, 't1'], [-20, 't2']] as const) {
+      S().setDiagram(board());
+      move('Q1', -250, y - 300);
+      expect(wires()).toEqual([`B1 Q1.${pin}`]);
+      expect(S().past).toHaveLength(1);
+      expect(S().diagram.buses).toHaveLength(1);
+    }
+  });
+
+  it('is pulled the last few units onto it', () => {
+    S().setDiagram(board());
+    move('Q1', -250, 24 - 300);
+    expect(S().diagram.layout!.Q1.at).toEqual([50, 20]);
+  });
+
+  it('but not beside the bar, nor lying along it, nor when both its ends would be on it', () => {
+    S().setDiagram(board());
+    move('Q1', -170, -280);
+    expect(wires()).toEqual([]);
+    S().setDiagram(board({ layout: { Q1: { at: [300, 300], rot: 90 } } }));
+    move('Q1', -300, -300);
+    expect(wires()).toEqual([]);
+    S().setDiagram(board({ wires: [{ id: 'w', ends: ['Q1.t2', 'B1'] }] }));
+    move('Q1', -250, -280);
+    expect(wires()).toEqual(['B1 Q1.t2']);
+  });
+
+  it('connects a device in line at the end of the bar', () => {
+    S().setDiagram(board({ layout: { Q1: { at: [300, 300], rot: 90 } } }));
+    move('Q1', 120 - 300, -300);
+    expect(wires()).toHaveLength(1);
+  });
+});

@@ -453,6 +453,7 @@ export const ui: UiTable = {
   'arrange.bottom': '下揃え',
   'arrange.distributeX': '左右に等間隔',
   'arrange.distributeY': '上下に等間隔',
+  'menu.wireLeftOpen': '両側をつなぐべきでない可能性があるため、配線は開いたままです。つなぐ場合は配線を描いてください。',
   'kind.menu': '種類を変更…',
   'kind.change': '種類を変更',
   'kind.changeHint': '名前、位置、配線と、両方の種類にある定格は残ります',

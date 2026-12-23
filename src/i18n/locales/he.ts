@@ -439,6 +439,7 @@ export const ui: UiTable = {
   'arrange.bottom': 'יישור למטה',
   'arrange.distributeX': 'מרווחים שווים לרוחב',
   'arrange.distributeY': 'מרווחים שווים לאורך',
+  'menu.wireLeftOpen': 'התיל נשאר פתוח: ייתכן ששני צדדיו לא אמורים להתחבר. אם הם אמורים, ציירו אותו.',
   'kind.menu': 'החלפת סוג…',
   'kind.change': 'החלפת סוג',
   'kind.changeHint': 'השם, המיקום, התילים והערכים המשותפים לשני הסוגים נשמרים',

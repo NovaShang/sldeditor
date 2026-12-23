@@ -453,6 +453,7 @@ export const ui: UiTable = {
   'arrange.bottom': 'تراز از پایین',
   'arrange.distributeX': 'فاصلهٔ برابر افقی',
   'arrange.distributeY': 'فاصلهٔ برابر عمودی',
+  'menu.wireLeftOpen': 'سیم باز ماند: شاید دو طرف آن نباید به هم وصل شوند. اگر باید، آن را بکشید.',
   'kind.menu': 'تغییر نوع…',
   'kind.change': 'تغییر نوع',
   'kind.changeHint': 'نام، جا، سیم\u200cها و مقادیر مشترک دو نوع حفظ می\u200cشود',

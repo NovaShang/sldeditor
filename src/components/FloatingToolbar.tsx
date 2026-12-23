@@ -38,6 +38,7 @@ import {
 import { atLeast, useEditorTier } from '../hooks/editor-tier';
 import { usePanels } from '../hooks/use-panels';
 import { useHostActions } from '../hooks/use-host-actions';
+import { cutSelected } from '../canvas/delete-selection';
 import { fitToContentSoon } from '../canvas/fit-to-content';
 import { pasteHere } from '../canvas/paste';
 import { revealSoon } from '../canvas/reveal';
@@ -1017,7 +1018,7 @@ function OverflowMenuButton({
       </PopoverItem>
       <div aria-hidden className="my-1 h-px bg-border" />
       <PopoverItem
-        onClick={run(() => useEditorStore.getState().cutSelection())}
+        onClick={run(() => cutSelected())}
         icon={<Scissors />}
         disabled={!hasSelection}
       >
