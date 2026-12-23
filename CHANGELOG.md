@@ -1,5 +1,83 @@
 # sldeditor
 
+## 0.53.0
+
+### Minor Changes
+
+- [#125](https://github.com/NovaShang/sldeditor/pull/125) [`bf76349`](https://github.com/NovaShang/sldeditor/commit/bf76349832cfcd70c9cf3cc741fcfc837aaabc12) Thanks [@NovaShang](https://github.com/NovaShang)! - - **An enclosure is copied with what is in it**: duplicate, copy, cut and paste take the devices along, and the copy is set down where it does not take devices that are already there.
+  - **A new object replaces the selection**, whatever was selected before: device, busbar, wire, shape or note.
+  - **A junction on a wire crossing joins both wires**, in one step. A junction with no wire on it stays visible as a dot on the canvas; exports and print leave it out.
+  - **Library search by keyboard**: Enter takes the first result, the arrows move through the results, Esc clears the text and then closes the library.
+  - **Text tool**: a click ends the note and starts the next one there, a click on a note edits it, and the edit box is as large as its text.
+  - **ANSI symbols and Letter paper** for new drawings follow the time zone of the clock. The browser language decides only when the zone is UTC or unknown.
+  - New export `shortcutLabel('mod+shift+S')`: a shortcut as the interface language and the user's system write it.
+  - German says „Übersichtsschaltplan“, the Spanish outline is "Estructura", long panel titles take two lines.
+
+- [#125](https://github.com/NovaShang/sldeditor/pull/125) [`0efccd0`](https://github.com/NovaShang/sldeditor/commit/0efccd03bdb180e8dad02c940c3a803992b10b9a) Thanks [@NovaShang](https://github.com/NovaShang)! - - **A dot always means connected.** A wire dropped on or pulled from a crossing joins every wire there, like the junction tool, and so does a junction or a loose wire end moved or pasted onto a wire. All wires that will be joined light up first.
+  - A wire that comes to lie under a dot without being joined there is drawn apart from it: it hops the dot where wire hops are on (in exports too), and breaks beside it on the canvas otherwise. The drawing check reports it and can connect it.
+  - **Deleting a junction keeps the wires that run through it**, with label, cable and colour: a crossing is two crossing wires again, a T loses only its branch. Where two different cables meet the junction stays. Shift + Delete removes the wires too.
+  - New store action `putJunctionOnWire(id, wire, at)`. `addJunction` and `connectWire` join every wire at the spot; `addJunction` returns the connection point that is there already, if there is one.
+
+- [#125](https://github.com/NovaShang/sldeditor/pull/125) [`15114dc`](https://github.com/NovaShang/sldeditor/commit/15114dc64718a1d2cebf8e5bce55a657ec95e3e3) Thanks [@NovaShang](https://github.com/NovaShang)! - - **What is drawn as connected is connected.** A rail or busbar drawn, moved or stretched over a pin joins it, as a device moved onto the rail does. A device whose pin is put exactly on a dot or a crossing joins what meets there, a free device moved into line with a wire goes in line, and a junction moved onto a wire with the arrow keys joins the wire.
+  - Moving things does not join two potentials that conflict: two phases, a phase and neutral or earth, plus and minus, two DC voltages, or on circuit diagrams conductors whose colours stand for different ones. The thing lands where it was put; the drawing check names the place, as it does those of an existing drawing, and can connect it. The loose end of a wire dragged onto something always joins, as with the wire tool.
+  - **No false dots**: a connection dot counts only what is joined there. Where a rail only lies over a wired pin there is none.
+  - Exports break a wire beside a dot it is not joined to, exactly as the canvas does, and new wires go round such dots where there is another way.
+  - A junction without wires is not shown where a pin, a busbar or the end of a wire is.
+
+- [#125](https://github.com/NovaShang/sldeditor/pull/125) [`f5469c1`](https://github.com/NovaShang/sldeditor/commit/f5469c10ee936977a2012afcb6ab333fa4cb3dc5) Thanks [@NovaShang](https://github.com/NovaShang)! - Finishing touches
+  - **Drawing settings** have a button of their own beside the zoom: drawing type, IEC or ANSI symbols (with the list of symbols that differ), labels and wire crossings. New drawings start with ANSI symbols in the US and Canada and with IEC elsewhere; existing drawings stay as they are. `openDrawingSettings()` opens them from a host's menu, `newDrawing()` and `defaultSymbolStandard()` give a host the same start.
+  - **Keys**: shortcuts are shown with the names on the user's own keyboard, in the interface language. Zoom in, out and 100 % by key work on every layout, Shift+1 fits the drawing, Shift+2 the selection.
+  - **Every drawing tool stays on until one Esc** (or a right-click), shapes and text included. The junction tool shows where it will land, joins a wire it is placed on, and never puts two junctions on one spot.
+  - With a finger the tools stay as well: a strip above the bar names the tool in hand and has the Done button. A tap that trembles with the Wire tool no longer leaves a stub of a wire. On a phone the drawing settings are in the View sheet, and a sheet's title block can be tapped with Pan in hand.
+  - **Enclosures carry what is inside**, by drag and by arrow key; Alt + drag moves the frame alone. New rectangles are solid, so the two tell apart.
+  - A new grid supply is tagged GRID1 rather than L1, which reads as the phase.
+  - **Library**: supplies and breakers first, bus ducts last; pictures show the device instead of its leads; rows work by keyboard. Adding a contact no longer opens the library.
+  - **Properties**: a wire says what it joins instead of internal numbers, long names show every line, a control supply rail is given in volts. Renaming starts with the name selected.
+  - **Context menu** by object, without entries that cannot be used; on empty canvas it pastes at the pointer, fits and zooms. Grid and snapping are two switches.
+  - **Load totals** stand on the canvas only when switched on in the drawing check, on a tag that says what is missing.
+  - **Readable**: all text and icons reach WCAG AA contrast in both themes, keyboard focus is visible everywhere, warning marks, pin rings and grips keep their size on screen when zoomed in.
+  - One word per thing in all eleven languages. Fixed: tips over the menu they belong to, symbols filled black under the mouse on remote desktops, accidental resizing of a symbol, black lettering on dark symbols.
+
+- [#125](https://github.com/NovaShang/sldeditor/pull/125) [`b5d3fa3`](https://github.com/NovaShang/sldeditor/commit/b5d3fa33b29fceb8104813c08c7cdae0283f1cea) Thanks [@NovaShang](https://github.com/NovaShang)! - Paper, title block and DXF
+  - US papers: Letter, Legal, Tabloid (Ledger), ANSI C, D and E, ARCH B, C, D, E1 and E, at their exact sizes, with the 0.50 in border and the title-block sizes of ASME Y14.1. They come first on a drawing with ANSI symbols, where Letter is the usual paper, and after a sheet of that series. Existing sheets stay as they are. `advisePrint` moves up within the series of the paper it starts from.
+  - Click a value in the title block and type; Tab goes to the next one, Enter ends. A new sheet has its project (new prop `projectName`), title, date and scale filled in. "Sheet n of N" can be typed over (`Sheet.sheetNo`). Long text is set smaller or on two lines from the first edit on.
+  - Company name and logo (`TitleBlockShared.company`, `logo`): a PNG or JPEG kept in the drawing, at most 64 KB, drawn on the canvas and in SVG, PNG, PDF and print. The DXF has the name only.
+  - Company, logo and people typed once are offered on the next drawing. They stay in this browser (localStorage `sldeditor:title-block`).
+  - Off-page connectors: continue on another sheet, or pick the partner, in the properties panel.
+  - Labels that are made larger step aside for each other. A drawing that is only opened stays as it was.
+  - An empty sheet is no longer reported as too small to read.
+  - DXF: `buildExportDxf(model, { blocks: true })` writes one block per symbol kind with name and ratings as attributes; the editor's own menu does so. Without the option the file is as before, except that inverters and panelboards, which were missing from it, are now drawn.
+  - New exports: `paperSeries`, `paperSeriesOrder`, `defaultPaperSeries`, `largerPapers`, `usesLetterPaper`, `isPaperId`, `isInchPaper`, `paperSizeText`, `printedSizeText`, `sheetMarginMm`, `titleBlockSize`, `titleBlockLogo`, `LOGO_MAX_CHARS`.
+
+- [#125](https://github.com/NovaShang/sldeditor/pull/125) [`64b67e9`](https://github.com/NovaShang/sldeditor/commit/64b67e92c777d4cd3d8f5fb87f05d60c345f95fc) Thanks [@NovaShang](https://github.com/NovaShang)! - Phones, tablets and small windows.
+  - **Touch:** a drag that starts on something not selected moves the view, whichever of Select and Pan is in hand. Tap to select, then drag to move, or pull a wire from one of its pins. A shaky tap is still a tap, small symbols can be hit beside them, and a second finger takes back whatever the first had begun. With Select in hand a drag on empty canvas draws the selection box, and labels can be tapped in Pan too. Mouse and pen work as before.
+  - A flick across the canvas no longer swallows the next tap on a button (Chrome).
+  - **Properties:** on phones and in windows under 720 px a selection shows one line above the bottom bar; tap or pull it up for the fields, pull down to fold. The view slides so that what is selected stays clear of the panel, at every width.
+  - **View** on phones is an opaque half-height sheet; the drawing check has its own page in it. Fit view is a button on the canvas.
+  - **Library:** the phone picker starts with the symbols used last.
+  - Pins show on what is selected, and on everything only while wiring or placing; on an overview they are small dots.
+  - **Small desktop windows:** Fit view keeps clear of the library, outline, properties and checks. The checks stand below the properties, and the hint no longer runs under the panels.
+  - Colour swatches wrap to full-size targets on touch tablets.
+
+### Patch Changes
+
+- [#125](https://github.com/NovaShang/sldeditor/pull/125) [`b72dfe6`](https://github.com/NovaShang/sldeditor/commit/b72dfe670ab3bf87cd923f6dae90c691b5943213) Thanks [@NovaShang](https://github.com/NovaShang)! - - DXF text has the size it has on screen. A font size was written as the DXF text height, which CAD programs read as the height of capitals, so all text came out about 40 % too large. Notes and box labels also stand at the right height now, and arrowheads and other filled shapes are solid.
+  - Connection dots are in the DXF of single-line diagrams too: where the SVG has one, filled, on the layer of the wires.
+  - Long text in a title block never leaves its cell: up to three lines, broken inside a long word when needed, and cut with an ellipsis when that is still too long. The drawing keeps the full text.
+  - A logo file over 20 MB is refused as too large instead of unreadable.
+
+- [#125](https://github.com/NovaShang/sldeditor/pull/125) [`07676b7`](https://github.com/NovaShang/sldeditor/commit/07676b7612ef9361c2740312d12de8de39729fab) Thanks [@NovaShang](https://github.com/NovaShang)! - - Two fingers never leave a junction or a note behind: with a finger both are put down on release, as symbols are.
+  - Space + drag and the middle button pan with every tool and do nothing else.
+  - Text typed on the canvas stays in sight: the view follows the caret, also above an on-screen keyboard, and the editor no longer slides sideways under a long title.
+  - Pinching on the bars, the library or a menu no longer zooms the web page. A page that was zoomed before can still be zoomed out there.
+  - A finger starts to pan a large drawing without a stall.
+  - Hints on touch screens leave out what a key does.
+
+- [#125](https://github.com/NovaShang/sldeditor/pull/125) [`9e718d9`](https://github.com/NovaShang/sldeditor/commit/9e718d937bb7751a3c70f61190ef402ee5cfc884) Thanks [@NovaShang](https://github.com/NovaShang)! - - An undo or redo that leaves nothing of the drawing on screen brings what it changed, or else the drawing, back into view. While anything is to be seen the view stays.
+  - A long press or right-click on a grip opens the menu of the thing it belongs to.
+  - More: Cut and Copy work for notes, shapes, tables and enclosures alone.
+  - With the on-screen keyboard open the properties take less height, and the device being named stays in sight above them.
+
 ## 0.52.0
 
 ### Minor Changes
