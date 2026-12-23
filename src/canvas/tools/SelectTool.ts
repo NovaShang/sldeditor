@@ -68,6 +68,7 @@ import {
   type InsertPlan,
 } from '../insert-on-wire';
 import { dropMoved, planMoved, previewJoins } from '../join-feedback';
+import { travel } from '../gesture';
 import { previewDrop, previewNewWire, type Drop } from '../live-routes';
 import { withMergedJunction } from '../../store/connect-wire';
 import { endOwner } from '../../store/group-move';
@@ -246,14 +247,14 @@ interface WireDragState {
   pointerId: number;
   fromRef: WireEnd;
   /** From a pin: its device, selected (with shift: added or taken out) when
-   *  the press goes nowhere, and where that was (screen px). The wire only
+   *  the press goes nowhere, and the point pressed. The wire only
    *  appears once the pointer has moved, so a click does not flash one. */
-  tap?: { selects: ElementId; client: [number, number]; extends: boolean; pulled: boolean };
+  tap?: { selects: ElementId; press: [number, number]; extends: boolean; pulled: boolean };
   /** Set when the wire is being pulled out of a circuit rail's body: the
-   *  point pressed on the rail (where the tap goes) and the press in screen
-   *  px (a release without real movement is a click — select the rail), and
+   *  point pressed on the rail (where the tap goes) and the press itself (a
+   *  release without real movement is a click — select the rail), and
    *  the rail's direction (the branch leaves it at right angles). */
-  railPress?: { world: [number, number]; client: [number, number]; axis: 'x' | 'y' };
+  railPress?: { world: [number, number]; press: [number, number]; axis: 'x' | 'y' };
 }
 
 interface AnnotationDragState {
@@ -427,7 +428,7 @@ export const SelectTool: Tool = {
       wireDrag = {
         pointerId: e.pointerId,
         fromRef: pin,
-        tap: { selects: endOwner(pin), client: [e.clientX, e.clientY], extends: e.shiftKey, pulled: false },
+        tap: { selects: endOwner(pin), press: ctx.viewport.screenToSvg(e.clientX, e.clientY), extends: e.shiftKey, pulled: false },
       };
       return;
     }
@@ -531,7 +532,7 @@ export const SelectTool: Tool = {
           fromRef: id,
           railPress: {
             world: onRail.world,
-            client: [e.clientX, e.clientY],
+            press,
             axis: store.internal.buses.get(id)!.geometry.axis,
           },
         };
@@ -594,7 +595,7 @@ export const SelectTool: Tool = {
     if (wireDrag && e.pointerId === wireDrag.pointerId) {
       const { tap } = wireDrag;
       if (tap && !tap.pulled) {
-        if (Math.hypot(e.clientX - tap.client[0], e.clientY - tap.client[1]) <= TAP_PX) return;
+        if (travel(ctx.viewport, tap.press, e) <= TAP_PX) return;
         tap.pulled = true;
         const store = useEditorStore.getState();
         const ref = wireDrag.fromRef;
@@ -609,7 +610,7 @@ export const SelectTool: Tool = {
       // what's actually under the cursor. Same resolution as the WireTool, so a
       // drop on empty space previews a junction and a wire previews a tap.
       const under = elementUnder(e.clientX, e.clientY);
-      const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY));
+      const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY), { from: wireDrag.fromRef });
       const fromTarget: DragTarget = {
         spec: { end: wireDrag.fromRef },
         world: [0, 0],
@@ -721,7 +722,7 @@ export const SelectTool: Tool = {
       // A pointer that has not moved is a click, whatever lies closest to it:
       // the press reaches further than the release, so resolving it again
       // could land on the bus the device hangs from and draw a wire.
-      if (tap && Math.hypot(e.clientX - tap.client[0], e.clientY - tap.client[1]) <= TAP_PX) {
+      if (tap && travel(ctx.viewport, tap.press, e) <= TAP_PX) {
         if (tap.extends) store.toggleInSelection(tap.selects);
         else store.setSelection([tap.selects]);
         return;
@@ -732,7 +733,7 @@ export const SelectTool: Tool = {
       const cursor = ctx.viewport.screenToSvg(e.clientX, e.clientY);
       const under =
         elementUnder(e.clientX, e.clientY) ?? (e.target instanceof Element ? e.target : null);
-      const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY));
+      const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY), { from });
       const fromTarget: DragTarget = {
         spec: { end: from },
         world: [0, 0],
@@ -742,7 +743,7 @@ export const SelectTool: Tool = {
       };
       const rail = railPress;
       if (rail) {
-        const moved = Math.hypot(e.clientX - rail.client[0], e.clientY - rail.client[1]);
+        const moved = travel(ctx.viewport, rail.press, e);
         if (moved < RAIL_CLICK_PX || sameLanding(fromTarget, to)) {
           store.setSelection([from]);
           return;

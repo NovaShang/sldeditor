@@ -84,7 +84,7 @@ export const WireTool: Tool = {
     // Pointer capture pins `e.target` to the origin — sample what's actually
     // under the cursor instead.
     const under = elementUnder(e.clientX, e.clientY);
-    const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY));
+    const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY), { from: from.ref });
     const fromTarget: DragTarget = {
       spec: from.spec,
       world: from.world,
@@ -106,7 +106,7 @@ export const WireTool: Tool = {
 
     const cursor = ctx.viewport.screenToSvg(e.clientX, e.clientY);
     const under = elementUnder(e.clientX, e.clientY) ?? (e.target instanceof Element ? e.target : null);
-    const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY));
+    const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY), { from: from.ref });
     const fromTarget: DragTarget = {
       spec: from.spec,
       world: from.world,

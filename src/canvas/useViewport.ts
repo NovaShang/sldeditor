@@ -18,6 +18,7 @@ import {
   touchGestureViewport,
   type TouchGestureBase,
 } from './touch-gesture';
+import { replayGesture } from './gesture';
 import { createWheelReader } from './wheel-input';
 import { PIN_DOT_MIN_SCALE } from './wire-drag';
 import { publishScale } from './zoom-bus';
@@ -95,13 +96,17 @@ export function useViewport(
     if (host && appliedScale.current === null) publishScaleToCss();
     else if (host && appliedScale.current !== vp.current.scale) {
       window.clearTimeout(cssTimer.current);
-      cssTimer.current = window.setTimeout(publishScaleToCss, CSS_SCALE_DELAY_MS);
+      cssTimer.current = window.setTimeout(() => {
+        publishScaleToCss();
+        replayGesture(); // other click targets under the pointer
+      }, CSS_SCALE_DELAY_MS);
     }
     if (shared) publishScale(vp.current.scale);
     if (listeners.current.size > 0) {
       const snapshot = { ...vp.current };
       for (const fn of listeners.current) fn(snapshot);
     }
+    replayGesture();
   };
 
   useEffect(() => {

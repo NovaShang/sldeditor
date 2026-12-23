@@ -12,6 +12,7 @@
 import { targetBox } from '../health/present';
 import { useEditorStore } from '../store';
 import type { WireEndSpec } from '../store';
+import { endOwner } from '../store/group-move';
 import type { TerminalRef, WireEnd } from '../model';
 import { hitAnnotation, hitElement, hitElementLabel, hitTerminal, hitWire } from './hit-test';
 import { resolveWireTarget } from './resolve-wire-target';
@@ -208,16 +209,19 @@ function nearestWireWithin(
 
 /**
  * The connectable nearest the cursor within `worldTol`: a device pin, a
- * junction, or the nearest point of a bus axis. Ties go to the pin.
+ * junction, or the nearest point of a bus axis. Ties go to the pin. With
+ * `devices`, only their pins.
  */
 export function nearestConnectableWithin(
   cursor: [number, number],
   worldTol: number,
+  devices: readonly string[] = [],
 ): WireEnd | null {
   const m = useEditorStore.getState().internal;
   let best: WireEnd | null = null;
   let bestD = worldTol;
   const consider = (end: WireEnd, p: readonly [number, number]) => {
+    if (devices.length && !devices.includes(endOwner(end))) return;
     const d = Math.hypot(p[0] - cursor[0], p[1] - cursor[1]);
     if (d < bestD || (d === bestD && best === null)) {
       bestD = d;
@@ -238,20 +242,67 @@ export function nearestConnectableWithin(
   return best;
 }
 
+/** The devices with pins whose symbol covers `cursor`. By the box, since a symbol is
+ *  mostly thin strokes with nothing to hit between them. This is the only
+ *  measure of what counts as on a device for a wire. */
+function devicesAt([x, y]: readonly [number, number]): string[] {
+  const m = useEditorStore.getState().internal;
+  return [...m.elementToTerminals].flatMap(([id, pins]) => {
+    const box = pins.length ? targetBox(m, id) : null;
+    const on = box && x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY;
+    return on ? [id] : [];
+  });
+}
+
+/** The wire whose end is being put down: what its other end is on (null: a
+ *  spot that is nothing yet) and, when it is there already, the wire. */
+export interface PulledWire {
+  from: WireEnd | null;
+  moves?: string;
+}
+
+/**
+ * The pin meant by letting go on a device beside its pins: the nearest free
+ * one, else the nearest. Not one the wire's other end is joined to already. On
+ * the wire's own device it is the end it comes from, so nothing is drawn: any
+ * other pin would short the device. Null when there is no such pin.
+ */
+function pinOfDevice(cursor: readonly [number, number], devices: string[], { from, moves }: PulledWire): WireEnd | null {
+  const { internal: m, diagram } = useEditorStore.getState();
+  const own = from ? endOwner(from) : null;
+  const taken = new Set<WireEnd>();
+  const joined = new Set<WireEnd>();
+  for (const { id, ends } of diagram.wires ?? []) {
+    if (id === moves) continue;
+    for (const k of [0, 1]) {
+      taken.add(ends[k]);
+      if (ends[1 - k] === from) joined.add(ends[k]);
+    }
+  }
+  let best: WireEnd | null = null;
+  let bestD = Infinity;
+  for (const id of devices) {
+    if (id === own) continue;
+    for (const ref of m.elementToTerminals.get(id) ?? []) {
+      if (joined.has(ref)) continue;
+      const { world } = m.terminals.get(ref)!;
+      const d = Math.hypot(world[0] - cursor[0], world[1] - cursor[1]) + (taken.has(ref) ? 1e6 : 0);
+      if (d < bestD) [best, bestD] = [ref, d];
+    }
+  }
+  return best ?? (own && devices.includes(own) ? from : null);
+}
+
 /** A press on a device's body starts at its nearest pin: a loose end inside
- *  the symbol is never what was meant. By its box, since a symbol is mostly
- *  thin strokes with nothing to hit between them. Null off every device, and
- *  on a pin, joint, bus or wire, which have their own answer. */
+ *  the symbol is never what was meant. Null off every device, and on a pin, joint, bus or wire, which have their own answer. */
 export function pinOfPressedDevice(under: Element | null, cursor: [number, number]): DragTarget | null {
   if (under && (hitTerminal(under) || hitWire(under))) return null;
   const m = useEditorStore.getState().internal;
   const [x, y] = cursor;
   let best: DragTarget | null = null;
   let bestD = Infinity;
-  for (const [id, refs] of m.elementToTerminals) {
-    const box = refs.length ? targetBox(m, id) : null;
-    if (!box || x < box.minX || x > box.maxX || y < box.minY || y > box.maxY) continue;
-    for (const ref of refs) {
+  for (const id of devicesAt(cursor)) {
+    for (const ref of m.elementToTerminals.get(id)!) {
       const { world } = m.terminals.get(ref)!;
       const d = Math.hypot(world[0] - x, world[1] - y);
       if (d >= bestD) continue;
@@ -264,25 +315,29 @@ export function pinOfPressedDevice(under: Element | null, cursor: [number, numbe
 
 /** Resolve the landing under the cursor into a spec + preview info. A press or
  *  release just off a pin, junction or bus snaps onto it; on/near an existing
- *  wire it taps a junction into it; empty space drops one. `skip`: a wire
- *  that is not there for this, since its own end is being put elsewhere. */
+ *  wire it taps a junction into it; empty space drops one. With `pulled`, a
+ *  release anywhere on a device goes to one of its pins (`pinOfDevice`). */
 export function resolveDragTarget(
   under: Element | null,
   cursor: [number, number],
   worldTol: number,
-  skip?: string,
+  pulled?: PulledWire,
 ): DragTarget {
+  const skip = pulled?.moves;
+  const devices = pulled ? devicesAt(cursor) : [];
+  const meant = pulled && devices.length ? pinOfDevice(cursor, devices, pulled) : null;
   let ref = under ? hitTerminal(under) : null;
   if (!ref) {
     // A near miss snaps onto the pin — but a release right on another wire's
     // body taps that wire, unless the pin is where that wire ends anyway.
     const tol = screenTolerances();
-    const near = nearestConnectableWithin(cursor, (worldTol * tol.pin) / tol.tap);
+    const near = nearestConnectableWithin(cursor, (worldTol * tol.pin) / tol.tap, meant ? devices : []);
     const onWire = under && hitWire(under) !== skip ? hitWire(under) : null;
     const wire = onWire
       ? useEditorStore.getState().diagram.wires?.find((w) => w.id === onWire)
       : undefined;
     if (near && (!wire || wire.ends.includes(near))) ref = near;
+    else if (!wire) ref = meant;
   }
   if (ref) {
     const t = resolveWireTarget(ref, cursor);
@@ -345,7 +400,8 @@ export function sameLanding(a: DragTarget, b: DragTarget): boolean {
  * nearest device pin within `worldTol`, else another junction, else a bus
  * whose axis passes within `worldTol`. Points already on the junction's own
  * node are skipped — dropping a wire's end back onto the pin it comes from
- * is a move, not a join. Null when nothing is close enough.
+ * is a move, not a join. Failing those, a loose wire end put down on a device
+ * goes to one of its pins. Null when nothing is close enough.
  */
 export function junctionLanding(
   jid: string,
@@ -377,5 +433,10 @@ export function junctionLanding(
         : [c[0], Math.max(c[1] - half, Math.min(c[1] + half, at[1]))];
     consider(id, p);
   }
-  return best;
+  if (best) return best;
+  const ending = (useEditorStore.getState().diagram.wires ?? []).filter((w) => w.ends.includes(jid));
+  if (ending.length !== 1) return null;
+  const [{ id, ends }] = ending;
+  const pin = pinOfDevice(at, devicesAt(at), { from: ends[0] === jid ? ends[1] : ends[0], moves: id });
+  return pin && !sameNode(pin) ? pin : null;
 }

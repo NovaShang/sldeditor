@@ -322,7 +322,7 @@ function startEndDrag(
       elementUnder(ev.clientX, ev.clientY),
       cursor,
       worldTolAt(ctx, ev.clientX, ev.clientY),
-      wireId,
+      { from: fixed, moves: wireId },
     );
   };
   /** Whether the wire can end there. Empty canvas is no place to end, unless
