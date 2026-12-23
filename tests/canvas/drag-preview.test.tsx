@@ -10,10 +10,10 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dropMoved, planMoved } from '../../src/canvas/join-feedback';
-import { previewDrop, useLiveModel } from '../../src/canvas/live-routes';
+import { previewDrop, previewNewWire, useLiveModel } from '../../src/canvas/live-routes';
 import type { InternalModel } from '../../src/compiler';
 import type { DiagramFile, WireEnd } from '../../src/model';
-import { useEditorStore } from '../../src/store';
+import { useEditorStore, type WireEndSpec } from '../../src/store';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -96,6 +96,45 @@ describe('the wires seen are the wires got', () => {
     }
   });
 
+  it.each([1, 2, 3, 4])('for a wire pulled or put elsewhere, drawing %i', (seed) => {
+    let r = seed;
+    const rnd = (n: number) => Math.floor(((r = (r * 48271) % 2147483647) / 2147483647) * n);
+    let compared = 0;
+    for (let n = 0; n < 12; n++) {
+      st().setDiagram(tangle(seed));
+      const { diagram, internal } = st();
+      const pins = [...internal.terminals.keys()];
+      const wires = diagram.wires!.filter((w) => internal.wireRenders.has(w.id));
+      const to: WireEndSpec = [
+        { end: pins[rnd(pins.length)] },
+        { end: 'B' },
+        { junctionAt: [rnd(50) * 10, rnd(50) * 10] as [number, number] },
+        (() => {
+          const w = wires[rnd(wires.length)];
+          const at = internal.wireRenders.get(w.id)!.path[1];
+          return { onWire: w.id, at: [at[0], at[1]] as [number, number] };
+        })(),
+      ][n % 4];
+      const w = wires[rnd(wires.length)];
+      const moves = n % 2 ? { wireId: w.id, k: 1 as const } : undefined;
+      const from = moves ? w.ends[0] : pins[rnd(pins.length)];
+      const world = (internal.terminals.get(from as `${string}.${string}`)?.world ?? [0, 0]) as [number, number];
+      const seen = previewNewWire(diagram, { spec: { end: from }, world, ref: from, moves }, to);
+      if (moves) st().reconnectWire(w.id, 1, to);
+      else st().connectWire({ end: from }, to);
+      if (!seen) continue;
+      compared++;
+      const now = routes(st().internal);
+      for (const [id, path] of Object.entries(routes({ wireRenders: seen.others } as InternalModel))) {
+        if (now[id]) expect(path).toEqual(now[id]);
+      }
+      const added = Object.entries(now).filter(([id]) => !seen.others.has(id)).map(([, path]) => path);
+      const mine = seen.path.map((p) => p.map((v) => Math.round(v * 1e6) / 1e6));
+      expect([...added, ...added.map((p) => [...p].reverse())]).toContainEqual(mine);
+    }
+    expect(compared).toBeGreaterThan(6);
+  });
+
   it('also when the drop connects pins, and with positions left to auto-layout', () => {
     const d: DiagramFile = {
       version: '1',
@@ -162,6 +201,36 @@ describe('a drawing too big to route again in a frame', () => {
     expect(other()).toBeGreaterThan(2);
     const seen = routes(shown);
     drop(['B'], [200, -50]);
+    expect(routes(st().internal)).toEqual(seen);
+  });
+
+  it('takes turns when even those are too many, and every wire still ends on its pin', () => {
+    vi.useFakeTimers();
+    const n = 12;
+    st().setDiagram({
+      version: '1',
+      meta: { wireRouting: 'around' },
+      elements: ['HUB', ...Array.from({ length: n }, (_, i) => `E${i}`)].map((id) => ({ id, kind: 'breaker' })),
+      wires: Array.from({ length: n }, (_, i) => ({ id: `w${i}`, ends: ['HUB.t1', `E${i}.t1`] })),
+      layout: {
+        HUB: { at: [300, 400] },
+        ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`E${i}`, { at: [i * 60, (i % 3) * 90] }])),
+      },
+    });
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 30));
+    for (let k = 1; k <= 20; k++) {
+      drag(['HUB'], [k * 10, -k * 10]);
+      for (const p of Object.values(routes(shown))) {
+        expect([p[0], p.at(-1)]).toContainEqual([300 + k * 10, 380 - k * 10]);
+        // Drawn out by one corner at most, not one more at every step.
+        expect(p.length).toBeLessThan(10);
+        p.forEach((q, i) => i && expect(q[0] === p[i - 1][0] || q[1] === p[i - 1][1]).toBe(true));
+      }
+    }
+    act(() => vi.advanceTimersByTime(100));
+    const seen = routes(shown);
+    drop(['HUB'], [200, -200]);
     expect(routes(st().internal)).toEqual(seen);
   });
 });

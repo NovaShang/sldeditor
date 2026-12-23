@@ -14,7 +14,7 @@
 import { useSyncExternalStore } from 'react';
 import { compile, keepWireRoutes, modelWhenMoved, settleWires, type InternalModel } from '../compiler';
 import { findMisreadWires } from '../compiler/wire-clearance';
-import type { AnnotationId, DiagramFile, ElementId, Wire, WireEnd } from '../model';
+import type { AnnotationId, DiagramFile, ElementId, TerminalRef, Wire, WireEnd, WireId } from '../model';
 import { useCanvasStore, useEditorStore } from '../store';
 import type { WireDragFrom, WireEndSpec } from '../store/store';
 import { withNewWire, withWireEnd } from '../store/connect-wire';
@@ -50,8 +50,9 @@ export function previewNewWire(
     : withNewWire(kept, from.spec, to, path ? { path } : undefined);
   const wireId = added?.wireId;
   if (!added || !wireId) return null;
-  const { diagram, internal: m } = settleWires(d, before, added.diagram);
-  const wire = diagram.wires!.find((w) => w.id === wireId)!;
+  const m =
+    modelWhenMoved(added.diagram, before, new Map()) ?? settleWires(d, before, added.diagram).internal;
+  const wire = added.diagram.wires!.find((w) => w.id === wireId)!;
   const route = m.wireRenders.get(wireId)?.path.map((p) => [p[0], p[1]] as Pt);
   if (!route || route.length < 2) return null;
   const others = new Map(
@@ -108,12 +109,19 @@ const tell = () => {
 /**
  * Routing every wire again takes a few milliseconds, on a big tangled drawing
  * more than a frame has. Then only the wires on the dragged devices are routed
- * at every step and the others catch up as soon as the pointer rests.
+ * at every step and the others catch up as soon as the pointer rests. Where
+ * even those are too many, they take turns: the rest keep their shape and are
+ * drawn out to where the device now is.
  */
 const BUDGET = 6; // ms
 const REST = 60; // ms
 /** Steps in a row that took too long; 2 or more: in a hurry. */
 let slow = 0;
+/** In a hurry: how many wires are routed at a step, and whose turn it is. */
+let share = Infinity;
+let turn = 0;
+/** The routes that the wires still waiting for their turn were last given. */
+const shapes = new Map<WireId, Pt[]>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /**
@@ -128,6 +136,8 @@ export function previewDrop(host: Element, drop: Drop | null): void {
     follow = null;
     host.removeAttribute('data-moving');
     slow = 0;
+    share = Infinity;
+    shapes.clear();
     if (!live) return;
     live = null;
     tell();
@@ -137,6 +147,7 @@ export function previewDrop(host: Element, drop: Drop | null): void {
   const key = drop.edit?.key ?? [...drop.deltas].join(';');
   if (live?.base !== internal || live.key !== key) {
     const all = () => {
+      shapes.clear();
       const at = performance.now();
       const after = keepingRenders(modelAfter(drop, false), live?.after ?? internal);
       const took = performance.now() - at;
@@ -145,7 +156,11 @@ export function previewDrop(host: Element, drop: Drop | null): void {
     };
     if (slow < 2) all();
     else {
+      const at = performance.now();
       live = { base: internal, after: modelAfter(drop, true), key };
+      const took = performance.now() - at;
+      if (took > BUDGET) share = Math.max(1, Math.floor(Math.min(share, pulledCount) / 2));
+      else if (took < BUDGET / 2) share += 1;
       timer = setTimeout(() => {
         all();
         tell();
@@ -180,6 +195,9 @@ export function previewOthers(wireRenders: InternalModel['wireRenders'] | null):
   tell();
 }
 
+/** Wires with one end on what is dragged, at the last hurried step. */
+let pulledCount = 0;
+
 /** `hurried`: only the wires on what moved are routed. */
 function modelAfter({ deltas, adds, edit }: Drop, hurried: boolean): InternalModel {
   const { diagram, internal } = useEditorStore.getState();
@@ -198,10 +216,40 @@ function modelAfter({ deltas, adds, edit }: Drop, hurried: boolean): InternalMod
   if (adds) after.wires = [...(after.wires ?? []), ...adds];
   let still: InternalModel['wireRenders'] | undefined;
   if (hurried) {
-    still = new Map(live?.base === internal ? live.after.wireRenders : internal.wireRenders);
-    for (const w of after.wires ?? []) if (w.ends.some((e) => deltas.has(endOwner(e)))) still.delete(w.id);
+    const last = live?.base === internal ? live.after : internal;
+    still = new Map(last.wireRenders);
+    const mine: Wire[] = [];
+    for (const w of after.wires ?? []) {
+      if (!w.ends.some((e) => deltas.has(endOwner(e)))) continue;
+      still.delete(w.id);
+      if (!w.path && pulled(w)) mine.push(w);
+    }
+    pulledCount = mine.length;
+    const waiting = new Set(mine);
+    for (let i = 0; i < Math.min(share, mine.length); i++) waiting.delete(mine[turn++ % mine.length]);
+    for (const w of mine) {
+      const path = last.wireRenders.get(w.id)?.path;
+      // Always from the route it last got, or each step would add a corner.
+      if (path && !shapes.has(w.id)) shapes.set(w.id, inOrder(path, w, last));
+    }
+    after.wires = after.wires?.map((w) => {
+      const path = waiting.has(w) && shapes.get(w.id);
+      if (path) return { ...w, path };
+      shapes.delete(w.id);
+      return w;
+    });
   }
   return modelWhenMoved(after, internal, deltas, still) ?? settleWires(diagram, internal, after).internal;
+}
+
+/** The path of `w` from its first end to its second: one onto a bus is routed
+ *  from the other end. */
+function inOrder(path: Pt[], w: Wire, m: InternalModel): Pt[] {
+  const at = m.terminals.get(w.ends[0] as TerminalRef)?.world ?? m.junctions.get(w.ends[0])?.world;
+  const other = m.terminals.get(w.ends[1] as TerminalRef)?.world ?? m.junctions.get(w.ends[1])?.world;
+  const off = (p: Pt, q?: readonly [number, number]) => (q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : 0);
+  const [a, b] = [path[0], path[path.length - 1]];
+  return off(a, at) + off(b, other) <= off(b, at) + off(a, other) ? path : [...path].reverse();
 }
 
 /** A wire that runs as it did stays the same object, so that nobody downstream
