@@ -14,11 +14,13 @@ import { openQuickInsertAtPointer } from '../components/quick-insert-state';
 import { isDragging } from './gesture';
 import { finishTextEdit, takeTypingTail } from './text-edit';
 import { selectAll } from './select-all';
+import { cutSelected, deleteSelected } from './delete-selection';
 import { duplicateHere } from './duplicate';
 import { pasteHere } from './paste';
 import { GRID_SIZE } from './grid';
 import { flashJoins } from './join-feedback';
 import { arrangeSelection } from './arrange-selection';
+import { shareClipboard } from './shared-clipboard';
 
 /**
  * Step out of drawing state. Wire/busbar tools always return to select, and
@@ -126,7 +128,23 @@ const takesArrows = (target: EventTarget | null) =>
   target instanceof Element &&
   target.closest('[role=menu], [role=listbox], [role=radiogroup], [role=slider], [role=tablist], [role=dialog]') !== null;
 
+/** While a menu of the editor is open the arrow keys go through it, and not to
+ *  the drawing behind it. */
+function moveInMenu(e: KeyboardEvent): boolean {
+  const menu = [...document.querySelectorAll<HTMLElement>('.ole-root [role=menu]')].at(-1);
+  if (!menu || menu.classList.contains('ole-health-panel')) return false;
+  const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+  // A slider or a choice inside has its own use for them.
+  if (!step || (e.target instanceof Element && menu.contains(e.target) && e.target.closest('input, select, [role=radiogroup]'))) return true;
+  const items = [...menu.querySelectorAll<HTMLElement>('button:not(:disabled), [role^=menuitem]:not(:disabled)')];
+  const now = items.indexOf(document.activeElement as HTMLElement);
+  e.preventDefault();
+  items[now < 0 ? (step > 0 ? 0 : items.length - 1) : (now + step + items.length) % items.length]?.focus();
+  return true;
+}
+
 export function useKeyboardShortcuts(): void {
+  useEffect(() => shareClipboard(), []);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTypingKeyEvent(e)) return;
@@ -191,7 +209,7 @@ export function useKeyboardShortcuts(): void {
         if (k === 'x') {
           if (!hasCopyable) return;
           e.preventDefault();
-          store.cutSelection();
+          cutSelected();
           return;
         }
         if (k === 'v') {
@@ -211,7 +229,8 @@ export function useKeyboardShortcuts(): void {
 
       const arrow = ARROWS[key];
       if (arrow) {
-        if (e.altKey || e.defaultPrevented || takesArrows(e.target)) return;
+        if (e.defaultPrevented || moveInMenu(e)) return;
+        if (e.altKey || takesArrows(e.target)) return;
         if (store.selection.length + store.selectedAnnotations.length === 0 && !store.selectedSheet) return;
         e.preventDefault();
         const n = e.shiftKey ? FAST : 1;
@@ -263,7 +282,7 @@ export function useKeyboardShortcuts(): void {
           // annotations) in a single undo entry.
           if (store.selection.length > 0 || store.selectedAnnotations.length > 0) {
             e.preventDefault();
-            store.deleteSelection({ closeWires: e.shiftKey ? !DELETE_CLOSES_WIRE : DELETE_CLOSES_WIRE });
+            deleteSelected({ closeWires: e.shiftKey ? !DELETE_CLOSES_WIRE : DELETE_CLOSES_WIRE });
           } else if (store.selectedWire) {
             e.preventDefault();
             store.deleteSelectedWire();

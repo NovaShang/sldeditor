@@ -392,8 +392,9 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
   /** What an unwired device visibly sits on: a bus or another device's pin
    *  under one of its own pins. The commonest unwired case in the 10-25
    *  walkthrough was a breaker pushed onto a bus, which reads as connected. */
-  const touching = (id: string): string | undefined => {
+  const touching = (id: string, pin?: string): string | undefined => {
     for (const ref of m.elementToTerminals.get(id) ?? []) {
+      if (pin && ref !== `${id}.${pin}`) continue;
       const own = m.terminals.get(ref);
       // PE / N pins sit on the body outline: one under a neighbour's pin is
       // symbols drawn close together, not a missed connection.
@@ -453,11 +454,14 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
     // Without a supply on the drawing, an open upstream side is just as often
     // the panel's incoming end drawn to here (10-24 evaluation: a main
     // breaker with nothing above it), so both directions are a note.
+    // Lying on something without being joined to it, it looks connected.
+    const on = touching(id, openPin);
+    const data = on ? { touching: on } : undefined;
     const downstreamOpen = bySupply ? true : openPin === pair[1];
     issues.push(
       downstreamOpen
-        ? { id: `feeder-end:${id}`, code: 'feeder-end', severity: 'info', targets: [id] }
-        : { id: `open-side:${id}`, code: 'open-side', severity: 'info', targets: [id], data: { pin: openPin } },
+        ? { id: `feeder-end:${id}`, code: 'feeder-end', severity: 'info', targets: [id], ...(data ? { data } : {}) }
+        : { id: `open-side:${id}`, code: 'open-side', severity: 'info', targets: [id], data: { pin: openPin, ...data } },
     );
   }
 

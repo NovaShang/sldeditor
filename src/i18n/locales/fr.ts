@@ -455,6 +455,7 @@ export const ui: UiTable = {
   'arrange.bottom': 'Aligner en bas',
   'arrange.distributeX': 'Répartir horizontalement',
   'arrange.distributeY': 'Répartir verticalement',
+  'menu.wireLeftOpen': "Le fil est resté ouvert : ses deux côtés ne vont peut-être pas ensemble. S'ils doivent l'être, tracez-le.",
   'kind.menu': 'Changer de type…',
   'kind.change': 'Changer de type',
   'kind.changeHint': 'Conserve le nom, la position, les fils et les valeurs communes aux deux types',

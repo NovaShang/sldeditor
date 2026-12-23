@@ -455,6 +455,7 @@ export const ui: UiTable = {
   'arrange.bottom': 'محاذاة للأسفل',
   'arrange.distributeX': 'توزيع متساوٍ أفقيًا',
   'arrange.distributeY': 'توزيع متساوٍ رأسيًا',
+  'menu.wireLeftOpen': 'تُرك السلك مفتوحًا: قد لا ينبغي وصل طرفيه. ارسمه إن كان ذلك صحيحًا.',
   'kind.menu': 'تغيير النوع…',
   'kind.change': 'تغيير النوع',
   'kind.changeHint': 'يبقى الاسم والموضع والأسلاك والقيم المشتركة بين النوعين',

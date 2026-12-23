@@ -1,6 +1,7 @@
 /** Another type for a device in place. */
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { DiagramFile } from '../../src/model';
+import { targetBox } from '../../src/health/present';
 import { useEditorStore } from '../../src/store';
 
 const S = () => useEditorStore.getState();
@@ -52,6 +53,35 @@ describe('changeKind', () => {
     for (const t of lib.terminals.filter((p) => p.current === 'ac')) {
       expect(S().diagram.wires!.flatMap((w) => w.ends)).not.toContain(`X.${t.id}`);
     }
+  });
+
+  it('keeps a loose end clear of the new symbol and its leads', () => {
+    S().setDiagram({ ...doc('breaker'), layout: { G: { at: [0, 0] }, X: { at: [0, 100] }, L: { at: [0, 400] } } });
+    expect(S().changeKind('X', 'panelboard')).toMatchObject({ loose: 1 });
+    const box = targetBox(S().internal, 'X')!;
+    const free = S().diagram.junctions![0].layout!.at;
+    expect(free[1]).toBeGreaterThan(box.maxY + 5);
+  });
+
+  it('drops the wire when the new symbol takes all of its room', () => {
+    S().setDiagram({ ...doc('breaker'), layout: { G: { at: [0, 0] }, X: { at: [0, 100] }, L: { at: [0, 170] } } });
+    expect(S().changeKind('X', 'panelboard')).toMatchObject({ loose: 1 });
+    expect(S().diagram.wires!.some((w) => w.ends.includes('L.t_top'))).toBe(false);
+  });
+
+  it('takes one line to the middle pin of a motor, and back', () => {
+    S().setDiagram({
+      version: '1',
+      elements: [{ id: 'G', kind: 'grid-source' }, { id: 'X', kind: 'load' }],
+      layout: { G: { at: [0, 0] }, X: { at: [0, 100] } },
+      wires: [{ id: 'a', ends: ['G.t_bottom', 'X.t_top'] }],
+    } as DiagramFile);
+    S().changeKind('X', 'async-motor');
+    const pins = S().internal.elementToTerminals.get('X')!.map((r) => S().internal.terminals.get(r)!).filter((t) => !t.role && t.orientation === 'n');
+    const middle = pins.sort((a, b) => a.world[0] - b.world[0])[(pins.length - 1) >> 1];
+    expect(S().diagram.wires![0].ends).toContain(middle.ref);
+    S().changeKind('X', 'load');
+    expect(S().diagram.wires![0].ends).toContain('X.t_top');
   });
 
   it('does nothing for the same type or one that does not exist', () => {

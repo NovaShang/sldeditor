@@ -12,8 +12,22 @@ const facing = (id: string) =>
 beforeEach(() => empty());
 
 describe('placing by hand', () => {
-  it('points a PV module up, a battery up and down', () => {
-    expect(facing(dropElement('pv', [500, 500]).newElementId)).toEqual(['n']);
+  it('points a PV module down on an empty sheet and above what it feeds, up below it', () => {
+    expect(facing(dropElement('pv', [500, 500]).newElementId)).toEqual(['s']);
+    const place = (kind: string, at: [number, number], around: Partial<DiagramFile>) => {
+      empty(around);
+      return facing(dropElement(kind, at).newElementId);
+    };
+    const inverter = { elements: [{ id: 'U', kind: 'inverter' }], layout: { U: { at: [0, 0] } } } as Partial<DiagramFile>;
+    // Its DC pin is at the bottom.
+    expect(place('pv', [-20, 120], inverter)).toEqual(['n']);
+    expect(place('pv', [-20, -160], inverter)).toEqual(['s']);
+    const bus = { buses: [{ id: 'B1', layout: { at: [0, 0], span: 400 } }] } as Partial<DiagramFile>;
+    expect(place('pv', [0, -120], bus)).toEqual(['s']);
+    expect(place('pv', [0, 120], bus)).toEqual(['n']);
+  });
+
+  it('lays a battery up and down', () => {
     expect(facing(dropElement('battery', [900, 500]).newElementId)).toEqual(['n', 's']);
   });
 

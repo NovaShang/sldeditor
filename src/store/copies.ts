@@ -18,9 +18,12 @@ import type { InternalModel } from '../compiler/internal-model';
 import { OPERATED_KINDS } from '../health/roles';
 import { targetBox } from '../health/present';
 import { annotationBBox } from '../lib/annotation-geom';
-import { elementLabelBoxes } from '../lib/element-labels';
+import { busNameBox, placeBusNames } from '../lib/circuit-marks';
+import { elementLabelBoxes, labelBlockWidth, resolveLabelFontSize } from '../lib/element-labels';
+import { placeWireLabels } from '../lib/wire-labels';
 import { isContinuation } from '../lib/kind-families';
 import type {
+  LibraryEntry,
   Annotation,
   AnnotationId,
   Bus,
@@ -56,6 +59,9 @@ export interface ClipboardData {
   wires: Wire[];
   /** Copied free annotations (from the `selectedAnnotations` channel). */
   annotations: Annotation[];
+  /** Symbols of the drawing's own that the devices use: it may be pasted into
+   *  another drawing. */
+  kinds?: LibraryEntry[];
 }
 
 export interface Copied {
@@ -65,9 +71,16 @@ export interface Copied {
   annotations: AnnotationId[];
 }
 
+/** `d` with the symbols of its own that `clip` needs. */
+function withKinds(d: DiagramFile, clip: ClipboardData): DiagramFile {
+  const more = (clip.kinds ?? []).filter((k) => !d.customKinds?.some((o) => o.id === k.id));
+  return more.length ? { ...d, customKinds: [...(d.customKinds ?? []), ...more] } : d;
+}
+
 /** `d` with a copy of `clip` moved by `by`, and `taps`, wires from it to what
  *  is on the drawing already. */
 export function withCopies(d: DiagramFile, clip: ClipboardData, by: Pt, taps: readonly Wire[] = []): Copied {
+  d = withKinds(d, clip);
   const ids = new Map<string, string>();
   // Each new id is taken before the next is looked for.
   let taken: DiagramFile = d;
@@ -238,9 +251,39 @@ const textsOf = (m: InternalModel, d: DiagramFile, ids?: readonly string[]): Box
     .filter(([id]) => !ids || ids.includes(id))
     .map(([, b]) => ({ minX: b.x1, minY: b.y1, maxX: b.x2, maxY: b.y2 }));
 
+/** What the wires take up, every stretch of line. */
+const linesOf = (m: InternalModel): Box[] =>
+  [...m.wireRenders.values()].flatMap(({ path }) =>
+    path.slice(1).map((q, i) => ({
+      minX: Math.min(path[i][0], q[0]),
+      minY: Math.min(path[i][1], q[1]),
+      maxX: Math.max(path[i][0], q[0]),
+      maxY: Math.max(path[i][1], q[1]),
+    })),
+  );
+
+/** The texts on wires and the names of busbars. */
+function wireTextsOf(m: InternalModel, d: DiagramFile): Box[] {
+  if (d.meta?.labelMode === 'off') return [];
+  const fs = resolveLabelFontSize(d.meta?.labelFontSize);
+  return [
+    ...[...placeWireLabels(m.wireRenders, fs).values()].map((l) => {
+      // Beside an upright wire a text wraps when something stands next to it.
+      const w = l.textAnchor === 'middle' ? labelBlockWidth(l.lines, fs) : 3 * fs;
+      const x = l.textAnchor === 'middle' ? l.world[0] - w / 2 : l.world[0];
+      return { minX: x, maxX: x + w, minY: l.world[1] - fs, maxY: l.world[1] + (l.lines.length - 1) * l.lineHeight };
+    }),
+    ...placeBusNames(m, fs, d.meta?.labelMode).map((n) => {
+      const b = busNameBox(n, fs);
+      return { minX: b.x0, maxX: b.x1, minY: b.y0, maxY: b.y1 };
+    }),
+  ];
+}
+
 /** The model of a clipboard on its own. */
-const modelOf = (clip: ClipboardData, like: DiagramFile): InternalModel =>
-  compile({
+const modelOf = (clip: ClipboardData, into: DiagramFile): InternalModel => {
+  const like = withKinds(into, clip);
+  return compile({
     version: like.version,
     ...(like.customKinds ? { customKinds: like.customKinds } : {}),
     ...(like.meta?.diagramType ? { meta: { diagramType: like.meta.diagramType } } : {}),
@@ -249,6 +292,7 @@ const modelOf = (clip: ClipboardData, like: DiagramFile): InternalModel =>
     buses: clip.buses.map((b) => ({ ...b, layout: clip.busLayouts[b.id] ?? b.layout })),
     junctions: clip.junctions,
   });
+};
 
 /** How far around the wished-for place a paste looks for a free one. */
 const SEARCH = 600;
@@ -256,9 +300,11 @@ const SEARCH = 600;
 /**
  * The offset that puts `clip` with its middle on `at`. Where something is in
  * the way it goes to the nearest free place, to the right when several are as
- * near, so that a copy never lies on its original nor on the last copy.
+ * near, so that a copy never lies on its original nor on the last copy, nor on
+ * a wire, where it would look connected. Only a place the user points at
+ * (`pointed`) may be on a wire: that is where they want it.
  */
-export function pasteOffset(clip: ClipboardData, d: DiagramFile, m: InternalModel, at: Pt, grid: number): Pt {
+export function pasteOffset(clip: ClipboardData, d: DiagramFile, m: InternalModel, at: Pt, grid: number, pointed = true): Pt {
   const own = modelOf(clip, d);
   const mine = boxesOf(own);
   const notes = clip.annotations.map(annotationBBox);
@@ -271,13 +317,14 @@ export function pasteOffset(clip: ClipboardData, d: DiagramFile, m: InternalMode
   const spots = new Set((d.annotations ?? []).map((a) => String(a.at)));
   const free = (o: Pt) =>
     !mine.some((b) => theirs.some((t) => meet(b, t, o))) && !clip.annotations.some((a) => spots.has(String(moved(a.at, o))));
-  if (free(by)) return by;
-  // Moving aside anyway, it also keeps clear of the names, where there is room.
+  if (pointed && free(by)) return by;
+  // Moving aside anyway, it also keeps clear of wires and names, where there is
+  // room.
   const mineAll = [...mine, ...textsOf(own, d)];
-  const theirsAll = [...theirs, ...textsOf(m, d)];
+  const theirsAll = mine.length ? [...theirs, ...textsOf(m, d), ...linesOf(m), ...wireTextsOf(m, d)] : [];
   const clear = (o: Pt) => free(o) && !mineAll.some((b) => theirsAll.some((t) => meet(b, t, o)));
   for (const fits of [clear, free]) {
-    for (let r = STEP; r <= SEARCH; r += STEP) {
+    for (let r = 0; r <= SEARCH; r += STEP) {
       for (const [x, y] of [[r, 0], [0, r], [-r, 0], [0, -r]]) {
         const o: Pt = [by[0] + x, by[1] + y];
         if (fits(o)) return o;
@@ -315,6 +362,7 @@ function piecesOf(links: readonly string[][], ids: readonly string[]): string[][
 /** A row: which way it runs and where along it things stand. */
 interface Row {
   k: 0 | 1;
+  bus?: BusId;
   /** Places of the selection, and all of them. */
   own: number[];
   slots: number[];
@@ -352,12 +400,12 @@ function rowOf(d: DiagramFile, m: InternalModel, ids: readonly string[], pieces:
     .flatMap(([bus, taps]) =>
       [1, -1].map((side) => {
         const row = taps.filter((t) => t.side === side);
-        return { side, row, own: row.filter((t) => mine.has(t.id)), k: m.buses.get(bus)!.geometry.axis === 'x' ? 0 : 1 } as const;
+        return { bus, side, row, own: row.filter((t) => mine.has(t.id)), k: m.buses.get(bus)!.geometry.axis === 'x' ? 0 : 1 } as const;
       }),
     )
     .sort((a, b) => b.own.length - a.own.length || b.side - a.side);
   if (best?.own.length) {
-    return { k: best.k, own: best.own.map((t) => t.along), slots: best.row.map((t) => t.along), mates: best.row.map((t) => t.id) };
+    return { k: best.k, bus: best.bus, own: best.own.map((t) => t.along), slots: best.row.map((t) => t.along), mates: best.row.map((t) => t.id) };
   }
 
   const heads = pieces.flatMap((p) => hangsFrom(m, p) ?? []);
@@ -407,9 +455,10 @@ export function duplicateOffset(clip: ClipboardData, d: DiagramFile, m: Internal
   const boxes = ids.flatMap((id) => targetBox(m, id) ?? []);
   if (!boxes.length) return [2 * STEP, 2 * STEP];
   const mineAll = [...boxes, ...textsOf(m, d, ids)];
-  const symbols = [...m.elements.keys(), ...m.junctions.keys()].flatMap((id) => targetBox(m, id) ?? []);
+  // A symbol on a wire looks as if it were in it.
+  const symbols = [...[...m.elements.keys(), ...m.junctions.keys()].flatMap((id) => targetBox(m, id) ?? []), ...linesOf(m)];
   const bars = [...m.buses.keys()].flatMap((id) => targetBox(m, id) ?? []);
-  const theirsAll = [...symbols, ...textsOf(m, d)];
+  const theirsAll = [...symbols, ...textsOf(m, d), ...wireTextsOf(m, d)];
   // The room the group takes, gaps included. Only a bus may run through it.
   const [area, areaAll] = [union(boxes)!, union(mineAll)!];
   const free = (by: Pt) => !symbols.some((t) => meet(area, t, by)) && !boxes.some((b) => bars.some((t) => meet(b, t, by)));
@@ -419,7 +468,7 @@ export function duplicateOffset(clip: ClipboardData, d: DiagramFile, m: Internal
   const pieces = piecesOf(links, ids);
   const row = rowOf(d, m, ids, pieces);
   if (row) {
-    const { k, own, slots, mates } = row;
+    const { k, bus, own, slots, mates } = row;
     const along = (v: number): Pt => (k === 0 ? [v, 0] : [0, v]);
     const ends = ([1, -1] as const).flatMap((dir) => {
       const step = spacingOf(slots, dir);
@@ -433,8 +482,22 @@ export function duplicateOffset(clip: ClipboardData, d: DiagramFile, m: Internal
       });
       return [{ at: (n: number) => along(last - first + dir * n * step), fits: long ? free : clear }];
     });
-    for (let n = 1; ends.length && n <= 200; n++) {
-      for (const e of ends) if (e.fits(e.at(n))) return e.at(n);
+    /** The bus can be drawn out to there. */
+    const reached = (by: Pt) => {
+      if (!bus) return true;
+      const [lo, hi] = busSpan(m, bus, own.map((v) => v + by[k]), slots);
+      return own.every((v) => v + by[k] >= lo && v + by[k] <= hi);
+    };
+    // Past what the bus cannot pass only when neither end has room.
+    for (const onBus of [true, false]) {
+      const open = new Set(ends);
+      for (let n = 1; open.size && n <= 200; n++) {
+        for (const e of open) {
+          if (!e.fits(e.at(n))) continue;
+          if (!onBus || reached(e.at(n))) return e.at(n);
+          open.delete(e);
+        }
+      }
     }
   }
   // Nothing to go by: beside it, clear of its text.
@@ -452,17 +515,14 @@ export function duplicateOffset(clip: ClipboardData, d: DiagramFile, m: Internal
 /** How far the last tap on a bus stays from its end. */
 const [MARGIN_MIN, MARGIN_MAX] = [20, 80];
 
-/**
- * `d` with bus `id` drawn out so that the new taps `ats` are on it, with the
- * margin its ends have. As it is when it reaches far enough, or when something
- * stands where it would grow.
- */
-export function busReaching(d: DiagramFile, m: InternalModel, id: BusId, ats: readonly Pt[], taps: readonly Pt[]): DiagramFile {
-  const g = m.buses.get(id)?.geometry;
-  if (!g) return d;
+/** From where to where bus `id` goes when it is drawn out for taps at `ats`
+ *  along it, with the margin its ends have (`taps`: those it has). It stays as
+ *  it is where something stands in its way. */
+function busSpan(m: InternalModel, id: BusId, ats: readonly number[], taps: readonly number[]): [number, number] {
+  const g = m.buses.get(id)!.geometry;
   const k = g.axis === 'x' ? 0 : 1;
-  let [lo, hi] = [g.at[k] - g.span / 2, g.at[k] + g.span / 2];
-  const last = taps.map((t) => t[k]).filter((v) => v >= lo && v <= hi);
+  const [lo, hi] = [g.at[k] - g.span / 2, g.at[k] + g.span / 2];
+  const last = taps.filter((v) => v >= lo && v <= hi);
   const others = [...m.elements.keys(), ...m.buses.keys()].filter((o) => o !== id).flatMap((o) => targetBox(m, o) ?? []);
   /** The new end for a tap at `v`, `dir` being the way it grows; its middle and
    *  its ends stay on the grid. */
@@ -478,10 +538,19 @@ export function busReaching(d: DiagramFile, m: InternalModel, id: BusId, ats: re
       k === 0 ? { minX: a - STEP, maxX: b + STEP, minY: c - 2, maxY: c + 2 } : { minX: c - 2, maxX: c + 2, minY: a - STEP, maxY: b + STEP };
     return others.some((o) => meet(strip, o, [0, 0])) ? end : next;
   };
-  const old = [lo, hi];
-  hi = grown(Math.max(...ats.map((t) => t[k])), hi, 1);
-  lo = grown(Math.min(...ats.map((t) => t[k])), lo, -1);
-  if (lo === old[0] && hi === old[1]) return d;
+  return [grown(Math.min(...ats), lo, -1), grown(Math.max(...ats), hi, 1)];
+}
+
+/**
+ * `d` with bus `id` drawn out so that the new taps `ats` are on it. As it is
+ * when it reaches far enough, or when something stands where it would grow.
+ */
+export function busReaching(d: DiagramFile, m: InternalModel, id: BusId, ats: readonly Pt[], taps: readonly Pt[]): DiagramFile {
+  const g = m.buses.get(id)?.geometry;
+  if (!g) return d;
+  const k = g.axis === 'x' ? 0 : 1;
+  const [lo, hi] = busSpan(m, id, ats.map((t) => t[k]), taps.map((t) => t[k]));
+  if (lo === g.at[k] - g.span / 2 && hi === g.at[k] + g.span / 2) return d;
   const mid: Pt = [g.at[0], g.at[1]];
   mid[k] = (lo + hi) / 2;
   return {

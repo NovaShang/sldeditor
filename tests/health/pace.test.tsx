@@ -75,3 +75,16 @@ it('waits as long as a tool is in the hand', () => {
   pass(HEALTH_PAUSE_MS * 3);
   expect(codes).toEqual([]);
 });
+
+it('says at once that a pin on a busbar is not connected', () => {
+  const d = supply();
+  d.buses = [{ id: 'B1', layout: { at: [300, 0], span: 200 } }];
+  d.wires!.push({ id: 'v', ends: ['G.t_bottom', 'B1'] });
+  act(() => S().setDiagram(d));
+  // Through the store nothing is joined: a host or a script did this.
+  act(() => S().dispatch((x) => ({ ...x, elements: [...x.elements, { id: 'Q', kind: 'breaker' }], layout: { ...x.layout, Q: { at: [300, 20] } } })));
+  expect(codes).toContain('unwired');
+  // One side wired, the other only lying there.
+  act(() => S().dispatch((x) => ({ ...x, wires: [...x.wires!, { id: 'u', ends: ['Q.t2', 'L.t_top'] }] })));
+  expect(codes.some((c) => c === 'open-side' || c === 'feeder-end')).toBe(true);
+});

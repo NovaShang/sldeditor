@@ -1,6 +1,7 @@
 /** Paste and duplicate: where copies land, what they are called and wired to. */
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { DiagramFile } from '../../src/model';
+import { targetBox } from '../../src/health/present';
 import { useEditorStore } from '../../src/store';
 
 const S = () => useEditorStore.getState();
@@ -100,6 +101,48 @@ describe('paste', () => {
     S().cutSelection();
     S().pasteClipboard({ at: [600, 400], grid: 10 });
     expect(byName('QF1')).toBeDefined();
+  });
+});
+
+/** A copy on a wire reads as wired into it. */
+describe('free place', () => {
+  const rails: DiagramFile = {
+    version: '1',
+    meta: { diagramType: 'circuit' },
+    elements: [{ id: 'K', kind: 'make-contact', name: '-KM1' }, { id: 'A', kind: 'make-contact' }, { id: 'B', kind: 'make-contact' }],
+    layout: { K: { at: [0, 200] }, A: { at: [50, 0] }, B: { at: [50, 400] } },
+    wires: [],
+  } as unknown as DiagramFile;
+  const withWire = () => {
+    S().setDiagram(rails);
+    const [a, b] = ['A', 'B'].map((id) => S().internal.elementToTerminals.get(id)!.map((r) => S().internal.terminals.get(r)!));
+    S().setDiagram({
+      ...rails,
+      wires: [{ id: 'n', ends: [a.find((t) => t.orientation === 's')!.ref, b.find((t) => t.orientation === 'n')!.ref] }],
+    } as DiagramFile);
+    expect(S().internal.wireRenders.size).toBe(1);
+  };
+  /** No wire of the drawing goes through the box of the copy. */
+  const clear = (id: string) => {
+    const b = targetBox(S().internal, id)!;
+    const wx = 50;
+    return b.maxX < wx || b.minX > wx || b.minY > 400 || b.maxY < 0;
+  };
+
+  it('duplicate keeps off a wire', () => {
+    withWire();
+    S().setSelection(['K']);
+    S().duplicateSelection();
+    expect(S().selection[0]).not.toBe('K');
+    expect(clear(S().selection[0])).toBe(true);
+  });
+
+  it('so does paste that is not at the pointer', () => {
+    withWire();
+    S().setSelection(['K']);
+    S().copySelection();
+    S().pasteClipboard({ at: [50, 200], grid: 10, pointed: false });
+    expect(clear(S().selection[0])).toBe(true);
   });
 });
 

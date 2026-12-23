@@ -38,6 +38,7 @@ import {
 import { atLeast, useEditorTier } from '../hooks/editor-tier';
 import { usePanels } from '../hooks/use-panels';
 import { useHostActions } from '../hooks/use-host-actions';
+import { cutSelected } from '../canvas/delete-selection';
 import { fitToContentSoon } from '../canvas/fit-to-content';
 import { pasteHere } from '../canvas/paste';
 import { revealSoon } from '../canvas/reveal';
@@ -449,7 +450,7 @@ export function FloatingToolbar() {
         <div
           role="status"
           className={cn(
-            'ole-glass pointer-events-none flex items-center rounded-full border border-border px-3 py-1 text-xs text-foreground shadow-sm',
+            'ole-glass pointer-events-none flex max-w-[calc(100vw-1.5rem)] items-center rounded-2xl border border-border px-3 py-1 text-center text-xs text-foreground shadow-sm',
             landscape && 'absolute bottom-full start-0 mb-1.5',
           )}
         >
@@ -1017,7 +1018,7 @@ function OverflowMenuButton({
       </PopoverItem>
       <div aria-hidden className="my-1 h-px bg-border" />
       <PopoverItem
-        onClick={run(() => useEditorStore.getState().cutSelection())}
+        onClick={run(() => cutSelected())}
         icon={<Scissors />}
         disabled={!hasSelection}
       >

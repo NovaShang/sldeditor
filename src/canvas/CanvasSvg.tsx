@@ -35,6 +35,7 @@ import { useT } from '../i18n';
 import { hasContent } from '../model';
 import { MOD, SHIFT } from '../lib/platform-keys';
 import { arrangeable, useEditorStore, wiresOfNode, type ToolId } from '../store';
+import { cutSelected, deleteSelected } from './delete-selection';
 import { DELETE_CLOSES_WIRE, healSeries } from '../store/series';
 import { isCoarsePointer } from '../hooks/use-media-query';
 import { useRefitOnRotate } from './useRefitOnRotate';
@@ -217,7 +218,7 @@ export function CanvasSvg() {
           label: t('menu.cut'),
           shortcut: `${MOD}X`,
           icon: Scissors,
-          onSelect: () => useEditorStore.getState().cutSelection(),
+          onSelect: () => cutSelected(),
           disabled: !hasSelection,
         },
         {
@@ -320,7 +321,7 @@ export function CanvasSvg() {
               st.setSelectedWire(wireId);
               st.deleteSelectedWire();
             }
-            else st.deleteSelection();
+            else deleteSelected();
           },
           disabled: !hasSelection && !wireId && !sheetSelected,
         },
@@ -332,7 +333,7 @@ export function CanvasSvg() {
                 shortcut: `${SHIFT}Del`,
                 icon: Trash2,
                 destructive: true,
-                onSelect: () => useEditorStore.getState().deleteSelection({ closeWires: !DELETE_CLOSES_WIRE }),
+                onSelect: () => deleteSelected({ closeWires: !DELETE_CLOSES_WIRE }),
               },
             ]
           : []),

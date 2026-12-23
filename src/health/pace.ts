@@ -18,7 +18,7 @@ import { create } from 'zustand';
 import { isPressed } from '../canvas/gesture';
 import { usePanels } from '../hooks/use-panels';
 import { useEditorStore } from '../store';
-import type { HealthCode, HealthReport } from './check';
+import type { HealthCode, HealthIssue, HealthReport } from './check';
 import { healthFor, useHealth } from './use-health';
 
 /** Hands off the drawing for this long: the user has stopped. */
@@ -35,6 +35,10 @@ const UNFINISHED: ReadonlySet<HealthCode> = new Set<HealthCode>([
   'contact-without-operator',
   'operator-without-contacts',
 ]);
+
+/** Only unfinished: nothing on the drawing pretends otherwise. A pin that lies
+ *  on a busbar or on another pin without being joined to it looks connected. */
+const canWait = (i: HealthIssue) => UNFINISHED.has(i.code) && !i.data?.touching;
 
 /** Unfinished things that may be shown, by issue id. */
 const useShown = create<{ ids: ReadonlySet<string> }>(() => ({ ids: new Set() }));
@@ -53,8 +57,8 @@ export function useTimelyHealth(): HealthReport {
   const shown = useShown((s) => s.ids);
   const open = usePanels((s) => s.healthOpen);
   return useMemo(() => {
-    if (open || report.issues.every((i) => !UNFINISHED.has(i.code) || shown.has(i.id))) return report;
-    return { ...report, issues: report.issues.filter((i) => !UNFINISHED.has(i.code) || shown.has(i.id)) };
+    if (open || report.issues.every((i) => !canWait(i) || shown.has(i.id))) return report;
+    return { ...report, issues: report.issues.filter((i) => !canWait(i) || shown.has(i.id)) };
   }, [report, shown, open]);
 }
 

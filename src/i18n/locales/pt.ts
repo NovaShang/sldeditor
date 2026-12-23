@@ -441,6 +441,7 @@ export const ui: UiTable = {
   'arrange.bottom': 'Alinhar à base',
   'arrange.distributeX': 'Distribuir na horizontal',
   'arrange.distributeY': 'Distribuir na vertical',
+  'menu.wireLeftOpen': 'O fio ficou aberto: talvez os dois lados não devam se unir. Se devem, desenhe-o.',
   'kind.menu': 'Trocar tipo…',
   'kind.change': 'Trocar tipo',
   'kind.changeHint': 'Mantém nome, posição, fios e os valores comuns aos dois tipos',

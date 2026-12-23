@@ -10,6 +10,7 @@ import { Button } from './ui/button';
 import { Tooltip } from './ui/tooltip';
 import { useCoarsePointer } from '../hooks/use-media-query';
 import { useT } from '../i18n';
+import { deleteSelected } from '../canvas/delete-selection';
 import { duplicateHere } from '../canvas/duplicate';
 import { MOD } from '../lib/platform-keys';
 import { arrangeable, useEditorStore } from '../store';
@@ -51,7 +52,6 @@ export function ContextualToolbar() {
   const activeTool = useEditorStore((s) => s.activeTool);
   const rotate = useEditorStore((s) => s.rotateSelection);
   const mirror = useEditorStore((s) => s.mirrorSelection);
-  const del = useEditorStore((s) => s.deleteSelection);
   const selectedAnnotations = useEditorStore((s) => s.selectedAnnotations);
   const delNode = useEditorStore((s) => s.deleteSelectedNode);
   const delWire = useEditorStore((s) => s.deleteSelectedWire);
@@ -329,7 +329,7 @@ export function ContextualToolbar() {
           size="icon"
           className="size-7 text-destructive pointer-coarse:size-11 hover:text-destructive"
           onClick={() =>
-            isWireMode ? delWire() : isNodeMode ? delNode() : del()
+            isWireMode ? delWire() : isNodeMode ? delNode() : deleteSelected()
           }
           aria-label={t('ctx.delete')}
         >

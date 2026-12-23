@@ -324,11 +324,12 @@ export interface EditorState {
 
   // ---- Clipboard actions ----------------------------------------------
   copySelection: () => void;
-  cutSelection: () => void;
+  /** Copy, then `deleteSelection`, with its answer. */
+  cutSelection: () => boolean;
   /** Paste with the middle at `at`, or as near to it as there is room.
    *  Without `at`: a little right of and below the original, further each time.
    *  `grid`: the step positions stay on, 0 for none. */
-  pasteClipboard: (opts?: { at?: [number, number]; grid?: number }) => void;
+  pasteClipboard: (opts?: { at?: [number, number]; grid?: number; pointed?: boolean }) => void;
   /** Another one of what is selected, beside it: in a row of feeders at the
    *  next place, on the same bus. Again after moving the copy: the same move
    *  once more. The clipboard stays as it is. */
@@ -367,8 +368,10 @@ export interface EditorState {
   arrangeSelection: (op: ArrangeOp, grid?: number) => void;
   /** Delete everything selected — elements, buses, junctions *and*
    *  annotations — in one undo entry. The wire a device sat in is closed again
-   *  unless `closeWires` says otherwise (default: `DELETE_CLOSES_WIRE`). */
-  deleteSelection: (opts?: { closeWires?: boolean }) => void;
+   *  unless `closeWires` says otherwise (default: `DELETE_CLOSES_WIRE`), and
+   *  only where that is safe (`close-safe`). True when a wire was left open
+   *  for that reason. */
+  deleteSelection: (opts?: { closeWires?: boolean }) => boolean;
   /** Drop a single wire by id. */
   deleteSelectedWire: () => void;
   /** Drop every wire touching the currently selected ConnectivityNode. */
@@ -588,10 +591,12 @@ function withoutObjects(
   ids: ReadonlySet<string>,
   annIds: ReadonlySet<AnnotationId>,
   closeWires = DELETE_CLOSES_WIRE,
+  said: { leftOpen?: boolean } = {},
 ): DiagramFile {
   // A device taken out of a conductor closes it back up, pole by pole — the
   // inverse of dropping one onto a wire.
-  const healed = closeWires ? healSeries(d, internal, ids) : { wires: [], junctions: [] };
+  const healed = closeWires ? healSeries(d, internal, ids) : { wires: [], junctions: [], leftOpen: false };
+  said.leftOpen = healed.leftOpen;
   if (healed.wires.length) d = keepPlaces(d, internal);
   const elements = d.elements.filter((e) => !ids.has(e.id));
   const buses = (d.buses ?? []).filter((b) => !ids.has(b.id));
@@ -810,6 +815,8 @@ function snapshot(
   // With its wires' routing written down, and what is in the document but not
   // on the drawing marked so: a copy looks like the original.
   const drawn = keepWireRoutes(diagram, internal);
+  const used = new Set(diagram.elements.filter((e) => sel.has(e.id)).map((e) => e.kind));
+  const kinds = (diagram.customKinds ?? []).filter((k) => used.has(k.id));
   const clip: ClipboardData = {
     elements: drawn.elements.filter((e) => sel.has(e.id)).map(userCopy),
     buses: (drawn.buses ?? []).filter((b) => sel.has(b.id)).map(userCopy),
@@ -827,6 +834,7 @@ function snapshot(
       ? (drawn.wires ?? []).filter((w) => w.ends.every((e) => sel.has(endOwner(e)))).map(userCopy)
       : [],
     annotations: (diagram.annotations ?? []).filter((a) => notes.has(a.id)).map(userCopy),
+    ...(kinds.length ? { kinds: structuredClone(kinds) } : {}),
   };
   return clip.elements.length + clip.buses.length + clip.junctions.length + clip.annotations.length ? clip : null;
 }
@@ -1236,9 +1244,9 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
 
   cutSelection: () => {
     const { selection, selectedAnnotations } = get();
-    if (selection.length === 0 && selectedAnnotations.length === 0) return;
+    if (selection.length === 0 && selectedAnnotations.length === 0) return false;
     get().copySelection();
-    get().deleteSelection();
+    return get().deleteSelection();
   },
 
   pasteClipboard: (opts) => {
@@ -1247,7 +1255,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
     if (clipboard.elements.length + clipboard.buses.length + clipboard.junctions.length + clipboard.annotations.length === 0) return;
     const step = clipboardPasteIndex + 1;
     const by: [number, number] = opts?.at
-      ? pasteOffset(clipboard, diagram, internal, opts.at, opts.grid ?? 10)
+      ? pasteOffset(clipboard, diagram, internal, opts.at, opts.grid ?? 10, opts.pointed)
       : [PASTE_OFFSET * step, PASTE_OFFSET * step];
     put(clipboard, by);
     set({ clipboardPasteIndex: step });
@@ -1426,15 +1434,17 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
 
   deleteSelection: (opts) => {
     const { selection, selectedAnnotations } = get();
-    if (selection.length === 0 && selectedAnnotations.length === 0) return;
+    if (selection.length === 0 && selectedAnnotations.length === 0) return false;
     const { internal } = get();
-    get().dispatch((d) => withoutObjects(d, internal, new Set(selection), new Set(selectedAnnotations), opts?.closeWires));
+    const said: { leftOpen?: boolean } = {};
+    get().dispatch((d) => withoutObjects(d, internal, new Set(selection), new Set(selectedAnnotations), opts?.closeWires, said));
     set({
       selection: [],
       selectedAnnotations: [],
       editingAnnotation: null,
       editingCell: null,
     });
+    return !!said.leftOpen;
   },
 
   deleteSelectedWire: () => {
