@@ -230,6 +230,11 @@
   -webkit-user-select: text;
 }
 
+.ole-root ::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
 /* Where the keyboard is. A press with the mouse shows nothing. */
 .ole-root :is(button, a, select, summary, [role='button'], [tabindex]):focus-visible {
   outline: 2px solid var(--ring);

@@ -581,7 +581,14 @@ function DrawingSettingsBtn({ iconOnly }: { iconOnly: boolean }) {
  */
 export function ViewMenuButton({ stacked }: { stacked?: boolean } = {}) {
   const t = useT();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
+  // A host's "Drawing settings" entry opens this menu where it holds them.
+  const settingsOpen = usePanels((s) => s.settingsOpen);
+  const menuOpen = viewOpen || settingsOpen;
+  const setMenuOpen = (open: boolean) => {
+    setViewOpen(open);
+    if (!open) usePanels.getState().setSettingsOpen(false);
+  };
   useGridState();
   const slot = useContext(DenseSlotContext);
   const tipContent = (
@@ -594,7 +601,7 @@ export function ViewMenuButton({ stacked }: { stacked?: boolean } = {}) {
     <Tooltip content={tipContent}>
       <button
         type="button"
-        onClick={() => setMenuOpen((v) => !v)}
+        onClick={() => setMenuOpen(!menuOpen)}
         aria-label={t('view.menu')}
         aria-expanded={menuOpen}
         style={{ width: slot.button }}
@@ -615,7 +622,7 @@ export function ViewMenuButton({ stacked }: { stacked?: boolean } = {}) {
       <Button
         variant="ghost"
         size="icon"
-        onClick={() => setMenuOpen((v) => !v)}
+        onClick={() => setMenuOpen(!menuOpen)}
         aria-label={t('view.menu')}
         aria-expanded={menuOpen}
       >

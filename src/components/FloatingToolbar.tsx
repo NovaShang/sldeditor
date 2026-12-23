@@ -704,7 +704,7 @@ function ToolbarButton({
                   aria-hidden
                   className={cn(
                     '-ms-0.5 size-3 shrink-0',
-                    active ? 'opacity-70' : 'opacity-50',
+                    active ? 'opacity-90' : 'opacity-75',
                   )}
                 />
               )}

@@ -87,7 +87,7 @@ describe('Rail tool on a circuit diagram', () => {
     expect(button('Busbar')).toBeNull();
     const rail = button('Rail');
     expect(rail).not.toBeNull();
-    expect(rail!.textContent).toContain('B');
+    expect(rail!.textContent).toBe('Rail');
     await act(async () => rail!.click());
     expect(useEditorStore.getState().activeTool).toBe('busbar');
     expect(container.textContent).toContain('drag to draw a supply rail');
