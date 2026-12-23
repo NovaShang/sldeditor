@@ -79,7 +79,7 @@ describe('phone bottom bar', () => {
     expect(library()).not.toBeNull();
     expect(S().placeKind).toBeNull();
     pick('fuse');
-    click('Change symbol');
+    click('Change component');
     expect(library()).not.toBeNull();
   });
 
