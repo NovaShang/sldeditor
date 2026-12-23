@@ -14,7 +14,7 @@ import { duplicateHere } from '../canvas/duplicate';
 import { MOD } from '../lib/platform-keys';
 import { arrangeable, useEditorStore } from '../store';
 import { DELETE_CLOSES_WIRE } from '../store/series';
-import { isTypingKeyEvent } from '../lib/text-entry';
+import { isTypingKeyEvent, latinKey } from '../lib/text-entry';
 import { arrangeItems } from './arrange-items';
 import { useContextMenu } from './ContextMenu';
 import { openChangeKind } from './quick-insert-state';
@@ -86,7 +86,7 @@ export function ContextualToolbar() {
   useEffect(() => {
     if (!contactSource) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'c' && e.key !== 'C') return;
+      if (latinKey(e).toLowerCase() !== 'c') return;
       if (e.metaKey || e.ctrlKey || e.altKey || isTypingKeyEvent(e)) return;
       const st = useEditorStore.getState();
       if (st.readOnly || st.editingElement || st.editingAnnotation) return;

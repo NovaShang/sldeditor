@@ -18,8 +18,25 @@ export function isTextEntry(node: EventTarget | null | undefined): boolean {
   );
 }
 
+/** In a dialog or a menu of the page around the editor. The editor's own are
+ *  part of drawing: a library entry just clicked still has the focus. */
+const inHostPopup = (node: EventTarget | null | undefined): boolean =>
+  typeof Element !== 'undefined' &&
+  node instanceof Element &&
+  !node.closest('.ole-root, .ole-portal') &&
+  node.closest('dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox]') !== null;
+
+/** The key by its Latin letter, also on a Cyrillic, Greek, Arabic or Hebrew
+ *  keyboard: there the place of the key says which one is meant. */
+export function latinKey(e: KeyboardEvent): string {
+  if (e.altKey || !/^\p{L}$/u.test(e.key) || /^\p{Script=Latin}$/u.test(e.key)) return e.key;
+  const letter = /^Key([A-Z])$/.exec(e.code)?.[1];
+  return letter ? (e.shiftKey ? letter : letter.toLowerCase()) : e.key;
+}
+
 /**
- * True when a key event belongs to text entry rather than to the editor.
+ * True when a key event belongs to text entry, or to a dialog or menu of the
+ * host page, rather than to the editor.
  * Checks the event target AND the focused element (a key event can be
  * retargeted, e.g. when it starts on <body> while an editor still holds
  * focus), and treats IME composition as typing — the Enter that picks a
@@ -27,8 +44,8 @@ export function isTextEntry(node: EventTarget | null | undefined): boolean {
  */
 export function isTypingKeyEvent(e: KeyboardEvent): boolean {
   if (e.isComposing) return true;
-  if (isTextEntry(e.target)) return true;
-  return typeof document !== 'undefined' && isTextEntry(document.activeElement);
+  const own = (node: EventTarget | null) => isTextEntry(node) || inHostPopup(node);
+  return own(e.target) || (typeof document !== 'undefined' && own(document.activeElement));
 }
 
 /**

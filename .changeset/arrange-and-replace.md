@@ -16,3 +16,4 @@ Faster editing.
 - A click in the outline brings the device into view.
 - Auto-layout leaves room for names and keeps the order of the feeders.
 - New: `showHealthNow()`, `nudgeSelection`, `arrangeSelection`, `duplicateSelection`; `changeKind` returns what it could not keep.
+- Shortcuts work on Cyrillic, Arabic, Hebrew and other non-Latin keyboards, and do nothing while a dialog or menu of the page around the editor has the focus.
