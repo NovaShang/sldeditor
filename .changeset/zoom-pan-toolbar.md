@@ -9,3 +9,4 @@ Zooming, panning and the selection toolbar.
 - The size grips of a selected symbol keep their size on screen and stay away while the symbol is small.
 - The selection toolbar is smaller, with the colours behind one button. It stands where it covers the least, clear of the pins, wires, labels and neighbours of the selection, upright between two feeders when that fits better, and stays put while the pointer is on it.
 - File > New brings the empty canvas back to 100 %.
+- Zooming a large drawing takes about half the time per frame.

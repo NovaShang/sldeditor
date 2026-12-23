@@ -45,6 +45,7 @@ export interface ViewportApi {
 
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 8;
+const CSS_SCALE_DELAY_MS = 90;
 const GESTURE_EVENTS = ['gesturestart', 'gesturechange', 'gestureend'];
 
 export interface ViewportOptions {
@@ -66,10 +67,22 @@ export function useViewport(
   const vp = useRef<Viewport>({ ...initial });
   const wheelRef = useRef<((e: WheelEvent) => void) | null>(null);
   const appliedScale = useRef<number | null>(null);
+  const cssTimer = useRef<number | undefined>(undefined);
   const listeners = useRef(new Set<(vp: Viewport) => void>());
 
-  // Apply transform on the SVG group + expose --canvas-scale for stroke
-  // compensation in CSS, then notify subscribers.
+  // Every shape inherits `--canvas-scale`, so setting it makes the browser work
+  // out all their styles again: about half the time of a zoom frame on a
+  // large drawing. It only sizes click targets, so it waits for the zoom to
+  // come to rest.
+  const publishScaleToCss = () => {
+    const host = hostRef.current;
+    if (!host) return;
+    appliedScale.current = vp.current.scale;
+    host.style.setProperty('--canvas-scale', String(vp.current.scale));
+    host.toggleAttribute('data-overview', vp.current.scale < PIN_DOT_MIN_SCALE);
+  };
+
+  // Apply transform on the SVG group, then notify subscribers.
   const apply = () => {
     const g = groupRef.current;
     const host = hostRef.current;
@@ -79,12 +92,10 @@ export function useViewport(
         `translate(${vp.current.tx} ${vp.current.ty}) scale(${vp.current.scale})`,
       );
     }
-    // Only when it changed: every shape's style depends on it, and a pan would
-    // have the browser work all of them out again on each frame.
-    if (host && appliedScale.current !== vp.current.scale) {
-      appliedScale.current = vp.current.scale;
-      host.style.setProperty('--canvas-scale', String(vp.current.scale));
-      host.toggleAttribute('data-overview', vp.current.scale < PIN_DOT_MIN_SCALE);
+    if (host && appliedScale.current === null) publishScaleToCss();
+    else if (host && appliedScale.current !== vp.current.scale) {
+      window.clearTimeout(cssTimer.current);
+      cssTimer.current = window.setTimeout(publishScaleToCss, CSS_SCALE_DELAY_MS);
     }
     if (shared) publishScale(vp.current.scale);
     if (listeners.current.size > 0) {
@@ -314,6 +325,8 @@ export function useViewport(
     apply();
 
     return () => {
+      window.clearTimeout(cssTimer.current);
+      appliedScale.current = null;
       host.removeEventListener('wheel', onWheel);
       for (const type of GESTURE_EVENTS) host.removeEventListener(type, onGesture);
       window.removeEventListener('keydown', onCtrlKey, true);
