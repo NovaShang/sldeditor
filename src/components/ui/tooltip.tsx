@@ -154,6 +154,7 @@ export function Tooltip({
     <>
       {wrappedTrigger}
       {open &&
+        !disabled &&
         typeof document !== 'undefined' &&
         createPortal(
           <div className="ole-root ole-portal">

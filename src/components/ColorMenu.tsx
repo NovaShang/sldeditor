@@ -6,6 +6,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Palette } from 'lucide-react';
+import { getInspectorSheetTop } from './inspector-sheet';
 import { Button } from './ui/button';
 import { Tooltip } from './ui/tooltip';
 import { useT } from '../i18n';
@@ -97,11 +98,13 @@ export function ColorMenu({ selectionKey }: { selectionKey: string }) {
       right: [b.right + GAP_PX, k.top + k.height / 2 - h / 2],
     };
     const away = (bar.dataset.side ?? 'top') as keyof typeof places;
+    // An open inspector sheet (phones) lies over everything below its edge.
+    const bottom = Math.min(window.innerHeight, getInspectorSheetTop() ?? Infinity) - EDGE_PX;
     const fits = ([x, y]: number[]) =>
       x >= EDGE_PX &&
       y >= EDGE_PX &&
       x + w <= window.innerWidth - EDGE_PX &&
-      y + h <= window.innerHeight - EDGE_PX;
+      y + h <= bottom;
     const upright = away === 'left' || away === 'right';
     const order = upright ? [away, 'top', 'bottom'] : [away, 'top', 'bottom', 'left', 'right'];
     const slid = (name: string): number[] => {
@@ -109,7 +112,7 @@ export function ColorMenu({ selectionKey }: { selectionKey: string }) {
       // Along the bar it may slide; across it, it would cover the buttons.
       return name === 'top' || name === 'bottom'
         ? [Math.max(EDGE_PX, Math.min(x, window.innerWidth - EDGE_PX - w)), y]
-        : [x, Math.max(EDGE_PX, Math.min(y, window.innerHeight - EDGE_PX - h))];
+        : [x, Math.max(EDGE_PX, Math.min(y, bottom - h))];
     };
     const [x, y] = order.map(slid).find(fits) ?? slid(away);
     // Inside the bar's border: absolute children start at the padding edge.
