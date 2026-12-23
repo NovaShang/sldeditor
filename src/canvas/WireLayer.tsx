@@ -21,7 +21,7 @@
 
 import { memo, useMemo } from 'react';
 import { useCanvasStore } from '../store';
-import { useWireRenders } from './live-routes';
+import { useLiveModel } from './live-routes';
 import { findWireCrossings } from '../lib/wire-hops';
 import type { WireRender } from '../compiler';
 import { inkClass } from '../lib/colors';
@@ -103,8 +103,7 @@ function gapCuts(
 }
 
 export function WireLayer() {
-  const wireRenders = useWireRenders();
-  const terminalToNode = useCanvasStore((s) => s.internal.terminalToNode);
+  const { wireRenders, terminalToNode } = useLiveModel();
   const wires = useCanvasStore((s) => s.diagram.wires);
   const selectedWire = useCanvasStore((s) => s.selectedWire);
   const selectedNode = useCanvasStore((s) => s.selectedNode);
@@ -174,7 +173,15 @@ export function WireLayer() {
   );
 }
 
-const toPoints = (path: readonly (readonly [number, number])[]) => path.map((p) => `${p[0]},${p[1]}`).join(' ');
+const strings = new WeakMap<object, string>();
+function toPoints(path: readonly (readonly [number, number])[]): string {
+  let s = strings.get(path);
+  if (s === undefined) {
+    s = path.map((p) => `${p[0]},${p[1]}`).join(' ');
+    strings.set(path, s);
+  }
+  return s;
+}
 
 /** One wire. Memoised on plain values: a drag redraws the layer at every grid
  *  step, and nearly all of its wires are where they were. */

@@ -52,6 +52,10 @@ export function AnnotationHandles() {
   if (!model) return null;
   const ann = preview?.id === selectedId ? preview : model;
 
+  return <g data-follows-annotation={ann.id}>{handlesOf(ann, model)}</g>;
+}
+
+function handlesOf(ann: Annotation, model: Annotation) {
   switch (annotationKind(ann)) {
     // Rect and ellipse are both anchored by `at` + `size`, so one set of box
     // grips drives both — no ellipse-specific resize maths.

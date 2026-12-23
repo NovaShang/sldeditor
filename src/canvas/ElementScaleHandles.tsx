@@ -65,7 +65,7 @@ export function ElementScaleHandles() {
   const cursors = ['nwse-resize', 'nesw-resize', 'nwse-resize', 'nesw-resize'];
 
   return (
-    <g className="ole-element-scale-handles" pointerEvents="auto">
+    <g className="ole-element-scale-handles" pointerEvents="auto" data-follows={id}>
       {box.map((pos, i) => (
         <ScaleGrip
           key={i}

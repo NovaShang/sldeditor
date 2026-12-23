@@ -32,6 +32,7 @@ export function SelectionOverlay() {
           return (
             <rect
               key={id}
+              data-follows={id}
               x={x}
               y={y}
               width={w}
@@ -49,6 +50,7 @@ export function SelectionOverlay() {
         return (
           <rect
             key={id}
+            data-follows={id}
             x={bb.x}
             y={bb.y}
             width={bb.w}

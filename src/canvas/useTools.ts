@@ -13,12 +13,17 @@ import type { ViewportApi } from './useViewport';
 import { isInTextEntry } from '../lib/text-entry';
 import { cancelGesture, isGesturePointer, trackGesture } from './gesture';
 import { releasedOffCanvas } from './touch';
+import { isCoarsePointer } from '../hooks/use-media-query';
 
 export function useTools(
   hostRef: RefObject<HTMLDivElement | null>,
   viewport: ViewportApi,
 ): void {
-  const activeTool = useEditorStore((s) => s.activeTool);
+  // The library is open and nothing is picked from it: the mouse works on the
+  // drawing as usual. On touch the picker covers the canvas.
+  const activeTool = useEditorStore((s) =>
+    s.activeTool === 'place' && !s.placeKind && !isCoarsePointer() ? 'select' : s.activeTool,
+  );
   const readOnly = useEditorStore((s) => s.readOnly);
 
   useEffect(() => {

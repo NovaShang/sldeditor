@@ -39,8 +39,8 @@ import { AnnotationLayer } from './AnnotationLayer';
 import { FreeAnnotationLayer } from './FreeAnnotationLayer';
 import { AnnotationDraftPreview } from './AnnotationDraftPreview';
 import { AnnotationHandles } from './AnnotationHandles';
-import { BusHandles } from './BusHandles';
-import { WireHandles } from './WireHandles';
+import { BusHandles, RailGrips } from './BusHandles';
+import { WireEndHandles, WireHandles } from './WireHandles';
 import { BusLayer } from './BusLayer';
 import { BusbarPreview } from './BusbarPreview';
 import { JunctionLayer } from './JunctionLayer';
@@ -129,7 +129,7 @@ export function CanvasSvg() {
       const store = useEditorStore.getState();
       if (store.readOnly) return; // view-only: no right-click / long-press menu
       const tool = store.activeTool;
-      if (tool === 'wire' || tool === 'busbar' || tool === 'junction' || tool === 'place') {
+      if (tool === 'wire' || tool === 'busbar' || tool === 'junction' || (tool === 'place' && store.placeKind)) {
         exitDrawingState();
         return;
       }
@@ -391,6 +391,10 @@ export function CanvasSvg() {
     e.preventDefault();
     const pt = viewport.screenToSvg(e.clientX, e.clientY);
     dropElement(kind, pt);
+    // What was picked before is not what the user has just placed: nothing is
+    // armed now, and the library stays open for the next one.
+    const { activeTool, setActiveTool } = useEditorStore.getState();
+    if (activeTool === 'place') setActiveTool('place', { placeKind: null });
   };
 
   const onContextMenu = (e: React.MouseEvent) => {
@@ -444,12 +448,14 @@ export function CanvasSvg() {
           <BusNameLayer />
           <FreeAnnotationLayer />
           <SelectionOverlay />
+          <RailGrips />
           <BusHandles />
           <WireHandles />
           <AnnotationHandles />
           <ElementScaleHandles />
           <HealthLayer />
           <TerminalLayer />
+          <WireEndHandles />
           <WirePreview />
           <BusbarPreview />
           <AnnotationDraftPreview />

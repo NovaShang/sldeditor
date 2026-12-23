@@ -28,13 +28,14 @@ import {
 import { inkClass } from '../lib/colors';
 import { resolveLabelFontSize } from '../lib/element-labels';
 import { NameEditor } from './NameEditor';
+import { useLiveModel } from './live-routes';
 import { useRuntime } from '../runtime/runtime-context';
 
 /** Matches the junction layer's dot. */
 const DOT_R = 2.5;
 
 export function SolderDotLayer() {
-  const internal = useCanvasStore((s) => s.internal);
+  const internal = useLiveModel();
   const dots = useMemo(() => circuitSolderDots(internal), [internal]);
   if (dots.length === 0) return null;
   return (
@@ -63,7 +64,7 @@ export function PinLabelLayer() {
       style={{ fontSize: `${pinLabelFontSize(labelFs)}px` }}
     >
       {pins.map((p) => (
-        <text key={p.ref} data-pin-label={p.ref} x={p.x} y={p.y} textAnchor={p.anchor} className="ole-pin-label">
+        <text key={p.ref} data-pin-label={p.ref} data-follows={p.ref.slice(0, p.ref.indexOf('.'))} x={p.x} y={p.y} textAnchor={p.anchor} className="ole-pin-label">
           {p.text}
         </text>
       ))}
@@ -72,7 +73,7 @@ export function PinLabelLayer() {
 }
 
 export function BusNameLayer() {
-  const internal = useCanvasStore((s) => s.internal);
+  const internal = useLiveModel();
   const mode = useCanvasStore((s) => s.diagram.meta?.labelMode ?? 'all');
   const off = mode === 'off';
   const labelFs = useCanvasStore((s) => resolveLabelFontSize(s.diagram.meta?.labelFontSize));

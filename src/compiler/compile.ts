@@ -438,11 +438,13 @@ export function compile(diagram: DiagramFile): InternalModel {
   return m;
 }
 
-/** Fill `m.wireRenders`: where each of `wires` runs, from the geometry in `m`. */
-function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile): void {
+/** Fill `m.wireRenders`: where each of `wires` runs, from the geometry in `m`.
+ *  Those in `still` stay on the line given there. */
+function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile, still?: InternalModel['wireRenders']): void {
   const manual = new Map<string, [number, number][]>();
   const automatic: Wire[] = [];
   for (const w of validWires) {
+    if (still?.has(w.id)) continue;
     if (w.path && w.path.length >= 2) {
       // Rebase endpoints to current terminal / bus positions so the wire
       // tracks its connected elements when they move. Any diagonal that
@@ -469,7 +471,7 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile): 
     automatic.push(w);
   }
   const settled = validWires.flatMap((wire) => {
-    const path = manual.get(wire.id);
+    const path = still?.get(wire.id)?.path ?? manual.get(wire.id);
     return path ? [{ wire, path }] : [];
   });
   let routed: ReadonlyMap<string, [number, number][]>;
@@ -486,6 +488,11 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile): 
   }
   // One pass in document order: it is the drawing order.
   for (const w of validWires) {
+    const kept = still?.get(w.id);
+    if (kept) {
+      m.wireRenders.set(w.id, kept);
+      continue;
+    }
     const path = manual.get(w.id) ?? routed.get(w.id);
     if (!path) continue;
     m.wireRenders.set(w.id, {
@@ -499,27 +506,33 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile): 
 }
 
 /**
- * The wires as `compile` would draw them after `deltas` move some elements,
+ * The model as `compile` would make it after `deltas` move some elements,
  * buses and junctions: the same routing on shifted geometry, without the rest
  * of the pipeline. For a drag, which asks at every grid step. Null when a
  * position is not explicit, since auto-layout would then have a say.
+ *
+ * `still`: wires to leave on these lines instead of routing them again, when
+ * there is no time for all of them.
  */
-export function wiresWhenMoved(
+export function modelWhenMoved(
   diagram: DiagramFile,
   model: InternalModel,
   deltas: ReadonlyMap<string, readonly [number, number]>,
-): InternalModel['wireRenders'] | null {
+  still?: InternalModel['wireRenders'],
+): InternalModel | null {
   if (diagram.elements.some((e) => !diagram.layout?.[e.id])) return null;
   if (diagram.buses?.some((b) => !b.layout) || diagram.junctions?.some((j) => !j.layout?.at)) return null;
-  return redrawWires(diagram, model, deltas).wireRenders;
+  return redrawWires(diagram, model, deltas, still);
 }
 
 /** `model` with its wires drawn afresh for `diagram`, which has the same
- *  devices and positions, `deltas` apart, and may differ in its wires' routes. */
+ *  devices and positions, `deltas` apart, and may differ in its wires' routes
+ *  or have wires more. */
 export function redrawWires(
   diagram: DiagramFile,
   model: InternalModel,
   deltas: ReadonlyMap<string, readonly [number, number]> = new Map(),
+  still?: InternalModel['wireRenders'],
 ): InternalModel {
   const shift = (p: readonly [number, number], [dx, dy]: readonly [number, number]): [number, number] => [
     p[0] + dx,
@@ -545,9 +558,25 @@ export function redrawWires(
     const joint = m.junctions.get(id);
     if (joint) m.junctions.set(id, { ...joint, world: shift(joint.world, by) });
   }
-  drawWires((diagram.wires ?? []).filter((w) => model.wireRenders.has(w.id)), m, diagram);
+  const isThere = (end: WireEnd) => m.terminals.has(end as TerminalRef) || m.buses.has(end) || m.junctions.has(end);
+  const wires = (diagram.wires ?? []).filter((w) => {
+    if (model.wireRenders.has(w.id)) return true;
+    if (!w.ends.every(isThere)) return false;
+    joinNodes(m, model, w);
+    return true;
+  });
+  drawWires(wires, m, diagram, still);
   if (diagram.meta?.wireHops === true) applyWireHops(m);
   return m;
+}
+
+/** One more wire: what its ends are on becomes one node. */
+function joinNodes(m: InternalModel, model: InternalModel, { id, ends }: Wire): void {
+  if (m.terminalToNode === model.terminalToNode) m.terminalToNode = new Map(model.terminalToNode);
+  const [a, b] = ends.map((e) => m.terminalToNode.get(e));
+  const node = a ?? b ?? `n_${id}`;
+  if (a && b && a !== b) for (const [end, n] of m.terminalToNode) if (n === b) m.terminalToNode.set(end, a);
+  for (const e of ends) m.terminalToNode.set(e, node);
 }
 
 /** Give every hopping wire its `drawn` polyline (see `lib/wire-hops`). */

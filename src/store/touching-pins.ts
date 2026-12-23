@@ -118,7 +118,12 @@ export function planTouchingPins(
     if (j.degree === 1 && !moved.has(id)) add({ ref: id, at: [j.world[0], j.world[1]] });
   }
 
-  const net = new Nets(before, d);
+  // Only once two pins really meet: a drag asks at every step.
+  let nets: Nets | undefined;
+  const net = {
+    same: (a: string, b: string) => (nets ??= new Nets(before, d)).same(a, b),
+    join: (a: string, b: string) => (nets ??= new Nets(before, d)).join(a, b),
+  };
   /** Joining the two would put another pin of either device on the same net. */
   const pinsOf = (ref: WireEnd): WireEnd[] => {
     if (!ref.includes('.')) return [];

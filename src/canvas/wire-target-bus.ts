@@ -20,6 +20,8 @@ export interface WireTarget {
   /** How a release here resolves (`connectWire`), so the preview can draw the
    *  wire it would make. */
   spec?: WireEndSpec;
+  /** Nothing the wire could end on: a release here changes nothing. */
+  idle?: boolean;
   /** The route a release here would store, origin first, when it is not
    *  the straight line (a branch pulled out of a rail). */
   path?: [number, number][];
@@ -40,6 +42,7 @@ export function publishWireTarget(t: WireTarget | null): void {
       t.ref === current.ref &&
       t.world[0] === current.world[0] &&
       t.world[1] === current.world[1] &&
+      !t.idle === !current.idle &&
       hostOf(t) === hostOf(current))
   ) {
     return;
