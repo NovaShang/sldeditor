@@ -148,7 +148,9 @@ What the keyboard, the menu and the selection toolbar do is on the store, each a
 
 ### New drawings and drawing settings
 
-`newDrawing(type?, standard?)` returns the empty document File → New starts from: wire hops on, and ANSI symbols where `defaultSymbolStandard()` says so (US, Canada, Puerto Rico, by browser language and time zone; IEC anywhere else). `openDrawingSettings()` opens the panel with drawing type, symbol standard, labels and wire crossings, for an entry in the host's own menu.
+`newDrawing(type?, standard?)` returns the empty document File → New starts from: wire hops on, and ANSI symbols where `defaultSymbolStandard()` says so (US, Canada, Puerto Rico, by the time zone of the clock, and by language only when the zone is UTC or unknown; IEC anywhere else). `openDrawingSettings()` opens the panel with drawing type, symbol standard, labels and wire crossings, for an entry in the host's own menu.
+
+`shortcutLabel('mod+shift+S')` returns a shortcut as the interface language and the system write it ("Strg+Umschalt+S", "⌘⇧S"), so that a host's own menu matches the editor's.
 
 ### Drafts and previous drawings
 

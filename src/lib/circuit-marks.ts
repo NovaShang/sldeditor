@@ -404,12 +404,19 @@ function round(n: number): number {
 export const CONNECTION_DOT_R = 3.5;
 
 /**
- * Every connection dot an export draws, for all formats: junctions where 3+
- * conductors meet (a corner or pass-through gets none, as on the canvas), and
- * on circuit diagrams the T at a pin and the tap off a bus.
+ * Whether a junction with this many conductors on it is drawn as a dot, on the
+ * canvas and in every export: where 3+ meet, and where there is none at all
+ * (somebody put it there, and no line says so). A corner, a pass-through or
+ * the loose end of a wire gets none.
+ */
+export const showsDot = (degree: number): boolean => degree >= 3 || degree === 0;
+
+/**
+ * Every connection dot an export draws, for all formats: the junctions that
+ * show one, and on circuit diagrams the T at a pin and the tap off a bus.
  */
 export function connectionDots(model: InternalModel): { id?: string; at: readonly [number, number] }[] {
-  const junctions = [...model.junctions.values()].filter((j) => j.degree >= 3);
+  const junctions = [...model.junctions.values()].filter((j) => showsDot(j.degree));
   return [
     ...junctions.map((j) => ({ id: j.junction.id, at: j.world })),
     ...circuitSolderDots(model).map((at) => ({ at })),

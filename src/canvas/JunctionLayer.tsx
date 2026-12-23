@@ -13,7 +13,7 @@
  * The wider transparent hit circle keeps every junction clickable regardless.
  */
 
-import { showsDot } from '../lib/junction-dot';
+import { showsDot } from '../lib/circuit-marks';
 import { useCanvasStore } from '../store';
 
 const DOT_R = 2.5;
