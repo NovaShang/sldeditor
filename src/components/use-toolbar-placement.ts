@@ -91,8 +91,7 @@ export function useToolbarPlacement(
       shown = null;
     };
 
-    const tick = () => {
-      raf = requestAnimationFrame(tick);
+    const place = () => {
       const root = document.querySelector('.ole-canvas-root');
       const api = getViewportApi();
       if (!root || !api) return;
@@ -167,6 +166,10 @@ export function useToolbarPlacement(
       else if (moved) el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
       shown = at;
     };
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      place();
+    };
 
     const hold = () => {
       held = true;
@@ -182,9 +185,12 @@ export function useToolbarPlacement(
     el.addEventListener('pointerenter', hold);
     el.addEventListener('pointerleave', release);
     window.addEventListener('pointerdown', elsewhere, true);
-    // Hidden in the same event that starts the drag, before it is acted on.
+    // Hidden in the same event that starts the drag, before it is acted on;
+    // back once the drop is in the model.
     const offDrag = subscribeDragging((dragging) => {
       if (dragging) hide();
+      stale = true;
+      place();
     });
     hide();
     tick();
