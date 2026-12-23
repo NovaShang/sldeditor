@@ -45,12 +45,13 @@ export const ui: UiTable = {
   'outline.empty': '(هیچ عنصری نیست — برای شروع از کتابخانه بکشید)',
 
   'props.title': 'ویژگی‌ها',
-  'props.node': 'گره الکتریکی',
+  'props.node': 'سیم‌های متصل',
   'props.wire': 'سیم',
+  'props.wireEnds': 'اتصال بین',
+  'props.showEnd': 'نمایش {label} روی نقشه',
   'props.bus': 'شینه',
   'props.rail': 'خط تغذیه',
   'props.junction': 'نقطه اتصال',
-  'props.junctionPos': 'موقعیت',
   'props.nSelected': '{n} مورد انتخاب‌شده',
   'props.sheetExpand': 'باز کردن ویژگی‌ها',
   'props.sheetCollapse': 'بستن ویژگی‌ها',
@@ -83,11 +84,10 @@ export const ui: UiTable = {
   'props.note': 'یادداشت',
   'props.label': 'برچسب',
   'props.labelPlaceholder': 'L1 / L2 / L3 / N / PE',
-  'props.nodeNotFound': 'گره الکتریکی {id} یافت نشد',
-  'props.wireNotFound': 'سیم {id} یافت نشد',
-  'props.nodeStats': '{terminals} ترمینال · {elements} عنصر',
-  'props.selectElement': 'انتخاب {label}',
-  'props.selectWholeNode': 'انتخاب کل گره الکتریکی',
+  'props.nodeNotFound': 'این سیم‌ها دیگر روی نقشه نیستند',
+  'props.wireNotFound': 'این سیم دیگر روی نقشه نیست',
+  'props.nodeStats': 'سیم‌ها: {wires} · قطعات: {elements}',
+  'props.selectWholeNode': 'انتخاب همه سیم‌های متصل',
 
   'props.annText': 'متن',
   'props.annRect': 'مستطیل',
@@ -567,6 +567,10 @@ export const ui: UiTable = {
   'pin.battery': 'سمت باتری (DC)',
   'pin.pe': 'PE (زمین حفاظتی)',
   'pin.n': 'N (نول)',
+  'pin.top': 'بالا',
+  'pin.bottom': 'پایین',
+  'pin.left': 'چپ',
+  'pin.right': 'راست',
 };
 
 export const library: Record<string, string> = {

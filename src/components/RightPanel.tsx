@@ -103,6 +103,8 @@ export function RightPanel() {
       if (el) {
         const lib = libraryById[el.kind];
         title = lib ? libT(`${lib.id}.name`, lib.name) : el.kind;
+      } else {
+        title = t('props.junction');
       }
     }
   } else {

@@ -45,12 +45,13 @@ export const ui: UiTable = {
   'outline.empty': '（要素がありません — ライブラリからドラッグして開始）',
 
   'props.title': 'プロパティ',
-  'props.node': '電気ノード',
+  'props.node': 'つながった配線',
   'props.wire': '配線',
+  'props.wireEnds': '接続先',
+  'props.showEnd': '{label} を図面で表示',
   'props.bus': '母線',
   'props.rail': '電源ライン',
   'props.junction': '接続点',
-  'props.junctionPos': '位置',
   'props.nSelected': '{n} 個選択中',
   'props.sheetExpand': 'プロパティを展開',
   'props.sheetCollapse': 'プロパティを折りたたむ',
@@ -83,11 +84,10 @@ export const ui: UiTable = {
   'props.note': 'メモ',
   'props.label': 'ラベル',
   'props.labelPlaceholder': 'L1 / L2 / L3 / N / PE',
-  'props.nodeNotFound': '電気ノード {id} が見つかりません',
-  'props.wireNotFound': '配線 {id} が見つかりません',
-  'props.nodeStats': '端子 {terminals} 個 · 要素 {elements} 個',
-  'props.selectElement': '{label} を選択',
-  'props.selectWholeNode': '電気ノード全体を選択',
+  'props.nodeNotFound': 'これらの配線はもう図面にありません',
+  'props.wireNotFound': 'この配線はもう図面にありません',
+  'props.nodeStats': '配線 {wires} · 部品 {elements}',
+  'props.selectWholeNode': 'つながった配線をすべて選択',
 
   'props.annText': 'テキスト',
   'props.annRect': '矩形',
@@ -567,6 +567,10 @@ export const ui: UiTable = {
   'pin.battery': '蓄電池側（直流）',
   'pin.pe': 'PE（保護接地）',
   'pin.n': 'N（中性線）',
+  'pin.top': '上側',
+  'pin.bottom': '下側',
+  'pin.left': '左側',
+  'pin.right': '右側',
 };
 
 export const library: Record<string, string> = {

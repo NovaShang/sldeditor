@@ -45,12 +45,13 @@ export const ui: UiTable = {
   'outline.empty': '(Keine Elemente — aus der Bibliothek hierher ziehen, um zu starten)',
 
   'props.title': 'Eigenschaften',
-  'props.node': 'Elektrischer Knoten',
+  'props.node': 'Verbundene Leitungen',
   'props.wire': 'Leitung',
+  'props.wireEnds': 'Verbindet',
+  'props.showEnd': '{label} in der Zeichnung zeigen',
   'props.bus': 'Sammelschiene',
   'props.rail': 'Versorgungsschiene',
   'props.junction': 'Verbindungspunkt',
-  'props.junctionPos': 'Position',
   'props.nSelected': '{n} ausgewählt',
   'props.sheetExpand': 'Eigenschaften aufklappen',
   'props.sheetCollapse': 'Eigenschaften einklappen',
@@ -83,11 +84,10 @@ export const ui: UiTable = {
   'props.note': 'Notiz',
   'props.label': 'Beschriftung',
   'props.labelPlaceholder': 'L1 / L2 / L3 / N / PE',
-  'props.nodeNotFound': 'Elektrischer Knoten {id} nicht gefunden',
-  'props.wireNotFound': 'Leitung {id} nicht gefunden',
-  'props.nodeStats': '{terminals} Anschlüsse · {elements} Elemente',
-  'props.selectElement': '{label} auswählen',
-  'props.selectWholeNode': 'Gesamten elektrischen Knoten auswählen',
+  'props.nodeNotFound': 'Diese Leitungen sind nicht mehr in der Zeichnung',
+  'props.wireNotFound': 'Diese Leitung ist nicht mehr in der Zeichnung',
+  'props.nodeStats': 'Leitungen: {wires} · Bauteile: {elements}',
+  'props.selectWholeNode': 'Alle verbundenen Leitungen auswählen',
 
   'props.annText': 'Text',
   'props.annRect': 'Rechteck',
@@ -567,6 +567,10 @@ export const ui: UiTable = {
   'pin.battery': 'Batterieseite (DC)',
   'pin.pe': 'PE (Schutzleiter)',
   'pin.n': 'N (Neutralleiter)',
+  'pin.top': 'oben',
+  'pin.bottom': 'unten',
+  'pin.left': 'links',
+  'pin.right': 'rechts',
 };
 
 export const library: Record<string, string> = {

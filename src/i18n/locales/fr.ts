@@ -45,12 +45,13 @@ export const ui: UiTable = {
   'outline.empty': '(Aucun élément — glissez depuis la bibliothèque pour commencer)',
 
   'props.title': 'Propriétés',
-  'props.node': 'Nœud électrique',
+  'props.node': 'Fils reliés',
   'props.wire': 'Fil',
+  'props.wireEnds': 'Relie',
+  'props.showEnd': 'Afficher {label} sur le plan',
   'props.bus': 'Jeu de barres',
   'props.rail': 'Rail d\'alimentation',
   'props.junction': 'Jonction',
-  'props.junctionPos': 'Position',
   'props.nSelected': '{n} sélectionné(s)',
   'props.sheetExpand': 'Déplier les propriétés',
   'props.sheetCollapse': 'Replier les propriétés',
@@ -83,11 +84,10 @@ export const ui: UiTable = {
   'props.note': 'Note',
   'props.label': 'Repère',
   'props.labelPlaceholder': 'L1 / L2 / L3 / N / PE',
-  'props.nodeNotFound': 'Nœud électrique {id} introuvable',
-  'props.wireNotFound': 'Fil {id} introuvable',
-  'props.nodeStats': '{terminals} bornes · {elements} éléments',
-  'props.selectElement': 'Sélectionner {label}',
-  'props.selectWholeNode': 'Sélectionner tout le nœud électrique',
+  'props.nodeNotFound': 'Ces fils ne sont plus sur le plan',
+  'props.wireNotFound': 'Ce fil n’est plus sur le plan',
+  'props.nodeStats': 'Fils : {wires} · Composants : {elements}',
+  'props.selectWholeNode': 'Sélectionner tous les fils reliés',
 
   'props.annText': 'Texte',
   'props.annRect': 'Rectangle',
@@ -567,6 +567,10 @@ export const ui: UiTable = {
   'pin.battery': 'Côté batterie (CC)',
   'pin.pe': 'PE (terre de protection)',
   'pin.n': 'N (neutre)',
+  'pin.top': 'haut',
+  'pin.bottom': 'bas',
+  'pin.left': 'gauche',
+  'pin.right': 'droite',
 };
 
 export const library: Record<string, string> = {

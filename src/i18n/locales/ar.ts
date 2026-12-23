@@ -45,12 +45,13 @@ export const ui: UiTable = {
   'outline.empty': '(لا توجد عناصر — اسحب من المكتبة للبدء)',
 
   'props.title': 'الخصائص',
-  'props.node': 'العقدة الكهربائية',
+  'props.node': 'الأسلاك المتصلة',
   'props.wire': 'السلك',
+  'props.wireEnds': 'يصل بين',
+  'props.showEnd': 'إظهار {label} على الرسم',
   'props.bus': 'الشريط الناقل',
   'props.rail': 'خط التغذية',
   'props.junction': 'نقطة الوصل',
-  'props.junctionPos': 'الموضع',
   'props.nSelected': 'تم تحديد {n}',
   'props.sheetExpand': 'توسيع الخصائص',
   'props.sheetCollapse': 'طي الخصائص',
@@ -83,11 +84,10 @@ export const ui: UiTable = {
   'props.note': 'ملاحظة',
   'props.label': 'التسمية',
   'props.labelPlaceholder': 'L1 / L2 / L3 / N / PE',
-  'props.nodeNotFound': 'العقدة الكهربائية {id} غير موجودة',
-  'props.wireNotFound': 'السلك {id} غير موجود',
-  'props.nodeStats': '{terminals} طرف · {elements} عنصر',
-  'props.selectElement': 'تحديد {label}',
-  'props.selectWholeNode': 'تحديد العقدة الكهربائية بالكامل',
+  'props.nodeNotFound': 'لم تعد هذه الأسلاك على الرسم',
+  'props.wireNotFound': 'لم يعد هذا السلك على الرسم',
+  'props.nodeStats': 'الأسلاك: {wires} · المكونات: {elements}',
+  'props.selectWholeNode': 'تحديد كل الأسلاك المتصلة',
 
   'props.annText': 'نص',
   'props.annRect': 'مستطيل',
@@ -567,6 +567,10 @@ export const ui: UiTable = {
   'pin.battery': 'جانب البطارية (DC)',
   'pin.pe': 'PE (الأرضي الواقي)',
   'pin.n': 'N (المحايد)',
+  'pin.top': 'الأعلى',
+  'pin.bottom': 'الأسفل',
+  'pin.left': 'اليسار',
+  'pin.right': 'اليمين',
 };
 
 export const library: Record<string, string> = {
