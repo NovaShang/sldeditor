@@ -78,14 +78,21 @@ function groupByCategory(
   return out;
 }
 
-function categoryIds(byCat: Record<string, LibraryEntry[]>): string[] {
+function categoryIds(byCat: Record<string, LibraryEntry[]>, type: DiagramType): string[] {
   const known = new Set<string>([...CATEGORY_ORDER, CUSTOM_CATEGORY]);
+  const order = CATEGORY_ORDER.filter((c) => byCat[c]?.length);
+  // On a circuit diagram "wiring" is the terminals and the earth, in constant
+  // use; on a single-line diagram it is ducts and links.
+  if (type === 'circuit' && order.includes('busbar')) {
+    order.splice(order.indexOf('busbar'), 1);
+    order.splice(order.indexOf('control') + 1, 0, 'busbar');
+  }
   const extras = Object.keys(byCat).filter((c) => !known.has(c));
   return [
     // First, and only when the document has any: the thing you just made is
     // what you are looking for, and it is at the top of the list.
     ...(byCat[CUSTOM_CATEGORY]?.length ? [CUSTOM_CATEGORY] : []),
-    ...CATEGORY_ORDER.filter((c) => byCat[c]?.length),
+    ...order,
     ...extras,
   ];
 }
@@ -216,7 +223,7 @@ function LibraryBody({ sheet }: { sheet: boolean }) {
     () => groupByCategory(library, diagramType),
     [library, diagramType],
   );
-  const browseCategories = useMemo(() => categoryIds(paletteByCat), [paletteByCat]);
+  const browseCategories = useMemo(() => categoryIds(paletteByCat, diagramType), [paletteByCat, diagramType]);
 
   // Search keeps the category groups, but best matches first: within a group
   // by score (name hit > keyword > description), and the groups by their best

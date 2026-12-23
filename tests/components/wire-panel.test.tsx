@@ -17,14 +17,14 @@ beforeEach(async () => {
     elements: [
       { id: 'e_1', kind: 'breaker', name: 'QF1' },
       { id: 'e_2', kind: 'pv-inverter', name: 'INV1' },
-      { id: 'e_3', kind: 'breaker' },
+      { id: 'QF3', kind: 'breaker' },
     ],
     junctions: [{ id: 'j_9', layout: { at: [100, 100] } }],
     wires: [
       { id: 'w_1t23bpr', ends: ['e_1.t2', 'j_9'] },
-      { id: 'w_2', ends: ['e_3.t1', 'j_9'] },
+      { id: 'w_2', ends: ['QF3.t1', 'j_9'] },
     ],
-    layout: { e_1: { at: [100, 0] }, e_2: { at: [0, 200] }, e_3: { at: [100, 200] } },
+    layout: { e_1: { at: [100, 0] }, e_2: { at: [0, 200] }, QF3: { at: [100, 200] } },
   });
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
@@ -54,6 +54,6 @@ it('everything joined to it reads the same way', async () => {
   const node = useEditorStore.getState().internal.terminalToNode.get('e_1.t2')!;
   await act(async () => useEditorStore.getState().setSelectedNode(node));
   expect(box.textContent).toContain('Wires: 2');
-  expect(box.textContent).toContain('Circuit breaker');
+  expect(box.textContent).toContain('QF3Circuit breaker');
   expect(box.textContent).not.toMatch(/e_\d|N\d|\bt\d\b/);
 });

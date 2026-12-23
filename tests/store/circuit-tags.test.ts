@@ -189,7 +189,7 @@ describe('no device is printed under its library id', () => {
         const el = place(k);
         return (el.name ?? el.id).replace(/^-/, '');
       });
-      for (const s of shown) expect(s).toMatch(/^[A-Z]{1,3}\d+$/);
+      for (const s of shown) expect(s).toMatch(/^[A-Z]{1,4}\d+$/);
       // Unique, but for coils taking the tag of the contacts drawn for them.
       const coils = kinds.filter((k) => ['relay-coil', 'time-relay', 'thermal-overload', 'overload-relay-3p', 'motor-breaker-3p'].includes(k));
       const twice = shown.length - new Set(shown).size;

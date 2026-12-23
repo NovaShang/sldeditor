@@ -9,6 +9,7 @@ import { useT } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
 import { useLibT } from '../i18n/library';
 import { pinName } from '../i18n/pin-names';
+import { nameLines } from '../lib/element-labels';
 import type { Orientation, TerminalRef } from '../model';
 import { useEditorStore } from '../store';
 
@@ -18,7 +19,7 @@ export interface WireEndText {
   /** What to select: an element, busbar or junction. */
   id: string;
   name: string;
-  /** The kind of thing, when the name does not already say it. */
+  /** The kind of thing, unless that is all there is to say. */
   kind?: string;
   /** The pin's own name, else the side it is on. */
   pin?: string;
@@ -44,10 +45,11 @@ export function useDescribeEnd(): (end: string) => WireEndText {
     const pin = end.slice(dot + 1);
     const side = internal.terminals.get(end as TerminalRef)?.orientation;
     const kind = lib ? libT(`${lib.id}.name`, lib.name) : el.kind;
-    const name = el.name?.trim().split(/\s*\n\s*/).join(' ');
     return {
       id,
-      ...(name ? { name, kind } : { name: kind }),
+      // A device without a name is printed under its id ("QF3").
+      name: nameLines(el.name, el.id).join(' '),
+      kind,
       pin: pinName(t, el, lib, pin, circuit) ?? (side && (lib?.terminals.length ?? 0) > 1 ? t(SIDE[side]) : undefined),
     };
   };
