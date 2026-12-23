@@ -283,6 +283,11 @@ export {
   powerUnitChoices,
 } from './lib/power-units';
 
+// Params: what a device, busbar or wire prints for them, and the params a wire
+// takes (a device's are in its `LIBRARY` entry, a busbar's in `busbar`).
+export { paramLines } from './lib/param-labels';
+export { wireParams } from './model';
+
 // Drawing health check — the same report the canvas markers and checks panel
 // show, for hosts that want it elsewhere (an AI agent reading the drawing,
 // analytics). Pure: pass the document and its compiled model.

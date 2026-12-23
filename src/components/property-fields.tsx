@@ -96,7 +96,7 @@ export function SegRow<T extends string>({
 }) {
   return (
     <Field label={label} mixed={mixed}>
-      <div role="group" aria-label={label} className="flex overflow-hidden rounded-md border border-border/60">
+      <div role="group" aria-label={label} className={cn('flex overflow-hidden rounded-md border border-border/60', options.length <= 3 && 'flex-wrap')}>
         {options.map((o) => (
           <button
             key={o.value}
@@ -106,7 +106,10 @@ export function SegRow<T extends string>({
             title={o.label}
             onClick={() => onChange(o.value)}
             className={cn(
-              'h-7 flex-1 truncate px-1.5 text-[11px] transition-colors',
+              'h-7 truncate text-[11px] transition-colors',
+              // Letters and glyphs share the row evenly; words take what they
+              // need, on a second row where a language is too long for one.
+              o.glyph || options.length > 3 ? 'flex-1 px-0.5' : 'flex-[1_0_auto] px-1',
               o.glyph && 'flex items-center justify-center',
               value === o.value
                 ? 'bg-primary text-primary-foreground'

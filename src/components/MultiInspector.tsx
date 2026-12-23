@@ -93,8 +93,10 @@ export function MultiInspector() {
       )}
       {targets.length > 0 && (
         <>
-          <ParamRows targets={targets} />
-          {buses.length === 0 && <StateRows elements={elements} library={library} />}
+          <div className="flex flex-col gap-1.5 empty:hidden">
+            <ParamRows targets={targets} />
+            {buses.length === 0 && <StateRows elements={elements} library={library} />}
+          </div>
           <Section>
             <LabelRow shown={labels ?? null} onChange={(on) => setLabelsShown(ids, on)} />
             <TextRow

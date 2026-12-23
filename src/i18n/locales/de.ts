@@ -103,7 +103,7 @@ export const ui: UiTable = {
   'props.size': 'Größe',
   'props.sizeReset': 'Auf 100 % zurücksetzen',
   'props.labelShown': 'Sichtbar',
-  'props.labelHidden': 'Ausgeblendet',
+  'props.labelHidden': 'Verborgen',
   'props.mixed': 'Verschieden',
   'props.state': 'Zustand',
   'props.position': 'Stellung',
