@@ -12,5 +12,6 @@ Dragging and connecting
 - Tapping a coloured wire keeps the colour on both halves.
 - Routing around symbols takes about half the time. On drawings too big to route again within a frame, the wires of what is dragged are routed at every step and the others as soon as the pointer rests.
 - When the view pans or zooms under a pointer that holds something, it stays under the pointer: devices, buses, notes, wires, wire ends, selection boxes and shapes being drawn. Letting go changes nothing that was not seen before.
-- A wire, or an end of one, let go on a device beside its pins goes to the nearest free pin of that device, or the nearest one when none is free, and the preview shows which. On the device it comes from it draws nothing.
-- On a phone the property sheet opens when the finger that selected something lifts, no longer over a device that is being dragged.
+- A wire, or an end of one, let go on a symbol beside its pins goes to the nearest free main pin, and the preview shows which. A bus, wire, joint or pin that is hit there comes first. PE, N and gate pins are taken from close by or by a wire of the same kind. On the device it comes from, or one it already feeds, it draws nothing.
+- On a phone the property sheet opens when all fingers have lifted, no longer over a device that is being dragged.
+- Pulling a wire on a large drawing keeps up with the pointer; wires that have to make room for it follow as soon as the pointer rests.

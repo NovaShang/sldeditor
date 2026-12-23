@@ -277,7 +277,7 @@ interface Graph {
 const EARTH_WORD =
   /(?<![\p{L}\p{N}])(pe|pen|met|meb|cpc|earth\w*|ground\w*|gnd|terra|tierra|terre|erde|erdung|aterramento|puesta a tierra|mise à la terre|земл\p{L}*|заземл\p{L}*|пэ|אדמה|הארקה|ارت|زمین|أرضي|تأريض)(?![\p{L}\p{N}])|接地|地线|地排|保护地|等电位|アース/iu;
 
-function isEarthName(name: string | undefined): boolean {
+export function isEarthName(name: string | undefined): boolean {
   return !!name && EARTH_WORD.test(name);
 }
 

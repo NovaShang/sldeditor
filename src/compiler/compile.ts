@@ -507,8 +507,10 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile, s
     automatic.push(w);
   }
   const settled = validWires.flatMap((wire) => {
-    const path = still?.get(wire.id)?.path ?? manual.get(wire.id);
-    return path ? [{ wire, path }] : [];
+    const kept = still?.get(wire.id)?.path;
+    const path = kept ?? manual.get(wire.id);
+    // One that went round something gives way to the wires that need not.
+    return path ? [{ wire, path, late: !!kept && !!m.unclear?.has(wire.id) }] : [];
   });
   let routed: ReadonlyMap<string, [number, number][]>;
   if (routesAround(diagram)) {

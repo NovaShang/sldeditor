@@ -69,19 +69,10 @@ const SCREEN: Pick<ViewportApi, 'screenToSvg' | 'getViewport'> = {
 const view = () => getViewportApi() ?? SCREEN;
 
 let active: ActiveGesture | null = null;
-const pressListeners = new Set<() => void>();
 
 /** True from the press to the release, moved or not. */
 export function isPressed(): boolean {
   return active !== null;
-}
-
-/** Runs when a gesture has begun and when it has ended. */
-export function subscribePressed(fn: () => void): () => void {
-  pressListeners.add(fn);
-  return () => {
-    pressListeners.delete(fn);
-  };
 }
 
 /** The view has moved under the pointer: do its last move again. */
@@ -194,7 +185,6 @@ export function trackGesture(down: PointerEvent, host: Element, handlers: Gestur
   window.addEventListener('lostpointercapture', onLostCapture, true);
   window.addEventListener('blur', onBlur);
   window.addEventListener('keydown', onKeyDown, true);
-  for (const l of pressListeners) l();
 }
 
 /** Cancel the gesture in progress. False when there is none. */
@@ -226,7 +216,6 @@ function release(g: ActiveGesture): void {
 
 function settle(g: ActiveGesture): void {
   if (g.dragging) for (const l of listeners) l(false);
-  for (const l of pressListeners) l();
 }
 
 function follow(g: ActiveGesture, e: PointerEvent, capture = true): void {

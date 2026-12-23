@@ -10,7 +10,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { DiagramFile } from '../model';
 import { useEditorStore } from '../store';
-import { previewNewWire, previewOthers } from './live-routes';
+import { endPull, previewOthers, previewPulled, REST } from './live-routes';
 import {
   getWireTarget,
   subscribeWireTarget,
@@ -25,10 +25,21 @@ export function WirePreview() {
 
   useEffect(() => subscribeWireTarget(setTarget), []);
 
+  // The landing the pointer has rested on.
+  const [rested, setRested] = useState<WireTarget | null>(null);
+  const atRest = rested !== null && rested === target;
   const route = useMemo(
-    () => (dragFrom && target?.spec ? previewNewWire(diagram, dragFrom, target.spec, target.path) : null),
-    [diagram, dragFrom, target],
+    () => (dragFrom && target?.spec ? previewPulled(diagram, dragFrom, target.spec, target.path, atRest) : null),
+    [diagram, dragFrom, target, atRest],
   );
+  useEffect(() => {
+    if (!route?.rough) return;
+    const timer = setTimeout(() => setRested(target), REST);
+    return () => clearTimeout(timer);
+  }, [route, target]);
+  useEffect(() => {
+    if (!dragFrom) endPull();
+  }, [dragFrom]);
 
   // The wires that are there run as the new one will leave them. The one whose
   // end is being moved is drawn here instead, except where it cannot end (back

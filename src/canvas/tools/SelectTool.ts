@@ -46,11 +46,10 @@ import { hitsInRect } from '../marquee-hit';
 import { enclosureContentIds, hitSheet, sheetContentIds } from '../sheet-hit';
 import { publishMarquee, type MarqueeRect } from '../marquee-bus';
 import {
-  resolveDragTarget,
+  wireLanding,
   toWireTarget,
   sameLanding,
   worldTolAt,
-  elementUnder,
   junctionLanding,
   pinUnder,
   touchPinAt,
@@ -183,7 +182,7 @@ function branchRoute(
   if (!path) return path;
   // Something stands in the way of the tap at the pressed point: leave the
   // route, tap included, to the router.
-  const as = previewNewWire(useEditorStore.getState().diagram, { spec: { end: fromRef }, world: rail.world, ref: fromRef }, to.spec, path);
+  const as = previewNewWire(useEditorStore.getState().diagram, { spec: { end: fromRef }, world: rail.world, ref: fromRef }, to.spec, path, true);
   return as?.misread ? undefined : path;
 }
 
@@ -606,11 +605,7 @@ export const SelectTool: Tool = {
       }
       const cursor = ctx.viewport.screenToSvg(e.clientX, e.clientY);
       useEditorStore.getState().setCursorSvg(cursor);
-      // Pointer capture would pin `e.target` to the origin terminal — sample
-      // what's actually under the cursor. Same resolution as the WireTool, so a
-      // drop on empty space previews a junction and a wire previews a tap.
-      const under = elementUnder(e.clientX, e.clientY);
-      const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY), { from: wireDrag.fromRef });
+      const to = wireLanding(e, ctx.viewport, { from: wireDrag.fromRef });
       const fromTarget: DragTarget = {
         spec: { end: wireDrag.fromRef },
         world: [0, 0],
@@ -713,6 +708,7 @@ export const SelectTool: Tool = {
       const from = wireDrag.fromRef;
       const railPress = wireDrag.railPress;
       const tap = wireDrag.tap;
+      const to = wireLanding(e, ctx.viewport, { from });
       wireDrag = null;
       ctx.hostEl.classList.remove('tool-wire');
       store.setWireFromTerminal(null);
@@ -730,10 +726,6 @@ export const SelectTool: Tool = {
       // Same engine as the WireTool: the release resolves to a connectable, a
       // tap on an existing wire, or empty space (which mints a junction = a
       // free end). One `connectWire` dispatch = one undo entry.
-      const cursor = ctx.viewport.screenToSvg(e.clientX, e.clientY);
-      const under =
-        elementUnder(e.clientX, e.clientY) ?? (e.target instanceof Element ? e.target : null);
-      const to = resolveDragTarget(under, cursor, worldTolAt(ctx, e.clientX, e.clientY), { from });
       const fromTarget: DragTarget = {
         spec: { end: from },
         world: [0, 0],

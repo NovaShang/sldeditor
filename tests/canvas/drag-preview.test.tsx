@@ -10,7 +10,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dropMoved, planMoved } from '../../src/canvas/join-feedback';
-import { previewDrop, previewNewWire, useLiveModel } from '../../src/canvas/live-routes';
+import { endPull, previewDrop, previewNewWire, previewPulled, useLiveModel } from '../../src/canvas/live-routes';
 import type { InternalModel } from '../../src/compiler';
 import type { DiagramFile, WireEnd } from '../../src/model';
 import { useEditorStore, type WireEndSpec } from '../../src/store';
@@ -133,6 +133,29 @@ describe('the wires seen are the wires got', () => {
       expect([...added, ...added.map((p) => [...p].reverse())]).toContainEqual(mine);
     }
     expect(compared).toBeGreaterThan(6);
+  });
+
+  it('a pulled wire that is too much for a frame runs along alone, and the others follow at rest', () => {
+    st().setDiagram(tangle(3));
+    const { diagram, internal } = st();
+    const from = { spec: { end: 'E1.t1' as WireEnd }, world: internal.terminals.get('E1.t1')!.world as [number, number], ref: 'E1.t1' };
+    let clock = 0;
+    vi.mocked(performance.now).mockImplementation(() => (clock += 100));
+    let same = 0;
+    for (let n = 0; n < 40; n++) {
+      const to = { junctionAt: [(n % 8) * 60 + 20, n * 12 + 30].map((v) => Math.round(v / 10) * 10) as [number, number] };
+      const quick = previewPulled(diagram, from, to, undefined, false);
+      const full = previewNewWire(diagram, from, to);
+      if (n) {
+        expect(quick?.rough).toBe(true);
+        for (const [id, r] of quick!.others) expect(r).toBe(internal.wireRenders.get(id));
+      }
+      expect(previewPulled(diagram, from, to, undefined, true)).toEqual(full);
+      if (JSON.stringify(quick?.path) === JSON.stringify(full?.path)) same++;
+    }
+    endPull();
+    // Alone it nearly always runs as it will.
+    expect(same).toBeGreaterThan(30);
   });
 
   it('also when the drop connects pins, and with positions left to auto-layout', () => {
