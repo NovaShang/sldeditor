@@ -1,148 +1,74 @@
 /**
  * The checks panel: every health issue in one list, the load totals, and the
- * "this is intentional" escape hatch. Opened from the view toolbar (badge =
- * open problems) or by clicking a marker on the canvas.
+ * "this is intentional" escape hatch. Opened from the eye menu (which
+ * says how many are open) or by clicking a marker on the canvas.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Stethoscope, X } from 'lucide-react';
-import { Button } from './ui/button';
-import { Tooltip } from './ui/tooltip';
-import { UpwardPopover } from './ui/upward-popover';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 import { useEditorStore } from '../store';
 import { usePanels } from '../hooks/use-panels';
+import { usePhoneShell } from '../hooks/use-phone';
+import { BottomSheet } from './BottomSheet';
 import { useHostActions } from '../hooks/use-host-actions';
 import { useT, type LocaleKey } from '../i18n';
 import { cn } from '../lib/utils';
-import { useTimelyHealth } from '../health/pace';
 import { openProblems, useHealth } from '../health/use-health';
 import { centerPoint, formatLoad, issueText, targetName } from '../health/present';
 import { centerSoon, flash } from '../canvas/reveal';
 import type { HealthIssue, LoadSummary } from '../health';
 import type { InternalModel } from '../compiler/internal-model';
 
-export function HealthMenuBtn() {
+/** Opened from the eye menu or by a marker on the drawing. It stays open while
+ *  the user fixes what it lists, at the foot of the end column: the card of
+ *  what is selected stands above it and ends where it begins. */
+export function HealthPanel() {
+  const t = useT();
   const open = usePanels((s) => s.healthOpen);
   const setOpen = usePanels((s) => s.setHealthOpen);
-  const count = openProblems(useTimelyHealth()).length;
-  const anchorRef = useRef<HTMLDivElement>(null);
-  return (
-    <div ref={anchorRef} className="relative">
-      <HealthMenuPopover anchorRef={anchorRef} open={open} setOpen={setOpen} count={count} />
-    </div>
-  );
-}
-
-/** Width of the checks panel (w-80) plus the gap kept from the properties. */
-const PANEL_W = 320;
-const GAP = 8;
-/** Less than this above the checks is too little for the properties. */
-const MIN_PROPS_H = 200;
-
-function HealthMenuPopover({
-  anchorRef,
-  open,
-  setOpen,
-  count,
-}: {
-  anchorRef: React.RefObject<HTMLDivElement | null>;
-  open: boolean;
-  setOpen: (v: boolean) => void;
-  count: number;
-}) {
-  const t = useT();
-  // The panel stays open while the user edits, at the foot of the end column:
-  // the properties of what is selected stand above it and end where it begins
-  // (`healthHeight`, read by `RightPanel`). Where the window is too low for
-  // both it slides clear of them (to the left; to the right under `dir=rtl`),
-  // and where there is no room for that either it stays put.
-  const selection = useEditorStore((s) => s.selection);
-  const selectedAnnotations = useEditorStore((s) => s.selectedAnnotations);
-  const selectedWire = useEditorStore((s) => s.selectedWire);
-  // A circuit diagram adds up no loads, so its hint must not promise to.
-  const circuit = useEditorStore((s) => s.internal.diagramType === 'circuit');
-  const [shift, setShift] = useState(0);
+  const phone = usePhoneShell();
+  const ref = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    if (!open) return;
-    const el = anchorRef.current;
-    const own = el?.querySelector<HTMLElement>('.ole-health-panel');
+    if (!open || phone) return;
     const setHeight = usePanels.getState().setHealthHeight;
     const measure = () => {
-      const anchor = el?.getBoundingClientRect();
-      const props = document.querySelector('.ole-right-panel')?.getBoundingClientRect();
+      const own = ref.current?.getBoundingClientRect();
       const canvas = document.querySelector('.ole-canvas-root')?.getBoundingClientRect();
-      if (!el || !own || !anchor || !props || props.width === 0) {
-        setHeight(own && canvas ? canvas.bottom - own.getBoundingClientRect().top : 0);
-        return setShift(0);
-      }
-      const box = own.getBoundingClientRect();
-      if (canvas && box.top - GAP - props.top >= MIN_PROPS_H) {
-        setHeight(canvas.bottom - box.top);
-        return setShift(0);
-      }
-      setHeight(0);
-      // Under `dir=rtl` the toolbar and the properties panel sit on the left
-      // edge and the panel slides right, away from them.
-      if (getComputedStyle(el).direction === 'rtl') {
-        const need = props.right + GAP - anchor.left;
-        const room = window.innerWidth - (props.right + GAP) - PANEL_W > GAP;
-        return setShift(need > 0 && room ? need : 0);
-      }
-      const need = anchor.right - (props.left - GAP);
-      setShift(need > 0 && props.left - GAP - PANEL_W > GAP ? need : 0);
+      setHeight(own && canvas ? canvas.bottom - own.top : 0);
     };
     measure();
-    const sizes = typeof ResizeObserver === 'undefined' || !own ? null : new ResizeObserver(measure);
-    if (own) sizes?.observe(own);
+    const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    if (ref.current) sizes?.observe(ref.current);
     window.addEventListener('resize', measure);
     return () => {
       sizes?.disconnect();
       window.removeEventListener('resize', measure);
       setHeight(0);
     };
-  }, [open, anchorRef, selection, selectedAnnotations, selectedWire]);
+  }, [open, phone]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, setOpen]);
+  if (!open) return null;
+  const close = () => setOpen(false);
+  if (phone) {
+    return (
+      <BottomSheet title={t('health.title')} className="z-50" onDismiss={close} onClose={close}>
+        <div className="px-2 py-2">
+          <HealthControls sheet />
+        </div>
+      </BottomSheet>
+    );
+  }
   return (
-    <UpwardPopover
-      open={open}
-      onOpenChange={(v) => setOpen(v)}
-      // Stays open while the user fixes what it lists: clicking the canvas or
-      // a property field used to close it (10-25 walkthrough).
-      persistent
-      className="ole-health-panel"
-      style={shift ? { insetInlineEnd: shift } : undefined}
-      trigger={
-        <Tooltip
-          // The panel opens where the tip would be, and says more.
-          disabled={open}
-          content={
-            <div className="space-y-0.5">
-              <div className="font-medium">{t('health.title')}</div>
-              <div className="text-muted-foreground">
-                {t(circuit ? 'health.hintCircuit' : 'health.hint')}
-              </div>
-            </div>
-          }
-        >
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setOpen(!open)}
-            aria-label={t('health.title')}
-            aria-expanded={open}
-            className="ole-health-btn relative"
-          >
-            <Stethoscope />
-            {count > 0 && (
-              <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-semibold leading-none text-amber-950">
-                {count > 99 ? '99+' : count}
-              </span>
-            )}
-          </Button>
-        </Tooltip>
-      }
-    >
-      <HealthControls onClose={() => setOpen(false)} />
-    </UpwardPopover>
+    <aside ref={ref} aria-label={t('health.title')} className="ole-glass ole-f ole-health-panel">
+      <HealthControls onClose={close} />
+    </aside>
   );
 }
 

@@ -89,11 +89,9 @@ export function FileMenu({ iconOnly = false }: FileMenuProps = {}) {
           <div
             ref={panelRef}
           role="menu"
-            className="ole-glass absolute start-0 top-full mt-1.5 min-w-44 rounded-md border border-border p-1 shadow-md"
+            className="ole-glass ole-f ole-menu drop"
           >
-            <div className="border-b border-border px-2 pb-1.5 pt-1 text-xs text-muted-foreground">
-              {fileLabel}
-            </div>
+            <h3>{fileLabel}</h3>
             <MenuItem onClick={run(onNew)} icon={<FilePlus />}>
               {labels.new}
             </MenuItem>
@@ -107,14 +105,15 @@ export function FileMenu({ iconOnly = false }: FileMenuProps = {}) {
               {labels.saveAs}
             </MenuItem>
             {backups.length > 0 && (
-              <div role="group" aria-label={labels.restore} className="mt-1 border-t border-border pt-1">
-                <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground">{labels.restore}</div>
+              <div role="group" aria-label={labels.restore} >
+                <hr />
+                <h3>{labels.restore}</h3>
                 {/* Up to thirty: they scroll, the commands above stay put. */}
                 <div className="max-h-64 overflow-y-auto overscroll-contain">
                   {backups.map((b) => (
                     <MenuItem key={b.id} onClick={run(() => actions.onRestore(b.id))} icon={<History />}>
                       <span className="block max-w-56 truncate">{b.title}</span>
-                      <span className="block whitespace-nowrap text-xs text-muted-foreground">{b.detail}</span>
+                      <span className="sub">{b.detail}</span>
                     </MenuItem>
                   ))}
                 </div>
@@ -143,11 +142,11 @@ function MenuItem({
       type="button"
       role="menuitem"
       onClick={onClick}
-      className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground [&>svg]:size-4"
+      className="it"
     >
       {icon}
-      <span className="flex-1">{children}</span>
-      {hint && <span className="text-xs tabular-nums text-muted-foreground pointer-coarse:hidden">{hint}</span>}
+      <span className="tx">{children}</span>
+      {hint && <kbd dir="ltr" className="pointer-coarse:hidden">{hint}</kbd>}
     </button>
   );
 }

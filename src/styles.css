@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './shell.css';
 
 /* `dark:` follows the theme the editor is in, not the system's. */
 @custom-variant dark (&:where(.dark .ole-root *, .ole-root.dark *));
@@ -41,32 +42,34 @@
 
     /* Text on these surfaces keeps 4.5:1, icons and focus rings 3:1, on the
        hover colours too (tests/lib/contrast.test.ts). */
-    --background: #f5f5f5;
-    --foreground: #171717;
+    --background: #f6f6f7;
+    --foreground: #18181a;
     --card: #ffffff;
-    --card-foreground: #171717;
+    --card-foreground: #18181a;
     --popover: #ffffff;
-    --popover-foreground: #171717;
-    --primary: #07809e;
+    --popover-foreground: #18181a;
+    --primary: #0e7490;
     --primary-foreground: #ffffff;
-    --secondary: #e5e5e5;
-    --secondary-foreground: #171717;
-    --muted: #e5e5e5;
-    --muted-foreground: #666666;
-    --accent: #e5e7eb;
-    --accent-foreground: #171717;
-    --destructive: #dc2626;
+    --secondary: #f1f1f2;
+    --secondary-foreground: #18181a;
+    --muted: #f1f1f2;
+    --muted-foreground: #66666c;
+    --accent: #f1f1f2;
+    --accent-foreground: #18181a;
+    --destructive: #c8321f;
     --destructive-foreground: #ffffff;
-    --border: #d4d4d4;
-    --input: #e5e5e5;
-    --ring: #07809e;
+    --border: #e6e6e8;
+    --input: #e6e6e8;
+    --ring: #0e7490;
     --radius: 0.5rem;
 
     /* Editor-specific tokens */
-    --canvas-bg: #e8ecf1;
+    --canvas-bg: #f6f6f7;
+    --sheet-paper: #ffffff;
+    --sheet-edge: #d4d4d8;
     --canvas-grid: #d4d4d4;
-    --canvas-grid-strong: #b8b8b8;
-    --selection: #0891b2;
+    --canvas-grid-strong: #d9d9dd;
+    --selection: #0e7490;
     --guide: #e11d74;
 
     /* Runtime (viewer) alarm colours. The host-facing tokens are
@@ -98,7 +101,7 @@
     --card-foreground: #f0f0f0;
     --popover: #2c2c2c;
     --popover-foreground: #f0f0f0;
-    --primary: #07809e;
+    --primary: #0e7490;
     --primary-foreground: #ffffff;
     --secondary: #383838;
     --secondary-foreground: #f0f0f0;
@@ -113,6 +116,8 @@
     --ring: #0891b2;
 
     --canvas-bg: #1a1a1a;
+    --sheet-paper: #242426;
+    --sheet-edge: #47474d;
     --canvas-grid: #2f2f2f;
     --canvas-grid-strong: #525252;
     --selection: #0891b2;
@@ -217,13 +222,9 @@
   -webkit-user-select: text;
 }
 
-/* Glass panel — used by floating chrome (top bar, toolbars, side panels).
-   Chrome text is not selectable to keep drags/clicks crisp; inputs and
-   textareas opt back in below. */
+/* Floating chrome (its look is in shell.css). Its text is not selectable to
+   keep drags and clicks crisp; inputs and textareas opt back in below. */
 .ole-glass {
-  background-color: color-mix(in oklch, var(--card) 80%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -302,8 +303,22 @@
 
 /* Grid toggle: hide the dot-grid background while keeping the surface. The
    grid is rendered as the <svg>'s first direct <rect> (see CanvasSvg). */
-.ole-canvas-root.hide-grid .ole-canvas-svg > rect {
+.ole-canvas-root.hide-grid .ole-canvas-svg > rect,
+.ole-canvas-root.hide-grid .ole-sheet-grid {
   display: none;
+}
+
+/* Where the next circuit would go. */
+.ole-circuit-preview-wire {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.ole-circuit-preview-frame {
+  fill: color-mix(in srgb, var(--selection) 5%, transparent);
+  stroke: var(--selection);
+  stroke-width: 1.4;
+  stroke-dasharray: 5 3;
 }
 
 /* Terminals — hidden by default. The wire/place tools (and select-mode
@@ -1283,10 +1298,6 @@
 /* A sheet along the bottom edge (`BottomSheet`), and the menus of the bars:
    opaque, not glass. A sheet lies over the toolbar, and a menu inside a glass
    bar gets no blur of its own, so the drawing showed between its lines. */
-.ole-glass.ole-bottom-sheet,
-.ole-glass.ole-upward-popover {
-  background-color: var(--card);
-}
 @media (prefers-reduced-motion: no-preference) {
   .ole-bottom-sheet {
     animation: ole-sheet-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1555,6 +1566,17 @@
 .ole-sheet-layer {
   color: var(--foreground);
 }
+/* White paper on a grey table. */
+.ole-sheet-paper {
+  fill: var(--sheet-paper);
+  stroke: var(--sheet-edge);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.ole-sheet-grid {
+  pointer-events: none;
+}
 .ole-sheet-border,
 .ole-sheet-line {
   fill: none;
@@ -1573,6 +1595,10 @@
 }
 .ole-sheet-value {
   fill: currentColor;
+}
+/* The edge of the paper: a cut, not a line on it. */
+.ole-sheet-cut {
+  stroke: var(--sheet-edge);
 }
 /* Hit targets. Inert by default: the paper must be click-through for every
    tool, and a shared-link viewer (pan only) must not get a move cursor over a

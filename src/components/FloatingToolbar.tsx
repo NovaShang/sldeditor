@@ -1,1190 +1,330 @@
-import { Fragment, useContext, useRef, useState } from 'react';
-import {
-  Cable,
-  Circle,
-  CircleDot,
-  Clipboard,
-  Copy,
-  Equal,
-  Group,
-  Hand,
-  Hash,
-  LayoutGrid,
-  ListTree,
-  Minus,
-  MoreHorizontal,
-  MousePointer2,
-  Redo2,
-  Scissors,
-  ChevronDown,
-  Shapes,
-  Slash,
-  Square,
-  Table,
-  Type,
-  Undo2,
-  Wand2,
-} from 'lucide-react';
-import { Tooltip } from './ui/tooltip';
-import { UpwardPopover } from './ui/upward-popover';
-import {
-  barAtLeast,
-  barCenter,
-  DenseSlotContext,
-  denseBarFit,
-  useBottomBar,
-  useReportBarWidth,
-} from '../hooks/bottom-bar';
-import { atLeast, useEditorTier } from '../hooks/editor-tier';
-import { usePanels } from '../hooks/use-panels';
-import { useHostActions } from '../hooks/use-host-actions';
-import { cutSelected } from '../canvas/delete-selection';
-import { fitToContentSoon } from '../canvas/fit-to-content';
-import { pasteHere } from '../canvas/paste';
-import { revealSoon } from '../canvas/reveal';
-import { useNotice } from '../hooks/use-notice';
-import { shortcut, useT, type LocaleKey } from '../i18n';
-import { termKey } from '../i18n/circuit-terms';
-import { touchKey, withoutKeys } from '../i18n/touch-terms';
-import { useCoarsePointer, usePhoneLandscape } from '../hooks/use-media-query';
-import { cn } from '../lib/utils';
-import { annotationKind, isCircuitDiagram } from '../model';
-import { soleSelectedAnnotation, useEditorStore, type ToolId } from '../store';
+/**
+ * The main toolbar, at the bottom in the middle of what the host's side window
+ * leaves free: select | the drawing tools | library and notes | tidy | undo.
+ * Every cell is as wide as the next, icon over name, its key in the corner.
+ * Tools of a kind share a cell; its caret opens the others and the cell keeps
+ * the one used last.
+ */
+
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { finishDrawingOnPhone } from '../canvas/touch';
-import { TouchToolStrip, TouchUndo } from './TouchToolStrip';
-import { usePhoneInspector, useInspectorWaits } from './inspector-sheet';
-import { useInspectorSubject } from './inspector-subject';
-import { InspectorPeek } from './InspectorPeek';
-import { TouchFit, ViewMenuButton } from './ViewToolbar';
+import { usePhoneShell } from '../hooks/use-phone';
+import { usePanels } from '../hooks/use-panels';
+import { useCoarsePointer } from '../hooks/use-media-query';
+import { shortcut, useT } from '../i18n';
+import { useLibT } from '../i18n/library';
+import { cn } from '../lib/utils';
+import { isCircuitDiagram } from '../model';
+import { useEditorStore, type ToolId } from '../store';
+import { Ti, UpCaret } from './shell/icons';
+import { ParamStrip } from './shell/ParamStrip';
+import { MenuItem, ShellMenu } from './shell/ShellMenu';
+import { TidyItems, useNumberWires } from './shell/tidy';
+import { isNoteTool, NOTE_TOOLS, toolFor, type NoteTool, type ToolDef } from './shell/tools';
+import { SymbolThumb } from './SymbolThumb';
+import { Tooltip } from './ui/tooltip';
 
-interface ToolDef {
-  id: string;
-  labelKey: LocaleKey;
-  hotkey: string;
-  descriptionKey: LocaleKey;
-  icon: React.ComponentType<{ className?: string }>;
-  /** Render a divider after this tool (visually groups the toolbar). */
-  groupBreakAfter?: boolean;
-  /** Tool action: switch active tool (with optional placeKind preset). */
-  switchTo: ToolId;
-  /**
-   * `undefined` = keep current placeKind; `null` = clear; string = preset.
-   */
-  presetPlaceKind?: string | null;
-  /** Icon-only render (label still goes to aria-label / tooltip). */
-  iconOnly?: boolean;
-  /**
-   * Part of the free-drawing cluster, which collapses behind one button.
-   * These five are the only tools that draw decoration rather than electrical
-   * model, they are used far less often than the model tools, and laid out
-   * flat they were half the bar.
-   */
-  drawing?: boolean;
-}
+/** Widest name a 60 px cell takes, alone and with a caret behind it, px. */
+const NAME_MAX = 57;
+const NAME_MAX_CARET = 43;
+/** The caret and its gap, half the cell less its edge, px. */
+const CARET = 15;
+const HALF = 29;
+/** Kept free beside the bar, both sides together, px. */
+const SIDES = 28;
 
-const TOOLS: ToolDef[] = [
-  {
-    id: 'select',
-    labelKey: 'tool.select',
-    hotkey: 'V',
-    descriptionKey: 'tool.selectHint',
-    icon: MousePointer2,
-    switchTo: 'select',
-    iconOnly: true,
-  },
-  {
-    id: 'pan',
-    labelKey: 'tool.pan',
-    hotkey: 'H',
-    descriptionKey: 'tool.panHint',
-    icon: Hand,
-    switchTo: 'pan',
-    groupBreakAfter: true,
-    iconOnly: true,
-  },
-  {
-    id: 'busbar',
-    labelKey: 'tool.bus',
-    hotkey: 'B',
-    descriptionKey: 'tool.busHint',
-    icon: Minus,
-    switchTo: 'busbar',
-  },
-  {
-    id: 'junction',
-    labelKey: 'tool.junction',
-    hotkey: 'J',
-    descriptionKey: 'tool.junctionHint',
-    icon: CircleDot,
-    switchTo: 'junction',
-    iconOnly: true,
-  },
-  {
-    id: 'place',
-    labelKey: 'tool.place',
-    hotkey: 'P',
-    descriptionKey: 'tool.placeHint',
-    icon: Shapes,
-    switchTo: 'place',
-  },
-  {
-    id: 'wire',
-    labelKey: 'tool.wire',
-    hotkey: 'W',
-    descriptionKey: 'tool.wireHint',
-    icon: Cable,
-    switchTo: 'wire',
-    groupBreakAfter: true,
-  },
-  // Annotation cluster — decoration over the electrical model.
-  {
-    id: 'text',
-    labelKey: 'tool.text',
-    hotkey: 'T',
-    descriptionKey: 'tool.textHint',
-    icon: Type,
-    switchTo: 'text',
-    iconOnly: true,
-    drawing: true,
-  },
-  {
-    id: 'rect',
-    labelKey: 'tool.rect',
-    hotkey: 'F',
-    descriptionKey: 'tool.rectHint',
-    icon: Square,
-    switchTo: 'rect',
-    iconOnly: true,
-    drawing: true,
-  },
-  {
-    id: 'enclosure',
-    labelKey: 'tool.enclosure',
-    hotkey: 'E',
-    descriptionKey: 'tool.enclosureHint',
-    icon: Group,
-    switchTo: 'enclosure',
-    iconOnly: true,
-    drawing: true,
-  },
-  {
-    id: 'ellipse',
-    labelKey: 'tool.ellipse',
-    hotkey: 'O',
-    descriptionKey: 'tool.ellipseHint',
-    icon: Circle,
-    switchTo: 'ellipse',
-    iconOnly: true,
-    drawing: true,
-  },
-  {
-    id: 'line',
-    labelKey: 'tool.line',
-    hotkey: 'L',
-    descriptionKey: 'tool.lineHint',
-    icon: Slash,
-    switchTo: 'line',
-    iconOnly: true,
-    drawing: true,
-  },
-  {
-    id: 'table',
-    labelKey: 'tool.table',
-    hotkey: 'D',
-    descriptionKey: 'tool.tableHint',
-    icon: Table,
-    switchTo: 'table',
-    iconOnly: true,
-    drawing: true,
-  },
-];
-
-/** The free-drawing cluster, in menu order. */
-const DRAWING_TOOLS = TOOLS.filter((d) => d.drawing);
-/** What the landscape property column takes at the end edge, px. */
-const SIDE_PANEL_ROOM = 236;
-/** The undo button beside the bar, with its gap, px. */
-const SIDE_UNDO_ROOM = 52;
-/** Everything that stays on the bar itself. */
-const BAR_TOOLS = TOOLS.filter((d) => !d.drawing);
-
-/**
- * How a bar tool presents itself in this drawing type. On a circuit diagram
- * the busbar tool is the Rail tool — same gesture, same `Bus`, but its own
- * name, hint and icon (two rails: L over N, +24V over 0V); the wire and place
- * hints say "rail" there too (see `i18n/circuit-terms`).
- */
-function presentTool(def: ToolDef, circuit: boolean): ToolDef {
-  const labelKey = termKey(def.labelKey, circuit);
-  const descriptionKey = termKey(def.descriptionKey, circuit);
-  const icon = circuit && def.id === 'busbar' ? Equal : def.icon;
-  if (labelKey === def.labelKey && descriptionKey === def.descriptionKey && icon === def.icon) {
-    return def;
-  }
-  return { ...def, labelKey, descriptionKey, icon };
-}
-
-/** The tools on the bar, in order, as this drawing type shows them. */
-function barTools(circuit: boolean, unified: boolean): ToolDef[] {
-  return BAR_TOOLS.filter((def) => !(unified && def.id === 'select')).map((def) =>
-    presentTool(def, circuit),
-  );
-}
-
-/**
- * Short usage hint shown above the toolbar for whichever tool is active.
- * Keeps users oriented without forcing them to discover a tooltip — most
- * tools have a non-obvious gesture and the hint paid off in usability tests.
- */
-function ToolHint() {
-  const t = useT();
-  const active = useEditorStore((s) => s.activeTool);
-  const placeKind = useEditorStore((s) => s.placeKind);
-  const placeFrom = useEditorStore((s) => s.placeFromTerminal);
-  const contactOf = useEditorStore((s) => s.placeTemplate?.tag);
-  const wireFrom = useEditorStore((s) => s.wireDragFrom);
-  const busbarStart = useEditorStore((s) => s.busbarDrawStart);
-  const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
-  // Rails, not buses, on a circuit diagram (see `i18n/circuit-terms`).
-  // Touch wording on a coarse pointer (see `i18n/touch-terms`).
-  const coarse = useCoarsePointer();
-  const tk = (key: LocaleKey) => t(touchKey(key, coarse));
-  const tt = (key: LocaleKey) => tk(termKey(key, circuit));
-  const hasSelection = useEditorStore(
-    (s) => s.selection.length > 0 || s.selectedNode != null,
-  );
-  const editingAnnotation = useEditorStore((s) => s.editingAnnotation);
-  const editingCell = useEditorStore((s) => s.editingCell);
-  const annSelKind = useEditorStore((s) => {
-    // Only a solo annotation gets the "click again to edit" hint — a mixed
-    // selection falls through to the generic selection hint.
-    const id = soleSelectedAnnotation(s);
-    if (!id) return null;
-    const a = s.diagram.annotations?.find((x) => x.id === id);
-    return a ? annotationKind(a) : null;
-  });
-
-  // Editing an annotation overrides the tool hint: say which keys finish it.
-  if (editingAnnotation) {
-    return (
-      <div className="ole-glass pointer-events-none rounded-2xl border border-border px-3 py-1 text-center text-xs text-muted-foreground shadow-sm">
-        <span>{tk(editingCell ? 'mode.cellEditing' : 'mode.annEditing')}</span>
-      </div>
-    );
-  }
-
-  let text: string | null = null;
-  let cancelHint = false;
-  switch (active) {
-    case 'select':
-      if (annSelKind) {
-        // A free annotation is selected — tell the user it's editable.
-        text =
-          annSelKind === 'table'
-            ? t('mode.annTableSel')
-            : annSelKind === 'text'
-              ? t('mode.annTextSel')
-              : annSelKind === 'enclosure'
-                ? t('mode.annEnclosureSel')
-                : t('mode.annShapeSel');
-        cancelHint = true;
-        break;
-      }
-      text = hasSelection
-        ? tk('mode.selectWithSel')
-        : tk('mode.selectEmpty');
-      if (hasSelection) cancelHint = true;
-      break;
-    case 'pan':
-      text = tk('mode.pan');
-      break;
-    case 'wire':
-      text = wireFrom ? tt('mode.wireDragging') : t('mode.wireInit');
-      cancelHint = true;
-      break;
-    case 'busbar':
-      text = busbarStart ? tt('mode.busDragging') : tt('mode.busInit');
-      cancelHint = true;
-      break;
-    case 'junction':
-      text = tk('mode.junction');
-      cancelHint = true;
-      break;
-    case 'place':
-      if (!placeKind) text = tk('mode.placeNoKind');
-      else if (placeFrom) text = t('mode.placeFromTerm');
-      else if (contactOf) text = t('mode.placeContact', { tag: contactOf });
-      else text = tt('mode.placeNormal');
-      cancelHint = true;
-      break;
-    case 'text':
-      text = tk('mode.text');
-      cancelHint = true;
-      break;
-    case 'rect':
-      text = t('mode.rect');
-      cancelHint = true;
-      break;
-    case 'ellipse':
-      text = t('mode.ellipse');
-      cancelHint = true;
-      break;
-    case 'enclosure':
-      text = t('mode.enclosure');
-      cancelHint = true;
-      break;
-    case 'line':
-      text = t('mode.line');
-      cancelHint = true;
-      break;
-    case 'table':
-      text = t('mode.table');
-      cancelHint = true;
-      break;
-  }
-  if (!text) return null;
-  // In select mode right-click opens the context menu rather than cancelling,
-  // so only Esc clears the selection. In drawing tools right-click also cancels.
-  const cancelText = active === 'select' ? tk('mode.escSelect') : tk('mode.escOther');
-  return (
-    <div className="ole-glass pointer-events-none rounded-2xl border border-border px-3 py-1 text-center text-xs text-muted-foreground shadow-sm">
-      <span>{coarse ? withoutKeys(text) : text}</span>
-      {cancelHint && <span> · {cancelText}</span>}
-    </div>
-  );
-}
+type Group = 'select' | 'notes' | 'tidy';
 
 export function FloatingToolbar() {
   const t = useT();
+  const libT = useLibT();
+  const phone = usePhoneShell();
+  const coarse = useCoarsePointer();
   const active = useEditorStore((s) => s.activeTool);
-  const placeKind = useEditorStore((s) => s.placeKind);
   const setTool = useEditorStore((s) => s.setActiveTool);
-  const past = useEditorStore((s) => s.past.length);
-  const future = useEditorStore((s) => s.future.length);
+  const held = useEditorStore((s) =>
+    s.activeTool === 'place' && s.placeKind ? s.internal.library.get(s.placeKind) : undefined,
+  );
+  const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
+  const canUndo = useEditorStore((s) => s.past.length > 0);
+  const canRedo = useEditorStore((s) => s.future.length > 0);
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
-  const { mode, width, widths } = useBottomBar();
-  const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
-  const notice = useNotice((s) => s.text);
+  const table = usePanels((s) => s.mainView === 'table');
+  const covered = usePanels((s) => s.cardCoversBar);
+  const [open, setOpen] = useState<Group | null>(null);
+  const [lastNote, setLastNote] = useState<NoteTool>('text');
+  if (isNoteTool(active) && active !== lastNote) setLastNote(active);
+
+  const dockRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  useReportBarWidth('bar', barRef);
-  // How collapsed the bottom row is comes from measured widths (see
-  // hooks/bottom-bar): labels go before this bar would touch the outline tab
-  // or the view toolbar, in any language.
-  const forceIconOnly = barAtLeast(mode, 'tight');
-  const showHint = !barAtLeast(mode, 'dense');
-  // Unified layout (`dense`, phones and very narrow editors): the outline tab
-  // and the view toolbar disappear and their entry points are embedded
-  // directly into this pill as a tab-bar-style row, so the whole bottom
-  // chrome stays on a single visual row. The [Undo/Redo/Layout] group also
-  // collapses into one overflow button to keep the bar narrow. Select and the
-  // annotation cluster are dropped from the main bar — Pan is the default on
-  // touch and absorbs single-tap selection (see PanTool), and annotation
-  // drawing is rare enough on a phone to hide.
-  const unifiedBar = barAtLeast(mode, 'dense');
-  // A circuit diagram keeps the busbar tool, presented as the Rail tool.
-  const barToolList = barTools(circuit, unifiedBar);
-  // The unified bar never scrolls and never spills past the editor's edges:
-  // on a narrow phone the outline toggle and then the Junction tool fold into
-  // More, then the buttons narrow, then the labels go (see `denseBarFit`).
-  // Its items: outline + tools + Draw + More + View.
-  // On a phone's side it stops short of the property column (w-56 + margins),
-  // whether or not that is open: a bar that moves is a bar one misses.
-  const landscape = usePhoneLandscape();
-  const coarse = useCoarsePointer();
-  // The library is a full-canvas picker here, gone once a symbol is picked
-  // (see LibraryPopover); elsewhere it stays docked beside the canvas.
-  const tier = useEditorTier();
-  const picker = atLeast(tier, 'dense') || landscape;
-  const barRoom = width != null && landscape ? width - SIDE_PANEL_ROOM - SIDE_UNDO_ROOM : width;
-  const dense = denseBarFit(barToolList.length + 4, unifiedBar ? barRoom : null);
-  const foldOutline = unifiedBar && dense.fold >= 1;
-  const foldedTool = unifiedBar && dense.fold >= 2
-    ? (barToolList.find((d) => d.id === 'junction') ?? null)
-    : null;
-  const visibleTools = foldedTool
-    ? barToolList.filter((d) => d !== foldedTool)
-    : barToolList;
-  // Centred in the editor when that clears both side pieces, otherwise slid
-  // towards the roomier side.
-  const center = width == null || unifiedBar ? null : barCenter(widths, width);
+  const cornerRef = useRef<HTMLSpanElement>(null);
+  const hidden = table || (phone && covered);
+  useBarFit(dockRef, barRef, cornerRef, phone, hidden, [t, circuit, held]);
 
-  // A drawing tool stays in hand; on touch the strip says so and is the way out.
-  const inHand = TOOLS.find((d) => d.switchTo === active);
-  const strip =
-    coarse && inHand && active !== 'select' && active !== 'pan' && !(active === 'place' && placeKind == null)
-      ? presentTool(inHand, circuit)
-      : null;
+  if (hidden) return null;
 
-  const isToolActive = (def: ToolDef): boolean => active === def.switchTo;
-
-  // While the pointer is over the toolbar, per-button tooltips appear in the
-  // same band as the hint bar and the two translucent panels collide. Fade
-  // the hint out on hover (its layout space is preserved via opacity so the
-  // bar doesn't jump) — you see the hint at rest, the tooltip on hover.
-  const [barHover, setBarHover] = useState(false);
-
-  const bottom = '0.75rem + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px)';
-
-  // Only the bar itself takes the pointer. The column around it (the hint
-  // pill, the gap, the width the hint adds beside the bar) sits over the
-  // canvas, and a wire dragged onto a pin underneath must land on the pin.
-  return (
-    <>
-    {!notice && showHint && !strip && <HintLine bottom={bottom} hidden={barHover} library={active === 'place'} />}
-    <div
-      // Hosts key "fold my floating buttons into ⋯" on this (see
-      // `OneLineEditorProps.menuItems`).
-      data-ole-unified-bar={unifiedBar ? '' : undefined}
-      className={cn(
-        // `center` is measured from the START edge (the outline tab's side),
-        // so under `dir=rtl` it is an offset from the right and the
-        // half-width shift that centres the bar on it flips sign.
-        // While one of its menus is open the bar rises to z-50: on a short
-        // phone screen a menu can reach the top edge, and a transient menu
-        // must not slide under the host's floating top bar (same reasoning
-        // as ViewToolbarExpanded's z-50).
-        'pointer-events-none absolute z-20 has-[.ole-upward-popover]:z-50 flex w-max gap-1.5',
-        landscape ? 'flex-row items-end' : 'flex-col items-center',
-        !landscape && '-translate-x-1/2 rtl:translate-x-1/2',
-        center == null && !landscape && 'start-1/2',
-      )}
-      style={{
-        bottom: `calc(${bottom})`,
-        insetInlineStart: landscape
-          ? 'calc(0.75rem + var(--ole-edge-start))'
-          : center == null
-            ? undefined
-            : center,
-      }}
-    >
-      {notice && (
-        // A result notice wins over the tool hint, at every width.
-        <div
-          role="status"
-          className={cn(
-            'ole-glass pointer-events-none flex max-w-[calc(100vw-1.5rem)] items-center rounded-2xl border border-border px-3 py-1 text-center text-xs text-foreground shadow-sm',
-            landscape && 'absolute bottom-full start-0 mb-1.5',
-          )}
-        >
-          {notice}
-        </div>
-      )}
-      {!landscape && <BarLine strip={strip} picker={picker} unified={unifiedBar} />}
-      <DenseSlotContext.Provider value={{ button: dense.button, labels: dense.labels }}>
-      <div
-        ref={barRef}
-        onPointerEnter={() => setBarHover(true)}
-        onPointerLeave={() => setBarHover(false)}
-        className={cn(
-          'ole-glass pointer-events-auto flex flex-row items-center rounded-2xl border border-border shadow-sm',
-          unifiedBar ? 'gap-0.5 p-1' : 'gap-0.5 p-1.5',
-        )}
-      >
-        {unifiedBar && !foldOutline && <OutlineToggleButton stacked />}
-        {visibleTools.map((def) => {
-          const Icon = def.icon;
-          const isActive = isToolActive(def);
-          const tip =
-            def.id === 'place' && isActive && placeKind == null
-              ? t('tool.placeNoKindTooltip')
-              : t(def.descriptionKey);
-          return (
-            <Fragment key={def.id}>
-              <ToolbarButton
-                icon={Icon}
-                label={t(def.labelKey)}
-                hotkey={def.hotkey}
-                active={isActive}
-                iconOnly={!unifiedBar && (def.iconOnly || forceIconOnly)}
-                stacked={unifiedBar}
-                description={tip}
-                onClick={() => {
-                  if (coarse && unifiedBar) {
-                    // Pan is also how a tool is put down. Place always asks
-                    // what to place: arming the last symbol unseen is how a
-                    // second copy of it used to land on the canvas.
-                    if (def.id === 'pan' && active !== 'pan') return finishDrawingOnPhone();
-                    if (def.id === 'place' && picker) return setTool('place', { placeKind: null });
-                  }
-                  setTool(def.switchTo, {
-                    placeKind:
-                      def.presetPlaceKind !== undefined ? def.presetPlaceKind : undefined,
-                  });
-                }}
-              />
-              {def.groupBreakAfter && !unifiedBar && (
-                <div aria-hidden className="mx-1 h-5 w-px bg-border" />
-              )}
-            </Fragment>
-          );
-        })}
-        <DrawingMenuButton stacked={unifiedBar} />
-        {!unifiedBar && (
-          <div aria-hidden className="mx-1 h-5 w-px bg-border" />
-        )}
-        {unifiedBar ? (
-          <OverflowMenuButton
-            stacked
-            foldOutline={foldOutline}
-            foldedTool={foldedTool}
-          />
-        ) : (
-          <>
-            <ToolbarButton
-              icon={Undo2}
-              label={t('tool.undo')}
-              hotkey={shortcut('mod+Z')}
-              description={t('tool.undoHint')}
-              iconOnly
-              disabled={past === 0}
-              onClick={undo}
-            />
-            <ToolbarButton
-              icon={Redo2}
-              label={t('tool.redo')}
-              hotkey={shortcut('mod+shift+Z')}
-              description={t('tool.redoHint')}
-              iconOnly
-              disabled={future === 0}
-              onClick={redo}
-            />
-            <div aria-hidden className="mx-1 h-5 w-px bg-border" />
-            {/* Circuit diagrams have no auto-layout; their one drawing-wide
-                action is numbering the wires. */}
-            {circuit ? (
-              <NumberWiresButton iconOnly={forceIconOnly} />
-            ) : (
-              <LayoutMenuButton iconOnly={forceIconOnly} />
-            )}
-          </>
-        )}
-        {unifiedBar && <ViewMenuButton />}
-      </div>
-      </DenseSlotContext.Provider>
-      {/* On a phone's side height is what is short: beside the bar, not above. */}
-      {landscape && <BarLine strip={strip} picker={picker} unified beside />}
-    </div>
-    </>
-  );
-}
-
-/**
- * The line that goes with the phone's bar, above it or, with a phone on its
- * side, `beside` it: what a finger does while a drawing tool is in hand, else
- * what is selected (its fields unfold from there), else Fit view. Undo is
- * always at its end, or next to the bar.
- */
-function BarLine({
-  strip,
-  picker,
-  unified,
-  beside = false,
-}: {
-  strip: ToolDef | null;
-  picker: boolean;
-  unified: boolean;
-  beside?: boolean;
-}) {
-  const t = useT();
-  const coarse = useCoarsePointer();
-  const subject = useInspectorSubject();
-  const phoneInspector = usePhoneInspector();
-  const waits = useInspectorWaits();
-  const unfolded = usePanels((s) => s.inspectorOpen);
-  const line = strip ? (
-    <TouchToolStrip icon={strip.icon} name={t(strip.labelKey)} picker={picker} unified={unified} />
-  ) : subject && phoneInspector && !waits && !unfolded ? (
-    <InspectorPeek subject={subject} />
-  ) : null;
-  const touchBar = coarse && unified;
-  if (beside) {
-    return (
-      <>
-        <TouchUndo redo={false} />
-        {line ? <div className="flex w-60 max-w-[calc(100vw-1.5rem)]">{line}</div> : <TouchFit />}
-      </>
-    );
-  }
-  if (!line && !touchBar) return null;
-  return (
-    // `w-0 min-w-full`: as wide as the bar, never the reason it is wider.
-    <div className={cn('flex items-end gap-1.5', unified ? 'w-0 min-w-full' : 'w-96 max-w-full')}>
-      {line ?? (
-        <>
-          <TouchFit />
-          <span className="flex-1" />
-        </>
-      )}
-      {/* On a phone the line needs Redo's room; More has it too. */}
-      {touchBar && <TouchUndo redo={!line || !picker} />}
-    </div>
-  );
-}
-
-/** What the open panels along the edges take of the hint's line, px. */
-const LIBRARY_ROOM = 296;
-const OUTLINE_ROOM = 264;
-const CHECKS_ROOM = 336;
-
-/**
- * The hint's line, above the toolbar: in the middle of what the library, the
- * outline and the checks leave free, never underneath one of them.
- */
-function HintLine({ bottom, hidden, library }: { bottom: string; hidden: boolean; library: boolean }) {
-  const outline = usePanels((s) => s.outlineOpen);
-  const checks = usePanels((s) => s.healthOpen);
-  const start = library ? LIBRARY_ROOM : outline ? OUTLINE_ROOM : 0;
-  return (
-    <div
-      data-ole-bottom-chrome="hint"
-      className={cn(
-        'pointer-events-none absolute z-20 flex justify-center transition-opacity duration-150',
-        hidden && 'opacity-0',
-      )}
-      style={{
-        bottom: `calc(${bottom} + 3.5rem)`,
-        insetInlineStart: `calc(0.75rem + var(--ole-edge-start) + ${start}px)`,
-        insetInlineEnd: `calc(0.75rem + var(--ole-edge-end) + ${checks ? CHECKS_ROOM : 0}px)`,
-      }}
-    >
-      <ToolHint />
-    </div>
-  );
-}
-
-/**
- * Embedded outline-toggle entry point used by the unified bottom bar at
- * `dense` and below. Mirrors the floating LeftPanel tab's role (toggles the
- * outline panel), but renders inline inside the FloatingToolbar pill so the
- * bottom chrome stays on one row at phone widths.
- */
-function OutlineToggleButton({ stacked }: { stacked?: boolean }) {
-  const t = useT();
-  const open = usePanels((s) => s.outlineOpen);
-  const toggle = usePanels((s) => s.toggleOutline);
-  return (
-    <ToolbarButton
-      icon={ListTree}
-      label={t('outline.title')}
-      active={open}
-      iconOnly
-      stacked={stacked}
-      onClick={toggle}
+  const pick = (id: ToolId) => {
+    setOpen(null);
+    // The library is a tool of its own: a second press puts it away.
+    if (id === 'place') {
+      const away = active === 'place';
+      setTool(away ? (coarse && phone ? 'pan' : 'select') : 'place', away ? undefined : { placeKind: null });
+      return;
+    }
+    if (phone && coarse && id === 'select') return finishDrawingOnPhone();
+    setTool(id);
+  };
+  const cell = (def: ToolDef, more: Partial<CellProps> = {}) => (
+    <Cell
+      key={def.icon}
+      icon={<Ti name={def.icon} />}
+      name={t(def.short)}
+      title={t(def.name)}
+      use={t(def.use)}
+      keys={def.key}
+      on={active === def.tool}
+      phone={phone}
+      onClick={() => pick(def.tool)}
+      {...more}
     />
   );
-}
+  const def = (id: ToolId) => toolFor(id, circuit);
+  const group = (g: Group, items: ReactNode) => ({
+    open: open === g,
+    onCaret: () => setOpen(open === g ? null : g),
+    menu: (anchor: React.RefObject<HTMLElement | null>) => (
+      <ShellMenu anchor={anchor} onClose={() => setOpen(null)}>
+        {items}
+      </ShellMenu>
+    ),
+  });
+  const items = (ids: readonly ToolId[]) =>
+    ids.map((id) => {
+      const d = def(id);
+      return (
+        <MenuItem key={id} icon={d.icon} keys={d.key} on={active === id} onClick={() => pick(id)}>
+          {t(d.name)}
+        </MenuItem>
+      );
+    });
 
-/**
- * Toolbar button: icon + label; its key is in the tooltip. Active = filled
- * (primary). Disabled = dimmed.
- *
- * `stacked` is the phone-class variant — icon on top, label underneath.
- * Used by the unified
- * bottom bar at `dense` and below to look like an iOS/Material tab bar.
- */
-function ToolbarButton({
-  icon: Icon,
-  label,
-  hotkey,
-  active,
-  disabled,
-  iconOnly,
-  stacked,
-  onClick,
-  description,
-  hasMenu,
-  expanded,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  hotkey?: string;
-  active?: boolean;
-  disabled?: boolean;
-  iconOnly?: boolean;
-  stacked?: boolean;
-  onClick: () => void;
-  description?: React.ReactNode;
-  /** Draw the corner caret that says "this one opens a menu" — the same cue
-   *  Figma uses for its grouped tools. Without it a collapsed cluster looks
-   *  like a plain tool and the other four are simply gone. */
-  hasMenu?: boolean;
-  /** Whether the button's own menu is open. The tooltip keeps away then. */
-  expanded?: boolean;
-}) {
-  const slot = useContext(DenseSlotContext);
-  const tipContent = (
-    <div className="space-y-0.5">
-      <div>
-        <span className="font-medium">{label}</span>
-        {hotkey && (
-          <span dir="ltr" className="ms-1.5 text-muted-foreground pointer-coarse:hidden">{hotkey}</span>
-        )}
+  const resting = active === 'select' || active === 'pan';
+  const sel = !phone && active === 'pan' ? def('pan') : def('select');
+  const holdsNote = isNoteTool(active);
+  const note = def(holdsNote ? active : lastNote);
+  const drawing: ToolId[] = circuit ? ['wire', 'busbar'] : phone ? ['circuit', 'wire'] : ['circuit', 'wire', 'busbar'];
+
+  return (
+    <div ref={dockRef} className={cn('ole-dock', phone && 'phone')} data-ole-unified-bar={phone ? '' : undefined}>
+      <span ref={cornerRef} aria-hidden className="ole-corner" />
+      <ParamStrip phone={phone} />
+      <div ref={barRef} role="toolbar" data-ole-bottom-chrome="bar" className={cn('ole-glass ole-f ole-tbar', phone && 'phone')}>
+        {cell(sel, {
+          on: resting,
+          onClick: () => pick(phone ? 'select' : sel.tool),
+          ...(phone ? {} : group('select', items(['select', 'pan']))),
+        })}
+        <hr />
+        {drawing.map((id) => cell(def(id)))}
+        <hr />
+        {cell(def('place'), {
+          on: active === 'place',
+          ...(held && {
+            icon: (
+              <span className="held">
+                <SymbolThumb entry={held} width={28} height={20} />
+              </span>
+            ),
+            name: libT(`${held.id}.name`, held.name),
+            title: libT(`${held.id}.name`, held.name),
+            keys: undefined,
+            held: true,
+          }),
+        })}
+        {cell(note, {
+          name: holdsNote ? t(note.short) : t('bar.notes'),
+          title: holdsNote ? t(note.name) : t('bar.notes'),
+          held: holdsNote,
+          ...group('notes', items(NOTE_TOOLS)),
+          // A finger has no caret to hit: the cell itself opens the group.
+          ...(phone && { onClick: () => setOpen(open === 'notes' ? null : 'notes') }),
+        })}
+        <hr />
+        {!phone && (circuit ? <NumberCell /> : cell(TIDY, tidyCell(t, group('tidy', <TidyItems done={() => setOpen(null)} />))))}
+        {!phone && <hr />}
+        <End icon="undo" name={t('tool.undo')} keys={shortcut('mod+Z')} use={t('tool.undoHint')} disabled={!canUndo} onClick={undo} />
+        <End icon="redo" name={t('tool.redo')} keys={shortcut('mod+shift+Z')} use={t('tool.redoHint')} disabled={!canRedo} onClick={redo} />
       </div>
-      {description && <div className="text-muted-foreground">{description}</div>}
     </div>
   );
-  return (
-    <Tooltip content={tipContent} disabled={disabled}>
-      <button
-        type="button"
-        onClick={onClick}
-        disabled={disabled}
-        aria-label={label}
-        aria-pressed={expanded === undefined ? active : undefined}
-        aria-haspopup={expanded === undefined ? undefined : 'menu'}
-        aria-expanded={expanded}
-        style={stacked ? { width: slot.button } : undefined}
-        className={cn(
-          'rounded-md font-medium transition-colors',
-          stacked
-            ? cn(
-                'flex shrink-0 flex-col items-center justify-center gap-0.5 text-[10px] leading-tight',
-                slot.labels ? 'h-12' : 'h-11',
-              )
-            : 'flex h-9 items-center gap-1.5 text-xs',
-          !stacked && (iconOnly ? 'w-9 justify-center' : 'px-2.5'),
-          active
-            ? 'bg-primary text-primary-foreground'
-            : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
-          disabled && 'pointer-events-none opacity-40',
-        )}
-      >
-        <span className="relative inline-flex shrink-0">
-          <Icon className="size-4" />
-          {hasMenu && (iconOnly || stacked) && (
-            <span
-              aria-hidden
-              className={cn(
-                'pointer-events-none absolute -bottom-[3px] -end-[3px] border-b-[3px] border-s-[3px] border-b-current border-s-transparent',
-                active ? 'text-primary-foreground/70' : 'text-muted-foreground',
-              )}
-            />
-          )}
-        </span>
-        {stacked ? (
-          slot.labels && <span className="max-w-full truncate">{label}</span>
-        ) : (
-          !iconOnly && (
-            <>
-              <span>{label}</span>
-              {hasMenu && (
-                <ChevronDown
-                  aria-hidden
-                  className={cn(
-                    '-ms-0.5 size-3 shrink-0',
-                    active ? 'opacity-90' : 'opacity-75',
-                  )}
-                />
-              )}
-            </>
-          )
-        )}
-      </button>
-    </Tooltip>
-  );
 }
 
-function useLayoutActions() {
-  const elements = useEditorStore((s) => s.diagram.elements);
-  const layout = useEditorStore((s) => s.diagram.layout);
-  const selection = useEditorStore((s) => s.selection);
-  const explicit = layout ?? {};
-  return {
-    hasAnyElement: elements.length > 0,
-    hasGapsAll: elements.some((el) => !explicit[el.id]),
-    hasSelection: selection.length > 0,
-    selectionHasGaps: selection.some((id) => !explicit[id]),
-  };
-}
+const TIDY: ToolDef = { tool: 'select', icon: 'tidy', short: 'bar.tidy', name: 'bar.tidy', use: 'layout.hint' };
 
-/** Number every potential (store `numberWires`) and say how many. */
-function useNumberWires(): { run: () => void; disabled: boolean } {
-  const t = useT();
-  const hasWires = useEditorStore((s) => (s.diagram.wires?.length ?? 0) > 0);
-  return {
-    disabled: !hasWires,
-    run: () => {
-      const n = useEditorStore.getState().numberWires();
-      useNotice
-        .getState()
-        .show(n > 0 ? t('circuit.numbered', { n }) : t('circuit.numberedNone'));
-    },
-  };
-}
+const tidyCell = (_t: unknown, g: Pick<CellProps, 'open' | 'onCaret' | 'menu'>): Partial<CellProps> => ({
+  ...g,
+  on: false,
+  onClick: g.onCaret!,
+});
 
-function NumberWiresButton({ iconOnly }: { iconOnly?: boolean }) {
+function NumberCell() {
   const t = useT();
   const { run, disabled } = useNumberWires();
   return (
-    <ToolbarButton
-      icon={Hash}
-      label={t('circuit.numberWires')}
-      description={t('circuit.numberWiresHint')}
-      iconOnly={iconOnly}
+    <Cell
+      icon={<Ti name="number" />}
+      name={t('bar.number')}
+      title={t('circuit.numberWires')}
+      use={t('circuit.numberWiresHint')}
+      on={false}
       disabled={disabled}
       onClick={run}
     />
   );
 }
 
-/** Lay out and show the result: it may stand somewhere else now. */
-function layoutAll(): void {
-  useEditorStore.getState().autoArrangeAll();
-  fitToContentSoon();
-}
-function layoutSelection(): void {
-  const s = useEditorStore.getState();
-  s.autoArrangeSelection();
-  revealSoon(s.selection);
-}
-
-function LayoutMenuButton({ iconOnly }: { iconOnly?: boolean }) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  // Subscribe at field-level so disabled state stays live while menu is open.
-  const a = useLayoutActions();
-  const run = (action: () => void) => () => {
-    setOpen(false);
-    action();
-  };
-  return (
-    <UpwardPopover
-      open={open}
-      onOpenChange={setOpen}
-      trigger={
-        <ToolbarButton
-          icon={Wand2}
-          label={t('layout.label')}
-          description={t('layout.hint')}
-          active={open}
-          expanded={open}
-          iconOnly={iconOnly}
-          onClick={() => setOpen((v) => !v)}
-        />
-      }
-    >
-      <PopoverItem
-        onClick={run(() => layoutAll())}
-        icon={<Wand2 />}
-        disabled={!a.hasAnyElement}
-      >
-        {t('layout.allAuto')}
-      </PopoverItem>
-      <PopoverItem
-        onClick={run(() => layoutSelection())}
-        icon={<Wand2 />}
-        disabled={!a.hasSelection}
-      >
-        {t('layout.selAuto')}
-      </PopoverItem>
-      <div aria-hidden className="my-1 h-px bg-border" />
-      <PopoverItem
-        onClick={run(() => useEditorStore.getState().fillUnplacedAll())}
-        icon={<LayoutGrid />}
-        disabled={!a.hasGapsAll}
-      >
-        {t('layout.allFill')}
-      </PopoverItem>
-      <PopoverItem
-        onClick={run(() => useEditorStore.getState().fillUnplacedSelection())}
-        icon={<LayoutGrid />}
-        disabled={!a.hasSelection || !a.selectionHasGaps}
-      >
-        {t('layout.selFill')}
-      </PopoverItem>
-    </UpwardPopover>
-  );
-}
-
-/**
- * Mini-tier substitute for [Undo, Redo, Layout]: one icon button collapsing
- * those three groups into a single popover. Layout actions are inlined here
- * (not nested inside the popover via a sub-menu) so users only deal with one
- * level of overlay on a tiny screen.
- */
-/**
- * Square + circle, overlapping. Deliberately not lucide's `Shapes` (that is
- * the Place tool's icon) and not a pencil, which would promise freehand
- * drawing this editor does not do.
- */
-function DrawGlyph({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden
-    >
-      <rect x="1.25" y="1.25" width="8.5" height="8.5" rx="1" />
-      <circle cx="10.5" cy="10.5" r="4.25" />
-    </svg>
-  );
-}
-
-/**
- * The five free-drawing tools behind one button.
- *
- * Flat, they were half the toolbar — five icon buttons for decoration sitting
- * beside the six that build the electrical model, which reads as though they
- * matter equally. They do not: the model tools are what most sessions use, and
- * drawing is the fallback for what the model cannot say.
- *
- * The trigger wears the ACTIVE drawing tool's icon rather than a fixed one, so
- * the bar still answers "what am I holding?" at a glance while collapsed. Every
- * hotkey still works — the keyboard path never went through this menu.
- */
-function DrawingMenuButton({ stacked }: { stacked?: boolean }) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const active = useEditorStore((s) => s.activeTool);
-  const setTool = useEditorStore((s) => s.setActiveTool);
-
-  const current = DRAWING_TOOLS.find((d) => d.switchTo === active);
-  // The icon follows what you are holding; the LABEL does not. "Draw" is a
-  // fixed width, and the bar is centre-anchored — swapping in "Rectangle"
-  // would shove every other button sideways each time the tool changed.
-  const TriggerIcon = current?.icon ?? DrawGlyph;
-
-  return (
-    <UpwardPopover
-      open={open}
-      onOpenChange={setOpen}
-      trigger={
-        <ToolbarButton
-          icon={TriggerIcon}
-          label={t('tool.draw')}
-          description={t('tool.drawHint')}
-          active={!!current || open}
-          // Labelled on the full bar (a peer of Place and Wire, which is what
-          // it is); icon-only when the bar collapses on a phone.
-          iconOnly={false}
-          hasMenu
-          expanded={open}
-          stacked={stacked}
-          onClick={() => setOpen((v) => !v)}
-        />
-      }
-    >
-      {DRAWING_TOOLS.map((def) => {
-        const Icon = def.icon;
-        return (
-          <PopoverItem
-            key={def.id}
-            onClick={() => {
-              setOpen(false);
-              setTool(def.switchTo);
-            }}
-            icon={<Icon />}
-            active={active === def.switchTo}
-            hotkey={def.hotkey}
-          >
-            {t(def.labelKey)}
-          </PopoverItem>
-        );
-      })}
-    </UpwardPopover>
-  );
-}
-
-function OverflowMenuButton({
-  stacked,
-  foldOutline = false,
-  foldedTool = null,
-}: {
-  stacked?: boolean;
-  /** The outline toggle did not fit on the bar; offer it here. */
-  foldOutline?: boolean;
-  /** A bar tool that did not fit on the bar; offer it here. */
-  foldedTool?: ToolDef | null;
-}) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const activeTool = useEditorStore((s) => s.activeTool);
-  const setTool = useEditorStore((s) => s.setActiveTool);
-  const outlineOpen = usePanels((s) => s.outlineOpen);
-  const toggleOutline = usePanels((s) => s.toggleOutline);
-  // Holding the folded tool lights More up and wears that tool's icon — the
-  // same cue as Draw — so the bar still answers "what am I holding?".
-  const holdingFolded = foldedTool != null && activeTool === foldedTool.switchTo;
-  const FoldedIcon = foldedTool?.icon;
-  const past = useEditorStore((s) => s.past.length);
-  const future = useEditorStore((s) => s.future.length);
-  const undo = useEditorStore((s) => s.undo);
-  const redo = useEditorStore((s) => s.redo);
-  const canCopy = useEditorStore((s) => s.selection.length + s.selectedAnnotations.length > 0);
-  const hasClipboard = useEditorStore((s) => s.clipboard != null);
-  const a = useLayoutActions();
-  const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
-  const numberWires = useNumberWires();
-  const hostItems = useHostActions((s) => s.menuItems);
-  const run = (action: () => void) => () => {
-    setOpen(false);
-    action();
-  };
-  return (
-    <UpwardPopover
-      open={open}
-      onOpenChange={setOpen}
-      trigger={
-        <ToolbarButton
-          icon={holdingFolded && FoldedIcon ? FoldedIcon : MoreHorizontal}
-          label={t('tool.more')}
-          description={t('tool.moreHint')}
-          active={open || holdingFolded}
-          iconOnly
-          hasMenu={holdingFolded}
-          expanded={open}
-          stacked={stacked}
-          onClick={() => setOpen((v) => !v)}
-        />
-      }
-    >
-      {foldedTool && FoldedIcon && (
-        <PopoverItem
-          onClick={run(() => setTool(foldedTool.switchTo))}
-          icon={<FoldedIcon />}
-          active={holdingFolded}
-          hotkey={foldedTool.hotkey}
-        >
-          {t(foldedTool.labelKey)}
-        </PopoverItem>
-      )}
-      {foldOutline && (
-        <PopoverItem onClick={run(toggleOutline)} icon={<ListTree />} active={outlineOpen}>
-          {t('outline.title')}
-        </PopoverItem>
-      )}
-      {(foldedTool || foldOutline) && <div aria-hidden className="my-1 h-px bg-border" />}
-      <PopoverItem
-        onClick={run(undo)}
-        icon={<Undo2 />}
-        disabled={past === 0}
-      >
-        {t('tool.undo')}
-      </PopoverItem>
-      <PopoverItem
-        onClick={run(redo)}
-        icon={<Redo2 />}
-        disabled={future === 0}
-      >
-        {t('tool.redo')}
-      </PopoverItem>
-      <div aria-hidden className="my-1 h-px bg-border" />
-      <PopoverItem
-        onClick={run(() => cutSelected())}
-        icon={<Scissors />}
-        disabled={!canCopy}
-      >
-        {t('menu.cut')}
-      </PopoverItem>
-      <PopoverItem
-        onClick={run(() => useEditorStore.getState().copySelection())}
-        icon={<Copy />}
-        disabled={!canCopy}
-      >
-        {t('menu.copy')}
-      </PopoverItem>
-      <PopoverItem
-        onClick={run(() => pasteHere())}
-        icon={<Clipboard />}
-        disabled={!hasClipboard}
-      >
-        {t('menu.paste')}
-      </PopoverItem>
-      <div aria-hidden className="my-1 h-px bg-border" />
-      {circuit ? (
-        <PopoverItem
-          onClick={run(numberWires.run)}
-          icon={<Hash />}
-          disabled={numberWires.disabled}
-        >
-          {t('circuit.numberWires')}
-        </PopoverItem>
-      ) : (
-        <>
-          <PopoverItem
-            onClick={run(() => layoutAll())}
-            icon={<Wand2 />}
-            disabled={!a.hasAnyElement}
-          >
-            {t('layout.allAuto')}
-          </PopoverItem>
-          <PopoverItem
-            onClick={run(() => layoutSelection())}
-            icon={<Wand2 />}
-            disabled={!a.hasSelection}
-          >
-            {t('layout.selAuto')}
-          </PopoverItem>
-          <PopoverItem
-            onClick={run(() => useEditorStore.getState().fillUnplacedAll())}
-            icon={<LayoutGrid />}
-            disabled={!a.hasGapsAll}
-          >
-            {t('layout.allFill')}
-          </PopoverItem>
-          <PopoverItem
-            onClick={run(() => useEditorStore.getState().fillUnplacedSelection())}
-            icon={<LayoutGrid />}
-            disabled={!a.hasSelection || !a.selectionHasGaps}
-          >
-            {t('layout.selFill')}
-          </PopoverItem>
-        </>
-      )}
-      {hostItems.length > 0 && <div aria-hidden className="my-1 h-px bg-border" />}
-      {hostItems.map((item) => (
-        <PopoverItem key={item.id} onClick={run(item.onSelect)} icon={item.icon}>
-          {item.label}
-        </PopoverItem>
-      ))}
-    </UpwardPopover>
-  );
-}
-
-function PopoverItem({
-  children,
-  icon,
-  onClick,
-  disabled,
-  active,
-  hotkey,
-}: {
-  children: React.ReactNode;
-  icon?: React.ReactNode;
-  onClick: () => void;
+interface CellProps {
+  icon: ReactNode;
+  name: string;
+  /** In the tip, unabridged. */
+  title: string;
+  use: string;
+  keys?: string;
+  on: boolean;
   disabled?: boolean;
-  /** Marks the current choice when the menu holds a set of modes. */
-  active?: boolean;
-  /** Shown right-aligned. The shortcut still works with the menu closed —
-   *  collapsing these tools must not cost the keyboard path. */
-  hotkey?: string;
-}) {
+  phone?: boolean;
+  /** The name is of what is in hand, however long: cut it, do not make room. */
+  held?: boolean;
+  onClick: () => void;
+  open?: boolean;
+  onCaret?: () => void;
+  menu?: (anchor: React.RefObject<HTMLElement | null>) => ReactNode;
+}
+
+function Cell({ icon, name, title, use, keys, on, disabled, phone, held, onClick, open, onCaret, menu }: CellProps) {
+  const t = useT();
+  const ref = useRef<HTMLDivElement>(null);
+  const caret = onCaret && !phone;
   return (
-    <button
-      type="button"
-      role="menuitem"
-      aria-current={active ? 'true' : undefined}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground [&>svg]:size-4',
-        active && 'bg-accent/60 font-medium text-accent-foreground',
-        disabled &&
-          'pointer-events-none text-muted-foreground opacity-60 hover:bg-transparent',
+    <div ref={ref} className={cn('ole-tc', on && 'on', caret && 'cvd')}>
+      <Tooltip
+        disabled={open}
+        content={
+          <div>
+            <div>
+              {title}
+              {keys && <kbd className="pointer-coarse:hidden">{keys}</kbd>}
+            </div>
+            <div className="text-muted-foreground">{use}</div>
+          </div>
+        }
+      >
+        <button
+          type="button"
+          aria-label={title}
+          aria-pressed={on}
+          disabled={disabled}
+          {...(phone && menu ? { 'aria-haspopup': 'menu' as const, 'aria-expanded': open } : {})}
+          onClick={onClick}
+        >
+          {icon}
+          <span className="nm" data-held={held ? '' : undefined}>
+            <span>{name}</span>
+          </span>
+          {keys && !phone && <kbd aria-hidden>{keys}</kbd>}
+        </button>
+      </Tooltip>
+      {caret && (
+        <button
+          type="button"
+          className="ar"
+          aria-label={t('bar.more', { name: title })}
+          aria-haspopup="menu"
+          aria-expanded={!!open}
+          onClick={onCaret}
+        >
+          <UpCaret />
+        </button>
       )}
-    >
-      {icon}
-      <span className="flex-1">{children}</span>
-      {hotkey && (
-        <kbd className="ms-2 shrink-0 font-mono text-[10px] text-muted-foreground pointer-coarse:hidden">
-          {hotkey}
-        </kbd>
-      )}
-    </button>
+      {open && menu?.(ref)}
+    </div>
   );
+}
+
+function End({ icon, name, keys, use, disabled, onClick }: { icon: string; name: string; keys: string; use: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <Tooltip
+      disabled={disabled}
+      content={
+        <div>
+          <div>
+            {name}
+            <kbd dir="ltr" className="pointer-coarse:hidden">{keys}</kbd>
+          </div>
+          <div className="text-muted-foreground">{use}</div>
+        </div>
+      }
+    >
+      <button type="button" className="ole-ic" aria-label={name} disabled={disabled} onClick={onClick}>
+        <Ti name={icon} />
+      </button>
+    </Tooltip>
+  );
+}
+
+/**
+ * Icons only once the names do not fit, a name in its cell or the bar in its
+ * room; and out of the way of what the host keeps in the bottom corner
+ * (`--ole-start-corner`): the bar moves aside for it, or where it cannot, the
+ * dock says so (`data-ole-corner-raised`) and the host lifts its own.
+ */
+function useBarFit(
+  dockRef: React.RefObject<HTMLDivElement | null>,
+  barRef: React.RefObject<HTMLDivElement | null>,
+  cornerRef: React.RefObject<HTMLSpanElement | null>,
+  phone: boolean,
+  hidden: boolean,
+  deps: unknown[],
+): void {
+  useLayoutEffect(() => {
+    const dock = dockRef.current;
+    const bar = barRef.current;
+    if (!dock || !bar) return;
+    const fit = () => {
+      bar.classList.remove('ico');
+      let long = false;
+      for (const cell of bar.querySelectorAll<HTMLElement>('.ole-tc')) {
+        const nm = cell.querySelector<HTMLElement>('.nm');
+        if (!nm) continue;
+        const caret = cell.classList.contains('cvd');
+        const max = caret ? NAME_MAX_CARET : NAME_MAX;
+        const full = nm.firstElementChild?.scrollWidth ?? 0;
+        if (full > max && nm.dataset.held === undefined) long = true;
+        const w = Math.min(full, max);
+        // Behind a longer name there is no room for the caret: both move over.
+        const shift = caret ? Math.max(0, w / 2 + CARET - HALF) : 0;
+        cell.style.setProperty('--nm', `${w}px`);
+        cell.style.setProperty('--nm-max', `${max}px`);
+        cell.style.setProperty('--nm-shift', `${shift}px`);
+      }
+      const room = dock.clientWidth;
+      if (!phone && (long || bar.offsetWidth > room - SIDES)) bar.classList.add('ico');
+      const corner = cornerRef.current?.offsetWidth ?? 0;
+      const w = bar.offsetWidth;
+      const inTheWay = !phone && corner > 0 && (room - w) / 2 < corner;
+      const aside = inTheWay && room - corner - 14 >= w;
+      dock.style.setProperty('--aside', aside ? `${corner - 14}px` : '0px');
+      dock.toggleAttribute('data-ole-corner-raised', inTheWay && !aside);
+    };
+    fit();
+    // Fonts come late and change every width.
+    void document.fonts?.ready.then(fit);
+    if (typeof ResizeObserver === 'undefined') return;
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(dock);
+    if (cornerRef.current) sizes.observe(cornerRef.current);
+    return () => sizes.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phone, hidden, ...deps]);
 }

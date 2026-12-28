@@ -10,7 +10,6 @@ import { arrangeable, useEditorStore, type ArrangeOp, type ToolId } from '../sto
 import { DELETE_CLOSES_WIRE } from '../store/series';
 import { inHostPopup, isTypingKeyEvent, latinKey } from '../lib/text-entry';
 import { requestSheetDelete } from '../components/sheet-delete';
-import { openQuickInsertAtPointer } from '../components/quick-insert-state';
 import { isDragging } from './gesture';
 import { finishTextEdit, takeTypingTail } from './text-edit';
 import { selectAll } from './select-all';
@@ -23,6 +22,9 @@ import { arrangeSelection } from './arrange-selection';
 import { shareClipboard } from './shared-clipboard';
 import { fillsWindow } from './fills-window';
 import { zoomCommand } from './zoom';
+import { fitToContent } from './fit-to-content';
+import { turnSheet } from './sheet-nav';
+import { usePanels } from '../hooks/use-panels';
 
 /**
  * Step out of drawing state: one Esc leaves any tool for the pointer, the hand
@@ -67,7 +69,6 @@ const TOOL_KEYS: Readonly<Partial<Record<string, ToolId>>> = {
   w: 'wire',
   b: 'busbar',
   j: 'junction',
-  p: 'place',
   t: 'text',
   f: 'rect',
   o: 'ellipse',
@@ -134,6 +135,19 @@ function moveInMenu(e: KeyboardEvent): boolean {
   return true;
 }
 
+/** 0 shows the whole drawing, PgUp and PgDn turn the sheets; in a viewer too. */
+function viewKey(e: KeyboardEvent): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented || isDragging() || !fillsWindow()) return false;
+  const turn = e.key === 'PageUp' ? -1 : e.key === 'PageDown' ? 1 : 0;
+  if (turn) {
+    if ((useEditorStore.getState().diagram.sheets?.length ?? 0) < 2) return false;
+    turnSheet(turn);
+  } else if (e.key === '0' || /^(?:Digit|Numpad)0$/.test(e.code)) fitToContent();
+  else return false;
+  e.preventDefault();
+  return true;
+}
+
 export function useKeyboardShortcuts(): void {
   useEffect(() => shareClipboard(), []);
   useEffect(() => {
@@ -148,9 +162,16 @@ export function useKeyboardShortcuts(): void {
         return;
       }
       if (isTypingKeyEvent(e)) return;
+      if (viewKey(e)) return;
       // View-only: no editing shortcuts (delete/undo/redo/copy/paste/tools/
       // rotate/mirror). Space-to-pan lives in useViewport and is unaffected.
       if (useEditorStore.getState().readOnly) return;
+
+      // The table: nothing to draw on, and nothing selected to see. Undo works.
+      if (usePanels.getState().mainView === 'table' && !(e.metaKey || e.ctrlKey)) {
+        if (e.key === 'Escape') usePanels.getState().setMainView('drawing');
+        return;
+      }
 
       // Mid-drag the pointer has the drawing: undoing or deleting what is being
       // dragged would pull it out from under the gesture. Esc cancels the drag
@@ -251,6 +272,12 @@ export function useKeyboardShortcuts(): void {
       // quick-find bar) otherwise opens on the same keystroke and takes the
       // focus, so the next letter types into the find bar instead.
       // Alt+letter is for lining things up, else the browser's (menu access keys).
+      if (key.toLowerCase() === 'p' || key === '/') {
+        // The library, to pick from; the symbol of last time is in "recent".
+        e.preventDefault();
+        store.setActiveTool('place', { placeKind: null });
+        return;
+      }
       const tool =
         key.length !== 1 || !Object.hasOwn(TOOL_KEYS, key.toLowerCase())
           ? undefined
@@ -296,11 +323,6 @@ export function useKeyboardShortcuts(): void {
           return;
         case 'Escape':
           exitDrawingState();
-          return;
-        case '/':
-          // Quick insert: search the library, drop the pick at the mouse.
-          e.preventDefault();
-          openQuickInsertAtPointer();
           return;
       }
     };

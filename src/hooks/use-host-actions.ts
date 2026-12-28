@@ -38,14 +38,16 @@ export interface HostActions {
    */
   onExportSheet: ((sheetId: string) => void) | null;
   /**
-   * The host's own entries for the phone bottom bar's More (⋯) menu, listed
-   * after the editor's. On a phone every floating button a host adds beside
-   * the editor covers part of the canvas or the library; these give it a
-   * place to fold them into instead. Only the unified (phone-width) bottom
-   * bar has a More menu, and while it shows, the bar carries
-   * `data-ole-unified-bar` — the host hides its floating buttons on that.
+   * The host's own entries, listed at the end of the menu behind the eye. On
+   * a phone every floating button a host adds beside the editor covers part of
+   * the canvas; these give it a place to fold them into instead. While the
+   * phone's toolbar shows, it carries `data-ole-unified-bar`, so the host can
+   * hide its floating buttons on that.
    */
   menuItems: readonly HostMenuItem[];
+  /** "Ask the AI" beside the selection: what the user wants done with it, for
+   *  the host's assistant. Absent = the button is not offered. */
+  onAskAi: ((text: string) => void) | null;
   /** What the host calls the project the drawing belongs to; the title block of
    *  a first sheet starts with it. */
   projectName: string | null;
@@ -74,6 +76,7 @@ export const useHostActions = create<HostActionsState>((set) => ({
   onHealthEvent: null,
   onExportSheet: null,
   menuItems: [],
+  onAskAi: null,
   projectName: null,
   setHostActions: (actions) => set(actions),
 }));

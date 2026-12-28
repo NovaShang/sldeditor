@@ -79,10 +79,11 @@ const params = (id: string) => S().diagram.elements.find((e) => e.id === id)!.pa
 
 it('says how many once, under the name of the kind they share', async () => {
   await select('QF1', 'QF2');
-  expect(box.textContent!.match(/2 selected/g)).toHaveLength(1);
-  expect(box.textContent).toContain('Circuit breaker');
+  const title = () => box.querySelector('h2')!.textContent;
+  expect(title()).toMatch(/^2 × Circuit breaker/);
+  expect(box.textContent).not.toContain('selected');
   await select('QF1', 'QS1');
-  expect(box.textContent!.match(/selected/g)).toHaveLength(1);
+  expect(title()).toBe('2 selected');
 });
 
 it('shows a shared value, "Mixed" where they differ, and one edit is one undo step', async () => {

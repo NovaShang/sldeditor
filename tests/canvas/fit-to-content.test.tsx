@@ -109,9 +109,9 @@ describe('fitToContentWith', () => {
     const api = fakeViewport();
 
     expect(fitToContentWith(api, root)).toBe(true);
-    // (1000 − 2·60 padding) / 1000 content height.
-    expect(api.last?.scale).toBeCloseTo(0.88);
-    expect(api.last?.ty).toBeCloseTo(500 - 0.88 * 500);
+    // (1000 − 2·24 padding) / 1000 content height.
+    expect(api.last?.scale).toBeCloseTo(0.952);
+    expect(api.last?.ty).toBeCloseTo(500 - 0.952 * 500);
   });
 
   it('counts wires, element labels and wire labels', () => {
@@ -123,8 +123,8 @@ describe('fitToContentWith', () => {
     const api = fakeViewport();
 
     expect(fitToContentWith(api, root)).toBe(true);
-    // Content spans x 0…900, y 100…900 → width-bound: 880 / 900.
-    expect(api.last?.scale).toBeCloseTo(880 / 900);
+    // Content spans x 0…900, y 100…900 → width-bound: 952 / 900.
+    expect(api.last?.scale).toBeCloseTo(952 / 900);
   });
 
   it('fits a drawing that is only annotations', () => {
@@ -178,11 +178,26 @@ describe('fitToContentWith', () => {
       const api = fakeViewport();
 
       expect(fitToContentWith(api, root)).toBe(true);
-      // Band 60 … 880 − 16 = 864 → 804 px tall for 1000 of content.
-      const s = 804 / 1000;
+      // Band 24 … 880 − 12 = 868 → 844 px tall for 1000 of content.
+      const s = 844 / 1000;
       expect(api.last?.scale).toBeCloseTo(s);
       // Content bottom (world 1000) sits on the band's bottom edge.
-      expect((api.last?.ty ?? 0) + s * 1000).toBeCloseTo(864);
+      expect((api.last?.ty ?? 0) + s * 1000).toBeCloseTo(868);
+    });
+
+    it('stays below the bars at the top', () => {
+      const root = canvasRoot();
+      child(root, 'data-element-id', { left: 0, top: 0, width: 1000, height: 1000 });
+      const bar = document.createElement('div');
+      bar.setAttribute('data-ole-top-chrome', '');
+      stubRect(bar, { left: 14, top: 14, width: 265, height: 42 });
+      document.body.appendChild(bar);
+      chrome.push(bar);
+      const api = fakeViewport();
+
+      expect(fitToContentWith(api, root)).toBe(true);
+      expect(api.last?.ty).toBeCloseTo(56 + 36);
+      expect(api.last?.scale).toBeCloseTo((976 - 92) / 1000);
     });
 
     it('ignores chrome outside the canvas', () => {
@@ -192,7 +207,7 @@ describe('fitToContentWith', () => {
       const api = fakeViewport();
 
       expect(fitToContentWith(api, root)).toBe(true);
-      expect(api.last?.scale).toBeCloseTo(0.88);
+      expect(api.last?.scale).toBeCloseTo(0.952);
     });
   });
 
@@ -216,8 +231,8 @@ describe('fitToContentWith', () => {
       const api = fakeViewport();
       expect(fitToContentWith(api, root)).toBe(true);
       const s = api.last!.scale!;
-      expect(s).toBeCloseTo((628 - 120) / 2000);
-      expect(api.last!.tx! + s * 2000).toBeCloseTo(628 - 60);
+      expect(s).toBeCloseTo((628 - 48) / 2000);
+      expect(api.last!.tx! + s * 2000).toBeCloseTo(628 - 24);
     });
 
     it('fits between two panels, however far one reaches past the middle', () => {
@@ -228,13 +243,13 @@ describe('fitToContentWith', () => {
       const api = fakeViewport();
       expect(fitToContentWith(api, root)).toBe(true);
       // 240 px between them is no room: both are ignored.
-      expect(api.last!.scale!).toBeCloseTo(880 / 2000);
+      expect(api.last!.scale!).toBeCloseTo(952 / 2000);
       panels.pop()!.remove();
       panel({ left: 700, top: 64, width: 290, height: 800 });
       expect(fitToContentWith(api, root)).toBe(true);
       const s = api.last!.scale!;
-      expect(api.last!.tx!).toBeCloseTo(250 + 60);
-      expect(api.last!.tx! + s * 2000).toBeCloseTo(700 - 60);
+      expect(api.last!.tx!).toBeCloseTo(250 + 24);
+      expect(api.last!.tx! + s * 2000).toBeCloseTo(700 - 24);
     });
 
     it('centres an empty canvas beside the panel', () => {

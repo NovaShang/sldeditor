@@ -11,9 +11,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { throughGrip } from '../../src/canvas/hit-test';
 import { getViewportApi } from '../../src/canvas/viewport-bus';
-import { FloatingToolbar } from '../../src/components/FloatingToolbar';
+import { RightPanel } from '../../src/components/RightPanel';
 import { ContextMenuHost } from '../../src/components/ContextMenu';
-import { BottomBarContext } from '../../src/hooks/bottom-bar';
 import { TierContext } from '../../src/hooks/editor-tier';
 import { useLocale } from '../../src/i18n';
 import type { DiagramFile } from '../../src/model';
@@ -138,25 +137,20 @@ describe('undo and redo', () => {
   });
 });
 
-it('More offers Cut and Copy for a frame alone', async () => {
+it('a phone offers Cut and Copy for a frame alone', async () => {
   await act(async () =>
     root.render(
       <TierContext.Provider value="mini">
-        <BottomBarContext.Provider value={{ mode: 'dense', width: 360, widths: {}, report: () => {} }}>
-          <ContextMenuHost>
-            <FloatingToolbar />
-          </ContextMenuHost>
-        </BottomBarContext.Provider>
+        <ContextMenuHost>
+          <RightPanel />
+        </ContextMenuHost>
       </TierContext.Provider>,
     ),
   );
-  const button = (label: string) =>
-    [...box.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === label || b.textContent === label)!;
-  await act(async () => button('More').click());
-  expect(button('Copy').disabled).toBe(true);
   await act(async () => S().setSelectedAnnotation('e'));
-  expect(button('Copy').disabled).toBe(false);
-  expect(button('Cut').disabled).toBe(false);
-  await act(async () => button('Copy').click());
+  await act(async () => box.querySelector<HTMLElement>('[aria-label="More"]')!.click());
+  const item = (name: string) => [...box.querySelectorAll<HTMLElement>('[role=menuitem]')].find((m) => m.textContent?.startsWith(name));
+  expect(item('Cut')).toBeDefined();
+  await act(async () => item('Copy')!.click());
   expect(S().clipboard?.annotations).toHaveLength(1);
 });

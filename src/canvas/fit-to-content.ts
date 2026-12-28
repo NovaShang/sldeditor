@@ -15,12 +15,13 @@ import type { ViewportApi } from './useViewport';
 import { BREAKPOINTS } from '../hooks/editor-tier';
 import { isCoarsePointer } from '../hooks/use-media-query';
 
-const FIT_PADDING_PX = 60;
-/** Side padding on an upright phone, where 60 px a side is a third of the
- *  screen and nothing stands beside the drawing. */
-const PHONE_SIDE_PADDING_PX = 16;
-/** Clearance kept between the fitted drawing and the bottom toolbar row. */
-const CHROME_GAP_PX = 16;
+/** Air around the fitted drawing. */
+const FIT_PADDING_PX = 24;
+const PHONE_SIDE_PADDING_PX = 12;
+/** Clearance kept between the fitted drawing and the toolbar under it, and the
+ *  bars over it (the cards beside the drawing begin at 72 px). */
+const CHROME_GAP_PX = 12;
+const TOP_CHROME_GAP_PX = 36;
 /** Panels that leave less width than this between them are not counted. */
 const MIN_FREE_PX = 360;
 const MIN_SCALE = 0.1;
@@ -157,10 +158,17 @@ function visibleBand(rect: DOMRect): { y0: number; y1: number } {
     if (r.top < rect.top + rect.height / 2 || r.top > rect.bottom) continue;
     bottom = Math.min(bottom, r.top - CHROME_GAP_PX);
   }
-  const y0 = FIT_PADDING_PX;
+  let y0 = FIT_PADDING_PX;
+  for (const el of document.querySelectorAll('[data-ole-top-chrome]')) {
+    const r = el.getBoundingClientRect();
+    if (r.height === 0 || r.right < rect.left || r.left > rect.right) continue;
+    if (r.bottom < rect.top || r.top > rect.top + rect.height / 2) continue;
+    const gap = rect.width < BREAKPOINTS.dense ? CHROME_GAP_PX : TOP_CHROME_GAP_PX;
+    y0 = Math.max(y0, r.bottom + gap - rect.top);
+  }
   const y1 = Math.min(rect.height - FIT_PADDING_PX, bottom - rect.top);
   // Too little left (tiny editors): ignore the chrome rather than squeeze.
-  if (y1 - y0 < rect.height / 3) return { y0, y1: rect.height - FIT_PADDING_PX };
+  if (y1 - y0 < rect.height / 3) return { y0: FIT_PADDING_PX, y1: rect.height - FIT_PADDING_PX };
   return { y0, y1 };
 }
 
@@ -250,9 +258,14 @@ export function centerOnWorld(world: readonly [number, number]): boolean {
  * just been swapped and the new DOM nodes aren't yet attached.
  */
 export function fitToContentSoon(): void {
+  soon(fitToContent);
+}
+
+/** Try `fit` on the next frames until the canvas is there for it. */
+export function soon(fit: () => boolean): void {
   let frames = READY_RETRY_FRAMES;
   const tick = () => {
-    if (fitToContent()) return;
+    if (fit()) return;
     if (--frames > 0) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);

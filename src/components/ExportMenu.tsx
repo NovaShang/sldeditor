@@ -86,34 +86,34 @@ export function ExportMenu() {
         <div
           ref={panelRef}
         role="menu"
-          className="ole-glass absolute start-0 top-full mt-1.5 min-w-40 rounded-md border border-border p-1 shadow-md"
+          className="ole-glass ole-f ole-menu drop"
         >
           <button
             type="button"
             role="menuitem"
             onClick={exportAs('svg')}
-            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-start text-sm hover:bg-accent hover:text-accent-foreground [&>svg]:size-4"
+            className="it"
           >
             <FileType />
-            <span className="flex-1">SVG</span>
+            <span className="tx">SVG</span>
           </button>
           <button
             type="button"
             role="menuitem"
             onClick={exportAs('png')}
-            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-start text-sm hover:bg-accent hover:text-accent-foreground [&>svg]:size-4"
+            className="it"
           >
             <FileImage />
-            <span className="flex-1">PNG (2×)</span>
+            <span className="tx">PNG (2×)</span>
           </button>
           <button
             type="button"
             role="menuitem"
             onClick={exportAs('dxf')}
-            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-start text-sm hover:bg-accent hover:text-accent-foreground [&>svg]:size-4"
+            className="it"
           >
             <FileBox />
-            <span className="flex-1">DXF</span>
+            <span className="tx">DXF</span>
           </button>
         </div>
       )}

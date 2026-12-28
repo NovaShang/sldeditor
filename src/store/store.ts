@@ -169,6 +169,7 @@ function defaultTool(): ToolId {
 export type ToolId =
   | 'select'
   | 'pan'
+  | 'circuit'
   | 'wire'
   | 'place'
   | 'busbar'

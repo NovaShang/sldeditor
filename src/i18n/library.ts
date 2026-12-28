@@ -549,6 +549,7 @@ const en: Table = {
   'param.SCCR': 'Short-circuit rating (SCCR)',
   'param.cable': 'Cable type',
   'param.size': 'Cross-section',
+  'param.length': 'Length',
   'param.Un.ansi': 'Nominal voltage',
   'param.Sk.ansi': 'Short-circuit MVA',
   'param.Isc.ansi': 'Available fault current',

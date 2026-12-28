@@ -47,10 +47,12 @@ export function SheetLayer() {
             data-sheet-id={sheet.id}
             data-selected={selected ? 'true' : undefined}
           >
+            <rect className="ole-sheet-paper" x={outer.x} y={outer.y} width={outer.w} height={outer.h} />
+            <rect className="ole-sheet-grid" x={outer.x} y={outer.y} width={outer.w} height={outer.h} fill="url(#ole-grid-paper)" />
             {p.rects.map((r, k) => (
               <rect
                 key={`r${k}`}
-                className="ole-sheet-border"
+                className={k === 0 ? 'ole-sheet-border ole-sheet-cut' : 'ole-sheet-border'}
                 x={r.x}
                 y={r.y}
                 width={r.w}

@@ -114,7 +114,7 @@ describe('cancelling a gesture', () => {
 describe('releasing', () => {
   it('ends a wire wherever the pointer is, and the floating toolbar is out of the way', async () => {
     await act(async () => S().setSelection(['QF1']));
-    const bar = box.querySelector<HTMLElement>('[role="toolbar"].fixed:not([data-text-edit-toolbar])')!;
+    const bar = box.querySelector<HTMLElement>('.ole-selection-toolbar')!;
     await ptr(pinOf(), 'pointerdown', ...atPin());
     await ptr(bar, 'pointermove', 0, -100);
     expect(bar.style.visibility).toBe('hidden');

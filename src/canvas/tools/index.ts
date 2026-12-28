@@ -3,6 +3,7 @@ import { SelectTool } from './SelectTool';
 import { PanTool } from './PanTool';
 import { WireTool } from './WireTool';
 import { PlaceTool } from './PlaceTool';
+import { CircuitTool } from './CircuitTool';
 import { BusbarTool } from './BusbarTool';
 import { JunctionTool } from './JunctionTool';
 import { TextTool } from './TextTool';
@@ -15,6 +16,7 @@ import { TableTool } from './TableTool';
 export const TOOLS: Record<ToolId, Tool> = {
   select: SelectTool,
   pan: PanTool,
+  circuit: CircuitTool,
   wire: WireTool,
   place: PlaceTool,
   busbar: BusbarTool,

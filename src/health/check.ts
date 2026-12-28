@@ -282,13 +282,16 @@ interface Graph {
 /**
  * A name that marks protective earth / earthing: "PE", "PE bar", "C1 cabin
  * PE", "MET", "Earth bar", "Tierra", "Земля", "接地排". Matched as a whole
- * word, so "PEN" counts but "PEDESTAL" or "open" do not.
+ * word, so "PEN" counts but "PEDESTAL" or "open" do not. A bar named after all
+ * its conductors ("L1 L2 L3 N PE", "3P+N+PE") carries the supply.
  */
 const EARTH_WORD =
   /(?<![\p{L}\p{N}])(pe|pen|met|meb|cpc|earth\w*|ground\w*|gnd|terra|tierra|terre|erde|erdung|aterramento|puesta a tierra|mise à la terre|земл\p{L}*|заземл\p{L}*|пэ|אדמה|הארקה|ارت|زمین|أرضي|تأريض)(?![\p{L}\p{N}])|接地|地线|地排|保护地|等电位|アース/iu;
 
+const PHASES = /(?<![\p{L}\p{N}])(l[123]?|3(p|l|n|ph|~)|abc)(?![\p{L}\p{N}])/iu;
+
 export function isEarthName(name: string | undefined): boolean {
-  return !!name && EARTH_WORD.test(name);
+  return !!name && EARTH_WORD.test(name) && !PHASES.test(name);
 }
 
 function buildGraph(m: InternalModel): Graph {

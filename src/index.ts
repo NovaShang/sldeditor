@@ -170,6 +170,19 @@ export { shortcut as shortcutLabel } from './i18n';
 /** Open the drawing settings (type, symbol standard, labels, wire crossings),
  *  for an entry in the host's own menu. */
 export const openDrawingSettings = (): void => usePanels.getState().setSettingsOpen(true);
+// What an assistant's answer changed, framed on the drawing with a word to each
+// (a circuit is one frame) until something is selected or marked again.
+export { markChanges, clearMarks } from './canvas/marks';
+export type { Mark } from './canvas/marks';
+/** What the property card is headed by: "F2 Socket outlet". Null when nothing
+ *  is selected. For the line that says what a message is about. */
+export { useSelectionTitle } from './components/shell/selection-title';
+// The whole circuit that is selected, if one is.
+export { useSelectedCircuit } from './components/shell/CircuitCard';
+// The parts the bars and menus of the shell are made of, for a host's own bar
+// beside them. Outside the editor they need the class `ole-shell` around them.
+export { MenuItem, MenuSeg, MenuSwitch, ShellMenu } from './components/shell/ShellMenu';
+export { fitToSheetSoon, goToSheet, useSheetInView } from './canvas/sheet-nav';
 export { useOnboarding } from './hooks/use-onboarding';
 export type { HostActions, HostMenuItem } from './hooks/use-host-actions';
 export type { ColorSpec } from './lib/colors';

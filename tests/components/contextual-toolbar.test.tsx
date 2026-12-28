@@ -1,5 +1,6 @@
 /**
- * The selection toolbar's contents, and its one colour button.
+ * The bar beside the selection: copy, turn, delete, and the rest behind More;
+ * for a wire its colours.
  *
  * @vitest-environment jsdom
  */
@@ -8,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ContextMenuHost } from '../../src/components/ContextMenu';
 import { ContextualToolbar } from '../../src/components/ContextualToolbar';
+import { useHostActions } from '../../src/hooks/use-host-actions';
 import { useLocale } from '../../src/i18n';
 import type { DiagramFile } from '../../src/model';
 import { useEditorStore } from '../../src/store';
@@ -27,6 +29,10 @@ beforeEach(() => {
       { id: 'QF2', kind: 'breaker', color: 'red' },
     ],
     junctions: [{ id: 'J1' }],
+    wires: [
+      { id: 'w1', ends: ['QF1.t2', 'J1'] },
+      { id: 'w2', ends: ['QF2.t2', 'J1'] },
+    ],
     layout: { QF1: { at: [0, 0] }, QF2: { at: [100, 0] }, J1: { at: [50, 100] } },
   } as unknown as DiagramFile);
   S().setActiveTool('select');
@@ -52,44 +58,68 @@ const click = (label: string) =>
 const palette = () => bar().querySelector('[role="menu"]');
 const select = (...ids: string[]) => act(() => S().setSelection(ids));
 
+const wire = (id: string) => act(() => S().setSelectedWire(id));
+
 describe('ContextualToolbar', () => {
-  it('keeps the colours behind one of its six buttons', () => {
+  it('has four buttons, and the rest behind the last one', () => {
     select('QF1');
-    expect(labels()).toEqual(['Duplicate', 'Change type', 'Rotate 90°', 'Mirror', 'Colour', 'Delete']);
-    expect(palette()).toBeNull();
+    expect(labels()).toEqual(['Duplicate', 'Rotate 90°', 'Delete', 'More']);
+    click('More');
+    const more = host.querySelector('[role="menu"]')!.textContent!;
+    for (const name of ['Cut', 'Copy', 'Change type', 'Mirror']) expect(more).toContain(name);
   });
 
-  it('offers a joint nothing but Delete', () => {
+  it('puts "Ask AI" first when the host takes it', () => {
+    const asked: string[] = [];
+    act(() => useHostActions.setState({ onAskAi: (text) => asked.push(text) }));
+    select('QF1');
+    const first = bar().querySelector('button')!;
+    expect(first.textContent).toBe('Ask AI');
+    act(() => first.click());
+    // The bar becomes a line to write on.
+    const line = host.querySelector<HTMLInputElement>('.ole-say input')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(line, ' make it 25 A ');
+      line.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => host.querySelector<HTMLElement>('.ole-say button')!.click());
+    expect(asked).toEqual(['make it 25 A']);
+    expect(labels()).toContain('Delete');
+    act(() => useHostActions.setState({ onAskAi: null }));
+    expect(bar().textContent).not.toContain('Ask AI');
+  });
+
+  it('turns and copies no joint', () => {
     select('J1');
-    expect(labels()).toEqual(['Delete']);
+    expect(labels()).toEqual(['Delete', 'More']);
   });
 
   it('paints the selection and closes; one undo takes it back', () => {
-    select('QF1');
+    wire('w1');
     click('Colour');
     expect(palette()!.querySelectorAll('button')).toHaveLength(10);
     act(() => palette()!.querySelectorAll('button')[1].click());
-    expect(S().diagram.elements[0].color).toBe('red');
+    expect(S().diagram.wires![0].color).toBe('red');
     expect(palette()).toBeNull();
     act(() => S().undo());
-    expect(S().diagram.elements[0].color).toBeUndefined();
+    expect(S().diagram.wires![0].color).toBeUndefined();
   });
 
   it('Esc closes the palette first and leaves the selection', () => {
-    select('QF1');
+    wire('w1');
     click('Colour');
     const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     act(() => void window.dispatchEvent(esc));
     expect(palette()).toBeNull();
     expect(esc.defaultPrevented).toBe(true);
-    expect(S().selection).toEqual(['QF1']);
+    expect(S().selectedWire).toBe('w1');
   });
 
   it('another selection starts with the palette closed', () => {
-    select('QF1');
+    wire('w1');
     click('Colour');
     expect(palette()).not.toBeNull();
-    select('QF2');
+    wire('w2');
     expect(palette()).toBeNull();
   });
 });

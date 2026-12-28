@@ -112,6 +112,7 @@ describe('the zoom readout', () => {
         </ContextMenuHost>,
       ),
     );
+    act(() => host.querySelector<HTMLElement>('[data-view-menu]')!.click());
     expect(host.textContent).toContain('100%');
     unmount = () => {
       act(() => root.unmount());

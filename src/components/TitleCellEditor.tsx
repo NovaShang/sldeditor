@@ -223,7 +223,7 @@ function CellField({ sheet, index, total, field }: { sheet: Sheet; index: number
           id="ole-title-offers"
           role="listbox"
           aria-label={label}
-          className="ole-glass absolute inset-x-0 top-full mt-1 rounded-md border border-border p-1 text-xs shadow-lg group-data-[up=true]:bottom-full group-data-[up=true]:top-auto group-data-[up=true]:mb-1"
+          className="ole-glass ole-f absolute inset-x-0 top-full mt-1 p-1 text-[13px] group-data-[up=true]:bottom-full group-data-[up=true]:top-auto group-data-[up=true]:mb-1"
         >
           {offers.map((v, i) => (
             <li
@@ -235,7 +235,7 @@ function CellField({ sheet, index, total, field }: { sheet: Sheet; index: number
               onPointerDown={(e) => e.preventDefault()}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(v)}
-              className={cn('flex cursor-pointer items-center gap-1 rounded px-1.5', i === active && 'bg-accent text-accent-foreground')}
+              className={cn('flex cursor-pointer items-center gap-1 rounded-lg px-2', i === active && 'bg-[var(--ole-sunk)]')}
               style={{ height: ROW_H }}
             >
               <span dir="auto" className="min-w-0 flex-1 truncate">{v}</span>

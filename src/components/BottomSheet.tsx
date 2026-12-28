@@ -155,10 +155,10 @@ export function BottomSheet({
       aria-label={title}
       {...(occludes ? (side ? { 'data-ole-occludes': '' } : { 'data-ole-bottom-chrome': 'sheet' }) : {})}
       className={cn(
-        'ole-glass ole-bottom-sheet absolute flex flex-col overflow-hidden border border-border',
+        'ole-glass ole-f ole-bottom-sheet absolute flex flex-col overflow-hidden',
         side
-          ? 'w-60 rounded-2xl shadow-sm'
-          : 'inset-x-0 mx-auto max-w-[36rem] rounded-t-2xl border-b-0 shadow-[0_-4px_16px_rgb(0_0_0/0.08)]',
+          ? 'w-60'
+          : 'inset-x-0 mx-auto max-w-[36rem] low',
         className,
       )}
       style={
@@ -179,7 +179,7 @@ export function BottomSheet({
     >
       <div
         ref={headRef}
-        className={cn('shrink-0 border-b border-border/40', !side && 'touch-none')}
+        className={cn('shrink-0 border-b border-[var(--ole-line)]', !side && 'touch-none')}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={(e) => letGo(e, false)}
@@ -192,11 +192,11 @@ export function BottomSheet({
         )}
         <div className={cn('flex items-center gap-1 pe-1', leading ? 'ps-1' : side ? 'ps-3' : 'ps-4')}>
           {leading}
-          <span className="min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold">
             {title}
           </span>
           {count != null && (
-            <span className="shrink-0 rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+            <span className="shrink-0 rounded bg-muted/50 px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">
               {count}
             </span>
           )}

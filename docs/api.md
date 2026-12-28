@@ -28,6 +28,7 @@ import { OneLineEditor, type OneLineEditorProps } from 'sldeditor';
 | `locale` | `'en' \| 'zh'?` | Force UI language. Falls back to localStorage / `navigator.language`. |
 | `theme` | `'light' \| 'dark'?` | Force color mode. Falls back to localStorage / `prefers-color-scheme`. Applied via the `dark` class on `<html>`. |
 | `projectName` | `string?` | What the host calls the project. A new first sheet starts with it in the title block; never written over a project name that is there. |
+| `onAskAi` | `(text: string) => void` | Offers "Ask AI" beside a selection and gets what the user writes there, see [Asking the host's assistant](#asking-the-hosts-assistant). |
 | `printDrawing` | `boolean?` | Default `true`: the browser's Print (Ctrl/Cmd+P) prints the drawing, one page per sheet at its paper size, or fitted to one page when it has no sheets. Applies only while the editor fills at least 60 % of the window, so an editor inside an article does not take over printing that article. `false` leaves printing to you. |
 
 ---
@@ -365,6 +366,8 @@ useEditorStore.getState().setDiagram(newDiagram);
 fitToContentSoon();
 ```
 
+`fitToSheetSoon()` frames what is being looked at instead: the sheet in view when the drawing has several, else the whole drawing. Call it when the room for the canvas changes. The editor opens on the first sheet by itself.
+
 ### Panels that float over the editor
 
 A fit (the Fit button, the automatic fits and these helpers) keeps the drawing clear of whatever covers the canvas. The editor knows its own panels; mark yours with an attribute, and it is measured each time:
@@ -373,12 +376,39 @@ A fit (the Fit button, the automatic fits and these helpers) keeps the drawing c
 |---|---|---|
 | `data-ole-occludes` | a panel at the left or right side, e.g. a chat or a parts list | The drawing is fitted into the width beside it. |
 | `data-ole-bottom-chrome` | a bar or sheet along the bottom, in the lower half of the canvas | The drawing is fitted into the height above it. |
+| `data-ole-top-chrome` | a bar along the top, in the upper half of the canvas | The drawing is fitted into the height below it. |
 
 ```tsx
 {chatOpen && <aside className="chat" data-ole-occludes="">…</aside>}
 ```
 
 Set it on the box that is actually painted, only while the panel is visible. The element can be anywhere in the document. Side panels that together would leave less than 360 px of the canvas free (less than half of it, on a canvas under 720 px) are ignored, so a small window does not squeeze the drawing into a strip. Nothing refits by itself when a panel opens; call `fitToContentSoon()` if you want that. What the user selects slides clear of the editor's own properties panel, and stays clear of marked panels while it does.
+
+### Room for the host's own bars
+
+The editor's bars float 14 px from the edges: the view bar at the top end, the main toolbar at the bottom in the middle, the card of what is selected below the view bar. The top start corner is free for the host. These custom properties go on any ancestor of the editor:
+
+| Property | Meaning |
+|---|---|
+| `--ole-start-inset`, `--ole-end-inset` | Width a host panel takes at that side. The bars keep to what is left, and the toolbar is centred in it. The drawing still fills the window; mark the panel `data-ole-occludes` as well. |
+| `--ole-start-corner` | Width of something the host keeps in the bottom start corner, e.g. a one-line input. The toolbar moves aside for it. |
+| `--ole-bottom-inset` | Height the host takes at the bottom. |
+
+What the editor tells the host, for its style sheet:
+
+| Attribute | On | Says |
+|---|---|---|
+| `data-ole-corner-raised` | the toolbar's column | There is no room beside `--ole-start-corner`: lift what stands there above the toolbar. |
+| `data-ole-unified-bar` | the toolbar's column | The toolbar is in its phone form. |
+| `data-ole-view` | the editor's outermost box | `drawing` or `table` (the circuits listed; no toolbar). |
+
+```css
+.app:has([data-ole-corner-raised]) .ask-line { bottom: 84px; }
+```
+
+### Asking the host's assistant
+
+With `onAskAi`, the bar beside a selection starts with "Ask AI", which opens a line to write on; the callback gets the text, and `useEditorStore.getState().selection` says what it is about. `useSelectionTitle()` is that as words ("F2 Socket outlet"). `markChanges([{ ids, tag }])` frames what the answer changed, with a word to each, until the user selects something; `clearMarks()` takes the frames away.
 
 ---
 

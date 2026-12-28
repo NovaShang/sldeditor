@@ -15,8 +15,8 @@ import { clearShift } from '../../src/components/keep-selection-clear';
 describe('inspectorAsSheet', () => {
   it('keeps the floating column on a tablet or desktop-width editor', () => {
     expect(inspectorAsSheet(tierForWidth(1440))).toBe(false);
-    // iPad portrait: still the column.
-    expect(inspectorAsSheet(tierForWidth(768))).toBe(false);
+    // A tablet on its side.
+    expect(inspectorAsSheet(tierForWidth(1024))).toBe(false);
   });
 
   it('is a sheet on a phone held either way', () => {
