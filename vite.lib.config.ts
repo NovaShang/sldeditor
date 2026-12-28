@@ -18,6 +18,10 @@ const scopeCss = prefixer({
     // Already scoped to the editor root — don't double-prefix.
     if (selector.includes(SCOPE)) return selector;
 
+    // Our own class names collide with nobody, and a host gives its bars and
+    // menus beside the editor the same look with them (docs/api.md).
+    if (/^(?:\.dark )?\.ole-/.test(selector)) return selector;
+
     // CSS variables emitted on `:root` by Tailwind's theme layer must move
     // onto `.ole-root` so they don't redefine tokens for the host page.
     if (selector === ':root' || selector === ':host') return prefix;
