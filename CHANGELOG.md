@@ -1,5 +1,11 @@
 # sldeditor
 
+## 0.54.1
+
+### Patch Changes
+
+- [#129](https://github.com/NovaShang/sldeditor/pull/129) [`0c6163a`](https://github.com/NovaShang/sldeditor/commit/0c6163a623b8ee91d6416fa51423ca6858d8a2dd) Thanks [@NovaShang](https://github.com/NovaShang)! - The looks of the floating bars and menus (`.ole-shell`, `.ole-f`, `.ole-bar`, `.ole-menu`) also reach what a host puts beside the editor, not only what is inside it.
+
 ## 0.54.0
 
 ### Minor Changes
