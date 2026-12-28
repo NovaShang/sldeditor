@@ -158,7 +158,7 @@ export function ContextMenuHost({ children }: { children: ReactNode }) {
           ref={ref}
           role="menu"
           aria-orientation="vertical"
-          className="ole-glass fixed z-50 min-w-[200px] overflow-y-auto overscroll-contain rounded-md border border-border p-1 text-sm shadow-md"
+          className="ole-glass ole-f ole-menu"
           style={{
             left: clamped?.left ?? state.x,
             top: clamped?.top ?? state.y,
@@ -172,16 +172,12 @@ export function ContextMenuHost({ children }: { children: ReactNode }) {
           {state.items.map((entry, i) => {
             if (entry.type === 'separator') {
               return (
-                <div
-                  key={`sep-${i}`}
-                  role="separator"
-                  className="my-1 h-px bg-border"
-                />
+                <hr key={`sep-${i}`} />
               );
             }
             if (entry.type === 'label') {
               return (
-                <div key="label" className="max-w-72 px-2 py-1.5 text-xs text-muted-foreground">
+                <div key="label" className="ask">
                   {entry.label}
                 </div>
               );
@@ -193,35 +189,23 @@ export function ContextMenuHost({ children }: { children: ReactNode }) {
                 type="button"
                 role="menuitem"
                 disabled={entry.disabled}
-                className={cn(
-                  'flex w-full items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-start',
-                  'hover:bg-accent hover:text-accent-foreground',
-                  'focus-visible:bg-accent focus-visible:text-accent-foreground',
-                  entry.destructive &&
-                    'text-destructive hover:bg-destructive/10 hover:text-destructive',
-                  entry.disabled &&
-                    'pointer-events-none text-muted-foreground opacity-60',
-                )}
+                className={cn('it', entry.destructive && 'red')}
                 onClick={() => {
                   close();
                   entry.onSelect();
                 }}
               >
-                <span className="flex items-center gap-2">
-                  {Icon ? <Icon className="size-4" /> : null}
-                  <span className="max-w-68">
-                    {entry.label}
-                    {entry.hint && (
-                      <span className="block text-xs text-muted-foreground">{entry.hint}</span>
-                    )}
-                  </span>
+                {Icon ? <Icon className="ole-ti" /> : null}
+                <span className="tx">
+                  {entry.label}
+                  {entry.hint && <span className="sub">{entry.hint}</span>}
                 </span>
                 {/* Keyboard shortcuts mean nothing on a phone or tablet
                     without a keyboard (the long-press menu). */}
                 {entry.shortcut ? (
-                  <span dir="ltr" className="text-xs text-muted-foreground pointer-coarse:hidden">
+                  <kbd dir="ltr" className="pointer-coarse:hidden">
                     {entry.shortcut}
-                  </span>
+                  </kbd>
                 ) : null}
               </button>
             );

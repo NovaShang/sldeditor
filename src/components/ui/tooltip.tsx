@@ -185,7 +185,7 @@ export function Tooltip({
               id={id}
               role="tooltip"
               data-side={anchor?.side ?? 'top'}
-              className="ole-glass pointer-events-none fixed z-[100] max-w-[280px] rounded-md border border-border px-2 py-1 text-[11px] leading-snug text-foreground shadow-md"
+              className="ole-tip pointer-events-none fixed z-[100] max-w-[300px]"
               style={{
                 top: anchor?.top ?? -9999,
                 left: anchor?.left ?? -9999,

@@ -79,7 +79,6 @@ export function menuItems(t: T, { x, y, target, empty, open }: MenuPlace): Conte
   };
   const insert: ContextMenuItem = {
     label: t('menu.insertSymbol'),
-    shortcut: '/',
     icon: Search,
     onSelect: () => openQuickInsert(x, y),
   };

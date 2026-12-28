@@ -1,5 +1,5 @@
 /**
- * Cursor quick-insert: "/" opens a library search at the mouse; ↑/↓ + Enter
+ * Quick insert: a library search where the right click was; ↑/↓ + Enter
  * places the pick there. Search is the palette's own (every word, any order,
  * the drawing type's symbols only).
  *
@@ -35,7 +35,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { OneLineEditor } from '../../src/OneLineEditor';
 import { useEditorStore } from '../../src/store';
-import { quickInsertEntries, useQuickInsert } from '../../src/components/quick-insert-state';
+import { openQuickInsert, quickInsertEntries, useQuickInsert } from '../../src/components/quick-insert-state';
 import { useLocale } from '../../src/i18n';
 import type { DiagramFile } from '../../src/model';
 
@@ -85,12 +85,13 @@ async function type(el: HTMLInputElement, text: string) {
   });
 }
 
+const open = () => act(async () => openQuickInsert(100, 100));
 const box = () => document.querySelector<HTMLInputElement>('.ole-quick-insert input');
 const options = () => [...document.querySelectorAll('.ole-quick-insert [role="option"]')];
 
 describe('quick insert', () => {
-  it('"/" opens a search box, Enter places the best match', async () => {
-    await key(window, '/');
+  it('opens a search box, Enter places the best match', async () => {
+    await open();
     const input = box();
     expect(input).not.toBeNull();
     expect(document.activeElement).toBe(input);
@@ -105,7 +106,7 @@ describe('quick insert', () => {
   });
 
   it('arrow keys move the pick; Esc closes without placing', async () => {
-    await key(window, '/');
+    await open();
     await type(box()!, 'contact');
     const second = options()[1]?.getAttribute('data-kind');
     expect(second).toBeTruthy();
@@ -114,18 +115,19 @@ describe('quick insert', () => {
     await key(box()!, 'Enter');
     expect(store().diagram.elements[0]?.kind).toBe(second);
 
-    await key(window, '/');
+    await open();
     await key(box()!, 'Escape');
     expect(box()).toBeNull();
     expect(store().diagram.elements).toHaveLength(1);
   });
 
-  it('typing "/" into a text field does not open it', async () => {
+  it('typing "/" into a text field opens nothing', async () => {
     const field = document.createElement('input');
     document.body.appendChild(field);
     field.focus();
     await key(field, '/');
     expect(box()).toBeNull();
+    expect(store().activeTool).toBe('select');
     field.remove();
   });
 
@@ -140,7 +142,7 @@ describe('quick insert', () => {
 
   it('offers to switch when only the other drawing type has the symbol', async () => {
     await act(async () => store().setDiagramType('sld'));
-    await key(window, '/');
+    await open();
     await type(box()!, 'MPCB');
     const sw = [...document.querySelectorAll<HTMLButtonElement>('.ole-quick-insert button')].find((b) =>
       b.textContent?.startsWith('Switch to'),

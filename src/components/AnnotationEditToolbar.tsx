@@ -86,13 +86,13 @@ export function AnnotationEditToolbar() {
       role="toolbar"
       data-text-edit-toolbar=""
       aria-label={t('ctx.ariaEdit')}
-      className="ole-glass pointer-events-auto fixed left-0 top-0 z-40 hidden items-center gap-0.5 rounded-2xl border border-border p-1 shadow-md"
+      className="ole-glass ole-f pointer-events-auto fixed left-0 top-0 z-40 hidden items-center gap-0.5 p-1"
     >
       <Tooltip content={<span className="font-medium">{t('ctx.done')} · Esc</span>}>
         <Button
           variant="ghost"
           size="icon"
-          className="size-7 text-emerald-700 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-400"
+          className="size-8 text-emerald-700 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-400"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => finishTextEdit()}
           aria-label={t('ctx.done')}
@@ -104,7 +104,7 @@ export function AnnotationEditToolbar() {
         <Button
           variant="ghost"
           size="icon"
-          className="size-7 text-muted-foreground"
+          className="size-8 text-muted-foreground"
           onMouseDown={(e) => e.preventDefault()}
           onClick={cancelTextEdit}
           aria-label={t('ctx.cancel')}

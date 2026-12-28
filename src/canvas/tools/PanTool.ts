@@ -194,7 +194,8 @@ export const PanTool: Tool = {
       const ddy = snap(cur[1] - pan.elementDrag.startSvg[1]);
       previewDrop(ctx.hostEl, null);
       if (ddx !== 0 || ddy !== 0) dropMoved(new Map(pan.elementDrag.objects.map((id) => [id, [ddx, ddy]])));
-    } else if (!pan.moved && !useEditorStore.getState().readOnly) {
+    } else if (!pan.moved) {
+      // View-only too: a tap shows what the thing is.
       if (e.pointerType === 'touch') handleTouchTap(pan.startTarget, [e.clientX, e.clientY], ctx);
       else handlePanTap(pan.startTarget);
     }

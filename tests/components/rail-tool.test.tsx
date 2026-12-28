@@ -2,8 +2,7 @@
  * Supply rails on a circuit diagram: the busbar tool is back there as the
  * Rail tool (button, B hotkey, hint, onboarding tip, property panel), the
  * rail inspector names and colours a rail in one click, and the single-line
- * wording is untouched. Plus: the column around the bottom toolbar lets
- * drags through to the canvas.
+ * wording is untouched.
  *
  * @vitest-environment jsdom
  */
@@ -87,7 +86,7 @@ describe('Rail tool on a circuit diagram', () => {
     expect(button('Busbar')).toBeNull();
     const rail = button('Rail');
     expect(rail).not.toBeNull();
-    expect(rail!.textContent).toBe('Rail');
+    expect(rail!.textContent).toBe('RailB');
     await act(async () => rail!.click());
     expect(useEditorStore.getState().activeTool).toBe('busbar');
     expect(container.textContent).toContain('drag to draw a supply rail');
@@ -172,21 +171,5 @@ describe('rail inspector', () => {
     await act(async () => useEditorStore.getState().setSelection(['B1']));
     expect(container.textContent).toContain('Bus');
     expect(container.querySelector('[role="group"][aria-label="Conductor"]')).toBeNull();
-  });
-});
-
-describe('bottom toolbar column', () => {
-  it('only the bar takes the pointer; the hint and the column around it pass drags through', async () => {
-    await mount(doc(true), <FloatingToolbar />);
-    const column = container.firstElementChild as HTMLElement;
-    expect(column.className).toContain('pointer-events-none');
-    const bar = button('Rail')!.closest('.ole-glass.rounded-2xl') as HTMLElement;
-    expect(bar.className).toContain('pointer-events-auto');
-    // Every child of the column other than the bar (hint pill, notice) is
-    // pointer-transparent, as is everything inside it.
-    for (const child of [...column.children]) {
-      if (child === bar) continue;
-      expect((child as HTMLElement).className).toContain('pointer-events-none');
-    }
   });
 });

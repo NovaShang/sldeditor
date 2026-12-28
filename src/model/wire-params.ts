@@ -4,6 +4,9 @@ import type { SymbolStandard } from './types';
 const CABLE: LibraryParamField = { name: 'cable', label: '电缆型号', type: 'string', showOnCanvas: 'listed' };
 const SIZE: LibraryParamField = { name: 'size', label: '截面', type: 'string', showOnCanvas: 'listed' };
 
+/** How long the cable is: for the table and the circuit's card, not printed. */
+const LENGTH: LibraryParamField = { name: 'length', label: '长度', type: 'number', unit: 'm' };
+
 /**
  * The params of a wire, declared the way a library entry declares a device's.
  * Printed beside the line as one text, in this order: "YJV22 4×95 mm²", and
@@ -12,8 +15,8 @@ const SIZE: LibraryParamField = { name: 'size', label: '截面', type: 'string',
 export function wireParams(standard: SymbolStandard | undefined): readonly LibraryParamField[] {
   return standard === 'ansi' ? ANSI : IEC;
 }
-const IEC: readonly LibraryParamField[] = [CABLE, { ...SIZE, conductor: 'iec' }];
-const ANSI: readonly LibraryParamField[] = [{ ...SIZE, conductor: 'ansi' }, CABLE];
+const IEC: readonly LibraryParamField[] = [CABLE, { ...SIZE, conductor: 'iec' }, LENGTH];
+const ANSI: readonly LibraryParamField[] = [{ ...SIZE, conductor: 'ansi' }, CABLE, LENGTH];
 
 /** Cross-sections of IEC 60228 above the AWG numbers and below 250 kcmil. */
 const MM2_ONLY: ReadonlySet<number> = new Set([25, 35, 50, 70, 95, 120, 150, 185, 240]);

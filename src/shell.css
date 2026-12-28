@@ -1,0 +1,1338 @@
+/* The floating shell: three bars, menus, the property card, the strip over the
+   toolbar. Everything stands 14 px from the edges, on white, over the drawing.
+   Sizes are the design's own, in px. Colours are tokens (see .ole-root). */
+
+.ole-root,
+.ole-shell {
+  --ole-shadow: 0 0 0 1px #18181a0f, 0 1px 2px #18181a0d, 0 6px 20px #18181a12;
+  --ole-ink: #18181a;
+  --ole-ink-2: #66666c;
+  --ole-ink-tool: #2c2c30;
+  --ole-line: #e6e6e8;
+  --ole-sunk: #f1f1f2;
+  --ole-sunk-2: #ececee;
+  --ole-field: #f3f3f4;
+  --ole-field-hover: #ebebed;
+  --ole-key: #ededef;
+  --ole-key-ink: #6b6b72;
+  --ole-key-hover: #e2e2e5;
+  --ole-caret: #85858b;
+  --ole-off: #c2c2c7;
+  --ole-ac: #0e7490;
+  --ole-ac-hover: #0b6179;
+  --ole-ac-ink: #0b5d74;
+  --ole-ac-tint: #0e749014;
+  --ole-switch: #cfcfd4;
+  --ole-seg: #fff;
+}
+.dark .ole-root,
+.ole-root.dark,
+.dark .ole-shell {
+  --ole-shadow: 0 0 0 1px #ffffff1c, 0 1px 2px #0006, 0 6px 20px #0007;
+  --ole-ink: #f0f0f1;
+  --ole-ink-2: #a5a5ac;
+  --ole-ink-tool: #dcdce0;
+  --ole-line: #3d3d42;
+  --ole-sunk: #38383d;
+  --ole-sunk-2: #3f3f45;
+  --ole-field: #363639;
+  --ole-field-hover: #404045;
+  --ole-key: #3f3f45;
+  --ole-key-ink: #b4b4bb;
+  --ole-key-hover: #4b4b52;
+  --ole-caret: #97979e;
+  --ole-off: #5d5d64;
+  --ole-ac-hover: #11849f;
+  --ole-ac-ink: #5cc6dc;
+  --ole-ac-tint: #22a3c02e;
+  --ole-switch: #5a5a61;
+  --ole-seg: #55555c;
+}
+
+/* A floating block. */
+.ole-f,
+.ole-glass {
+  background-color: var(--card);
+  border-width: 0;
+  border-radius: 12px;
+  box-shadow: var(--ole-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ole-f {
+  color: var(--ole-ink);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ole-f :is(input, select, textarea) {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ole-ti {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex: none;
+}
+.ole-sm {
+  width: 18px;
+  height: 18px;
+  display: block;
+  flex: none;
+}
+.ole-ti,
+.ole-sm {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ole-cv {
+  width: 8px;
+  height: 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ole-ch {
+  width: 10px;
+  height: 10px;
+  color: #88888e;
+  flex: none;
+}
+
+/* ── The main toolbar ─────────────────────────────────────────────── */
+.ole-dock {
+  position: absolute;
+  z-index: 20;
+  bottom: calc(14px + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px));
+  inset-inline: var(--ole-edge-start) var(--ole-edge-end);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.ole-dock:has(.ole-menu) {
+  z-index: 50;
+}
+.ole-dock > * {
+  pointer-events: auto;
+}
+/* Room beside what the host keeps in the corner. */
+.ole-dock {
+  padding-inline-start: var(--aside, 0px);
+}
+.ole-corner {
+  position: absolute;
+  height: 0;
+  width: var(--ole-start-corner, 0px);
+}
+.ole-tbar {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 14px;
+  padding: 5px;
+  white-space: nowrap;
+}
+.ole-tbar hr {
+  width: 1px;
+  height: 24px;
+  border: 0;
+  background: var(--ole-line);
+  margin: 0 6px;
+  flex: none;
+}
+.ole-tc {
+  position: relative;
+  display: flex;
+  height: 48px;
+  border-radius: 9px;
+  color: var(--ole-ink-tool);
+}
+.ole-tc > button:first-child {
+  position: relative;
+  width: 60px;
+  height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 15px;
+  color: inherit;
+  border-radius: 9px;
+}
+.ole-tc .nm {
+  display: flex;
+  height: 15px;
+  max-width: var(--nm-max, 57px);
+  transform: translateX(calc(-1 * var(--nm-shift, 0px)));
+}
+.ole-tc .nm > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ole-tc > button kbd {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  min-width: 15px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--ole-key);
+  color: var(--ole-key-ink);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 15px;
+  text-align: center;
+}
+.ole-tc .ar {
+  position: absolute;
+  /* Behind the name: 42 px for a name of two characters. */
+  left: calc(30px + var(--nm, 24px) / 2 - var(--nm-shift, 0px));
+  top: 27px;
+  width: 15px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--ole-caret);
+}
+/* Easier to hit than it looks. */
+.ole-tc .ar::before {
+  content: '';
+  position: absolute;
+  inset: -3px -3px -4px -1px;
+}
+@media (hover: hover) {
+  .ole-tc:hover {
+    background: var(--ole-sunk);
+  }
+  .ole-tc:hover > button kbd,
+  .ole-tc .ar:hover {
+    background: var(--ole-key-hover);
+  }
+  .ole-tc .ar:hover {
+    color: var(--ole-ink);
+  }
+  .ole-ic:hover:not(:disabled) {
+    background: var(--ole-sunk);
+  }
+}
+.ole-tc .ar[aria-expanded='true'] {
+  background: var(--ole-line);
+  color: var(--ole-ink);
+}
+.ole-tc.on {
+  background: var(--ole-ac);
+  color: #fff;
+}
+.ole-tc.on > button kbd,
+.ole-tc.on .ar[aria-expanded='true'] {
+  background: #ffffff2e;
+  color: #fff;
+}
+.ole-tc.on .ar {
+  color: #ffffffb8;
+}
+@media (hover: hover) {
+  .ole-tc.on:hover {
+    background: var(--ole-ac-hover);
+  }
+  .ole-tc.on .ar:hover {
+    background: #ffffff2e;
+    color: #fff;
+  }
+}
+.ole-tc .held {
+  width: 28px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+}
+.ole-tc.on .ole-symbol {
+  color: #fff;
+}
+.ole-ic {
+  width: 36px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--ole-ink-tool);
+}
+.ole-ic:disabled {
+  color: var(--ole-off);
+}
+/* Names too long for a cell: icons only, the name is in the tip. */
+.ole-tbar.ico hr {
+  margin: 0 3px;
+}
+.ole-tbar.ico :is(.ole-tc, .ole-tc > button:first-child, .ole-ic) {
+  height: 42px;
+}
+.ole-tbar.ico .ole-tc > button:first-child {
+  width: 44px;
+}
+.ole-tbar.ico .nm {
+  display: none;
+}
+.ole-tbar.ico .cvd {
+  padding-right: 9px;
+}
+.ole-tbar.ico .ar {
+  left: 39px;
+  top: 12px;
+  width: 13px;
+}
+.ole-tbar.ico .ole-tc > button kbd {
+  right: auto;
+  left: 29px;
+  top: 2px;
+}
+/* A phone: narrower cells, no letters, no carets. */
+.ole-tbar.phone .ole-tc > button:first-child {
+  width: 48px;
+}
+.ole-tbar.phone hr {
+  margin: 0 3px;
+}
+.ole-tbar.phone .ole-ic {
+  width: 34px;
+}
+.ole-dock.phone {
+  bottom: calc(16px + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px));
+}
+
+/* The strip over the toolbar: what is in hand, its values, the way out. */
+.ole-params {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 14px;
+  max-width: calc(100% - 20px);
+  min-height: 42px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+.ole-params b {
+  font-weight: 600;
+}
+.ole-params .sub,
+.ole-params label,
+.ole-params em {
+  color: var(--ole-ink-2);
+  font-style: normal;
+}
+.ole-params label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ole-params em {
+  border-inline-start: 1px solid var(--ole-line);
+  padding-inline-start: 14px;
+}
+.ole-params .ole-fi {
+  width: 66px;
+}
+.ole-params .ole-fi.wide {
+  width: 104px;
+}
+.ole-dock.phone .ole-params {
+  gap: 10px;
+  padding: 6px 10px;
+}
+.ole-dock.phone .ole-params .ole-fi {
+  height: 34px;
+  font-size: 16px;
+}
+.ole-dock.phone .ole-params .sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Fields and small buttons, wherever they stand. */
+.ole-fi {
+  width: 108px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--ole-field);
+  color: var(--ole-ink);
+  outline: 0;
+  font-size: 13.5px;
+}
+.ole-fi:hover {
+  background: var(--ole-field-hover);
+}
+.ole-fi:focus {
+  border-color: var(--ole-ac);
+  background: var(--card);
+}
+select.ole-fi {
+  padding: 0 5px;
+}
+.ole-b {
+  flex: none;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: var(--ole-sunk);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.ole-b:hover {
+  background: var(--ole-line);
+}
+.ole-b.p {
+  background: var(--ole-ac);
+  color: #fff;
+}
+.ole-b.p:hover {
+  background: var(--ole-ac-hover);
+}
+.ole-b:disabled {
+  opacity: 0.45;
+}
+
+/* ── The bar at the top end ───────────────────────────────────────── */
+.ole-bar {
+  display: flex;
+  gap: 2px;
+  padding: 5px;
+  white-space: nowrap;
+}
+.ole-bar > button,
+.ole-bar .sw > button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.ole-bar button:hover {
+  background: var(--ole-sunk);
+}
+.ole-bar button.on {
+  background: var(--ole-sunk-2);
+  font-weight: 600;
+}
+.ole-bar button[aria-expanded='true'] {
+  background: var(--ole-ac-tint);
+  color: var(--ole-ac-ink);
+  font-weight: 600;
+}
+.ole-bar hr {
+  align-self: stretch;
+  height: auto;
+  width: 1px;
+  border: 0;
+  background: var(--ole-line);
+  margin: 6px 5px;
+}
+.ole-viewbar {
+  position: absolute;
+  z-index: 21;
+  top: calc(14px + var(--ole-safe-top, 0px));
+  inset-inline-end: calc(14px + var(--ole-edge-end));
+}
+.ole-viewbar:has(.ole-menu) {
+  z-index: 50;
+}
+.ole-viewbar.phone {
+  top: calc(10px + var(--ole-safe-top, 0px));
+  inset-inline-end: calc(10px + var(--ole-edge-end));
+}
+.ole-viewbar.phone .sw > button {
+  min-height: 36px;
+  padding: 5px 7px;
+}
+
+/* ── Menus ────────────────────────────────────────────────────────── */
+.ole-menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 190px;
+  max-width: calc(100vw - 16px);
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.ole-menu h3 {
+  padding: 7px 11px 3px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ole-ink-2);
+}
+/* The menus of a bar are inside it. */
+.ole-menu hr {
+  width: auto;
+  height: auto;
+  border: 0;
+  border-top: 1px solid var(--ole-line);
+  margin: 5px;
+}
+.ole-menu .it {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: start;
+}
+.ole-menu .it:hover:not(:disabled),
+.ole-menu .it:focus-visible {
+  background: var(--ole-sunk);
+}
+.ole-menu .it:disabled {
+  color: #8e8e94;
+}
+.ole-menu .it .ole-ti {
+  width: 18px;
+  height: 18px;
+  color: var(--ole-ink-2);
+}
+.ole-menu .it.on,
+.ole-menu .it.on:hover {
+  background: var(--ole-ac-tint);
+  color: var(--ole-ac-ink);
+  font-weight: 600;
+}
+.ole-menu .it.on .ole-ti {
+  color: inherit;
+}
+.ole-menu .it small {
+  margin-inline-start: auto;
+  padding-inline-start: 14px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ole-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.ole-menu kbd {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.55;
+  border-radius: 5px;
+  padding: 1px 6px;
+  background: var(--ole-key);
+  color: var(--ole-key-ink);
+}
+.ole-menu .it kbd {
+  margin-inline-start: auto;
+}
+.ole-menu .it.on kbd {
+  background: #0e749026;
+  color: inherit;
+}
+.ole-menu .hint {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 6px 5px 0;
+  padding: 8px 6px 4px;
+  border-top: 1px solid var(--ole-line);
+  font-size: 12.5px;
+  color: var(--ole-ink-2);
+}
+.ole-menu .hint button {
+  border-radius: 6px;
+}
+.ole-menu .hint kbd {
+  margin-inline-start: 5px;
+}
+.ole-menu .st {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 6px 11px;
+}
+.ole-menu .sg {
+  display: flex;
+  border-radius: 8px;
+  padding: 2px;
+  background: var(--ole-sunk);
+}
+.ole-menu .sg button {
+  padding: 3px 11px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ole-ink-tool);
+}
+.ole-menu .sg button:hover:not([aria-pressed='true'], :disabled) {
+  background: var(--ole-line);
+}
+.ole-menu .sg button:disabled {
+  color: var(--ole-off);
+}
+.ole-menu .sg [aria-pressed='true'] {
+  background: var(--ole-seg);
+  color: var(--ole-ac-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px #18181a22;
+}
+.ole-tg {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 18px;
+  margin-inline-start: auto;
+  border-radius: 9px;
+  background: var(--ole-switch);
+}
+.ole-tg::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 2px;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+}
+[aria-checked='true'] > .ole-tg {
+  background: var(--ole-ac);
+}
+[aria-checked='true'] > .ole-tg::after {
+  inset-inline-start: 14px;
+}
+@media (pointer: coarse) {
+  .ole-menu .it {
+    padding: 11px;
+  }
+  .ole-menu .hint:has(kbd) {
+    display: none;
+  }
+}
+
+/* The tip: name, key, one line of use. */
+.ole-tip {
+  background: #26262a;
+  color: #fff;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.ole-tip .text-muted-foreground {
+  display: block;
+  color: #c9c9cf;
+  font-size: 12.5px;
+}
+.ole-tip span.text-muted-foreground,
+.ole-tip kbd {
+  display: inline-block;
+  margin-inline-start: 7px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #ffffff26;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ── The property card ────────────────────────────────────────────── */
+.ole-card {
+  position: absolute;
+  z-index: 10;
+  top: calc(72px + var(--ole-safe-top, 0px));
+  inset-inline-end: calc(14px + var(--ole-edge-end));
+  width: 236px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.ole-card > header,
+.ole-card-head {
+  display: flex;
+  align-items: center;
+  padding: 9px 14px 0;
+}
+.ole-card h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 600;
+}
+.ole-card .x {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-inline-end: -8px;
+  border-radius: 8px;
+  color: var(--ole-ink-2);
+}
+.ole-card .x:hover {
+  background: var(--ole-sunk);
+  color: var(--ole-ink);
+}
+.ole-card .own {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0 14px;
+  padding: 10px 0 11px;
+  border-top: 1px solid var(--ole-line);
+}
+
+/* ── Beside the selection ─────────────────────────────────────────── */
+.ole-sbar {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 30;
+  display: none;
+  align-items: center;
+  gap: 1px;
+  padding: 4px;
+  white-space: nowrap;
+}
+.ole-sbar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  min-width: 34px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--ole-ink-tool);
+  font-size: 13.5px;
+}
+.ole-sbar button:hover,
+.ole-sbar button[aria-expanded='true'] {
+  background: var(--ole-sunk);
+}
+.ole-sbar .tk {
+  padding: 0 10px;
+  color: var(--ole-ac-ink);
+  font-weight: 500;
+}
+.ole-sbar hr {
+  height: auto;
+  width: 1px;
+  align-self: stretch;
+  border: 0;
+  background: var(--ole-line);
+  margin: 6px 3px;
+}
+
+/* ── The symbol library ───────────────────────────────────────────── */
+.ole-lib {
+  position: absolute;
+  z-index: 25;
+  bottom: calc(86px + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px));
+  inset-inline: var(--ole-edge-start) var(--ole-edge-end);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.ole-lib > aside {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  width: 508px;
+  max-width: calc(100% - 20px);
+  max-height: min(560px, calc(100dvh - 170px));
+  padding: 12px 14px 14px;
+}
+.ole-lib .q {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  flex: none;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: var(--ole-sunk);
+  color: var(--ole-ink-2);
+}
+.ole-lib .q input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  font-size: 14.5px;
+  color: var(--ole-ink);
+}
+.ole-lib .ls {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.ole-lib :is(h3, summary) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  margin: 13px 2px 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--ole-ink-2);
+  list-style: none;
+}
+.ole-lib summary {
+  cursor: pointer;
+}
+.ole-lib summary .ole-ch {
+  transition: transform 0.12s;
+}
+.ole-lib details:not([open]) summary .ole-ch {
+  transform: rotate(-90deg);
+}
+.ole-lib .gr {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.ole-lib .gr > * {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 2px 6px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  line-height: 1.3;
+  text-align: center;
+  cursor: grab;
+}
+.ole-lib .gr > button {
+  cursor: pointer;
+}
+.ole-lib .gr > button:disabled {
+  color: var(--ole-off);
+}
+.ole-lib[data-dragging] {
+  opacity: 0;
+  pointer-events: none;
+}
+.ole-lib[data-dragging] > aside {
+  pointer-events: none;
+}
+.ole-lib .none {
+  padding: 18px 4px 8px;
+  font-size: 14px;
+  color: var(--ole-ink-2);
+}
+/* A symbol the drawing brings along. */
+.ole-lib .own-mark {
+  position: absolute;
+  inset-inline-end: 8px;
+  top: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ole-ac);
+}
+.ole-lib .gr > * > .n {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.ole-lib .gr > *:hover,
+.ole-lib .gr > [data-marked] {
+  background: var(--ole-sunk);
+}
+.ole-lib .gr .ole-ti {
+  width: 26px;
+  height: 26px;
+  margin: 5px;
+  stroke-width: 1.2;
+}
+.ole-lib .more {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  color: var(--ole-ac-ink);
+}
+.ole-lib .more:hover {
+  background: var(--ole-sunk);
+}
+/* On a phone it comes up from the bottom, over a dimmed drawing. */
+.ole-lib.phone {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  align-items: flex-end;
+  background: #18181a40;
+  pointer-events: auto;
+}
+.ole-lib.phone > aside {
+  width: 100%;
+  max-width: none;
+  max-height: 72dvh;
+  border-radius: 16px 16px 0 0;
+  padding: 14px 12px calc(14px + var(--ole-safe-bottom, 0px));
+}
+.ole-lib.phone .q input {
+  font-size: 16px;
+}
+.ole-lib.phone .gr {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* ── The table view ───────────────────────────────────────────────── */
+.ole-table {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: auto;
+  background: var(--card);
+  color: var(--ole-ink);
+  padding: calc(76px + var(--ole-safe-top, 0px)) calc(24px + var(--ole-edge-end)) 90px calc(24px + var(--ole-edge-start));
+}
+.ole-table p {
+  margin-bottom: 10px;
+  font-size: 13.5px;
+  color: var(--ole-ink-2);
+}
+.ole-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.ole-table th {
+  text-align: start;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ole-ink-2);
+}
+.ole-table :is(th, td) {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ole-line);
+}
+.ole-table tbody tr {
+  cursor: pointer;
+}
+.ole-table tbody tr:hover,
+.ole-table tbody tr:focus-visible {
+  background: var(--ole-field);
+}
+.ole-table .bad {
+  color: var(--destructive);
+  font-weight: 600;
+}
+.ole-table .n {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── What fills the card ──────────────────────────────────────────── */
+.ole-card-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ole-card.ole-right-panel > header {
+  padding-bottom: 0;
+}
+.ole-card-body > div,
+.ole-ro > div {
+  padding: 3px 14px 12px;
+  gap: 5px;
+  font-size: 13.5px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.ole-ro {
+  display: contents;
+}
+.ole-ro .ole-fi {
+  background: none;
+  text-align: end;
+}
+.ole-card-body .ole-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.ole-card .row,
+.ole-card-body .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding: 3px 0;
+  color: var(--ole-ink-2);
+  white-space: nowrap;
+}
+.ole-card .row > :last-child,
+.ole-card-body .row > :last-child {
+  color: var(--ole-ink);
+}
+.ole-card .row.c {
+  min-height: 28px;
+}
+.ole-card .row.c.first {
+  border-top: 1px solid var(--ole-line);
+  margin-top: 6px;
+  padding-top: 8px;
+}
+.ole-card .warn,
+.ole-card-body .warn {
+  padding-top: 7px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--destructive);
+}
+/* The rows of the property panels, at the card's size. */
+.ole-card-body :is(label, .text-\[11px\], .text-\[10px\]) {
+  font-size: 13px;
+  line-height: 1.4;
+}
+.ole-card-body .text-\[10px\] {
+  font-size: 12px;
+}
+.ole-card-body :is(input:not([type='checkbox']), select, textarea):not(.ole-fi) {
+  min-height: 28px;
+  border-color: transparent;
+  border-radius: 7px;
+  background-color: var(--ole-field);
+  font-size: 13.5px;
+  color: var(--ole-ink);
+}
+.ole-card-body :is(input:not([type='checkbox']), select, textarea):hover {
+  background-color: var(--ole-field-hover);
+}
+.ole-card-body :is(input:not([type='checkbox']), select, textarea):focus {
+  border-color: var(--ole-ac);
+  background-color: var(--card);
+  box-shadow: none;
+}
+.ole-card-body [role='group'] {
+  border-color: transparent;
+  border-radius: 8px;
+  padding: 2px;
+  background: var(--ole-sunk);
+}
+.ole-card-body [role='group'] > button {
+  height: 24px;
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+.ole-card-body [role='group'] > [aria-pressed='true'] {
+  background: var(--ole-seg);
+  color: var(--ole-ac-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px #18181a22;
+}
+
+/* On a phone: one row in the toolbar's place. */
+.ole-card.phone {
+  z-index: 20;
+  top: auto;
+  bottom: calc(14px + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px));
+  inset-inline: 10px;
+  width: auto;
+  padding: 6px 8px 9px;
+}
+.ole-card.phone > header {
+  gap: 2px;
+  padding: 0 0 0 4px;
+}
+.ole-card.phone h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ole-card.phone .acts {
+  display: flex;
+}
+.ole-card.phone header button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  border-radius: 8px;
+  color: var(--ole-ink-tool);
+}
+.ole-card.phone header button:disabled {
+  color: var(--ole-off);
+}
+.ole-card.phone .fs {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 4px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.ole-card.phone .row {
+  flex: none;
+  gap: 6px;
+  padding: 0;
+  font-size: 13.5px;
+}
+.ole-card.phone .row.c.first {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.ole-card.phone .ole-fi {
+  width: 78px;
+  height: 34px;
+  font-size: 16px;
+}
+.ole-card.phone .warn {
+  flex: none;
+  order: -1;
+  padding: 0;
+}
+
+/* ── Outline and checks ───────────────────────────────────────────── */
+.ole-outline {
+  inset-inline: calc(14px + var(--ole-edge-start)) auto;
+  bottom: calc(86px + var(--ole-bottom-inset, 0px));
+  width: 256px;
+}
+.ole-outline small,
+.ole-bottom-sheet .ls small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ole-ink-2);
+}
+:is(.ole-outline, .ole-bottom-sheet) .ls {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 8px 8px;
+  scrollbar-width: thin;
+}
+:is(.ole-outline, .ole-bottom-sheet) .ls > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+:is(.ole-outline, .ole-bottom-sheet) .ls > li:hover {
+  background: var(--ole-sunk);
+}
+:is(.ole-outline, .ole-bottom-sheet) .ls > li[data-selected] {
+  background: var(--ole-ac-tint);
+  color: var(--ole-ac-ink);
+}
+:is(.ole-outline, .ole-bottom-sheet) .ls .nm {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.ole-outline, .ole-bottom-sheet) .none {
+  padding: 10px 14px 16px;
+  font-size: 13.5px;
+  color: var(--ole-ink-2);
+}
+.ole-health-panel {
+  position: absolute;
+  z-index: 22;
+  inset-inline-end: calc(14px + var(--ole-edge-end));
+  bottom: calc(86px + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px));
+  padding: 10px 6px 8px;
+}
+.ole-menu .bad {
+  color: var(--destructive);
+}
+.ole-menu .sg.num button {
+  min-width: 30px;
+  padding: 3px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.ole-menu .sg.num .v {
+  min-width: 46px;
+}
+
+/* A whole circuit is marked as one: a band from the busbar to the load. */
+.ole-circuit-band {
+  fill: color-mix(in srgb, var(--ole-ac) 13%, transparent);
+  stroke: var(--ole-ac);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.ole-viewport:has(.ole-circuit-band) :is(.ole-selection-rect, .ole-terminal-layer, .ole-element .ole-terminal-labels) {
+  display: none;
+}
+.ole-viewport:has(.ole-circuit-band) .ole-element[data-selected='true'] .ole-element-hit {
+  fill: transparent;
+}
+
+/* Looked at only: what is selected is marked, with nothing to take hold of. */
+.ole-canvas-root[data-view-only] :is(.ole-terminal-layer, .ole-element .ole-terminal-labels) {
+  display: none;
+}
+.ole-canvas-root[data-view-only] :is(.ole-element, .ole-bus, .ole-wire) {
+  cursor: pointer;
+}
+
+/* What an answer changed: framed and named until something else is picked. */
+.ole-mark {
+  fill: color-mix(in srgb, var(--ole-ac) 9%, transparent);
+  stroke: var(--ole-ac);
+  stroke-width: 1.8;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+.ole-mark-tag rect {
+  fill: var(--ole-ac);
+}
+.ole-mark-tag text {
+  fill: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  text-anchor: middle;
+}
+
+/* ── The other menus and small windows ────────────────────────────── */
+.ole-menu.drop {
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(100% + 11px);
+}
+.ole-menu .ask {
+  max-width: 288px;
+  padding: 7px 11px 5px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ole-ink-2);
+  white-space: normal;
+}
+.ole-menu .it .sub {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ole-ink-2);
+}
+.ole-menu .it > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.5;
+  color: var(--ole-ink-2);
+}
+.ole-menu .it.red,
+.ole-menu .it.red > svg {
+  color: var(--destructive);
+}
+.ole-menu .it:disabled > svg,
+.ole-menu .it:disabled .sub {
+  color: inherit;
+}
+.ole-menu .it .tx {
+  min-width: 0;
+  max-width: 280px;
+}
+.ole-menu .it:has(.sub) .tx {
+  white-space: normal;
+}
+.ole-quick-insert input,
+.ole-quick-insert [role='option'] :is(.text-xs, .block) {
+  font-size: 13.5px;
+}
+.ole-quick-insert input {
+  height: 36px;
+  border-color: transparent;
+  border-radius: 9px;
+  background: var(--ole-sunk);
+}
+.ole-quick-insert [role='option'] {
+  border-radius: 8px;
+}
+.ole-bottom-sheet.low {
+  border-radius: 16px 16px 0 0;
+}
+/* Nothing to read is smaller than 12 px; the letters on the keys are. */
+:where(.ole-root) :is(.text-\[10px\], .text-\[11px\]) {
+  font-size: 12px;
+}
+
+/* "Ask the AI" beside the selection, open. */
+.ole-sbar.ole-say {
+  padding: 6px 6px 6px 13px;
+  width: 292px;
+  flex-direction: row !important;
+}
+.ole-sbar.ole-say:focus-within {
+  box-shadow: 0 0 0 1.5px var(--ole-ac), 0 6px 20px #18181a1c;
+}
+.ole-say form {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+}
+.ole-say input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ole-ink);
+  font-size: 14.5px;
+}
+/* Send. */
+.ole-go,
+.ole-sbar .ole-go {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 9px;
+  background: var(--ole-ac);
+  color: #fff;
+}
+.ole-go:hover:not(:disabled),
+.ole-sbar .ole-go:hover {
+  background: var(--ole-ac-hover);
+}
+.ole-go .ole-sm {
+  width: 16px;
+  height: 16px;
+}
+:where(.ole-root) input[type='checkbox'] {
+  accent-color: var(--ole-ac);
+}

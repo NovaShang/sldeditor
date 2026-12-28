@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { EditorShell } from './components/EditorShell';
-import { fitToContentSoon, useKeyboardShortcuts } from './canvas';
+import { useKeyboardShortcuts } from './canvas';
+import { fitToSheetSoon } from './canvas/sheet-nav';
 import { finishTextEdit, saveFieldsBeforeLeaving } from './canvas/text-edit';
 import type { DiagramFile } from './model';
 import { hasDiagramContent, keepTabDraft, useEditorStore } from './store';
@@ -59,13 +60,16 @@ export interface OneLineEditorProps {
    */
   onToolUse?: (e: ToolUseEvent) => void;
   /**
-   * Extra entries for the More (⋯) menu of the phone-width bottom bar, after
-   * the editor's own: somewhere to fold a host's floating buttons (help,
-   * feedback) on a screen too small for them. While that bar is showing it
+   * Extra entries for the menu behind the eye on a phone, after the editor's
+   * own: somewhere to fold a host's floating buttons (help, feedback) on a
+   * screen too small for them. While the phone's toolbar is showing it
    * carries `data-ole-unified-bar`, so the host can hide the floating
    * originals with `:has([data-ole-unified-bar])`.
    */
   menuItems?: readonly HostMenuItem[];
+  /** "Ask the AI", the first button beside a selection. Leave it out in a host
+   *  without an assistant. */
+  onAskAi?: (text: string) => void;
   /** The project the drawing belongs to, for the title block of its first
    *  sheet. Leave it out while it has no name of its own. */
   projectName?: string;
@@ -90,6 +94,7 @@ export function OneLineEditor({
   onExportSheet,
   onToolUse,
   menuItems,
+  onAskAi,
   projectName,
   printDrawing = true,
 }: OneLineEditorProps) {
@@ -103,8 +108,9 @@ export function OneLineEditor({
       onHealthEvent: readOnly ? null : (onHealthEvent ?? null),
       onExportSheet: readOnly ? null : (onExportSheet ?? null),
       menuItems: readOnly ? NO_ITEMS : (menuItems ?? NO_ITEMS),
+      onAskAi: readOnly ? null : (onAskAi ?? null),
     });
-  }, [onCreateComponent, onHealthEvent, onExportSheet, menuItems, readOnly]);
+  }, [onCreateComponent, onHealthEvent, onExportSheet, menuItems, onAskAi, readOnly]);
 
   useEffect(() => {
     useHostActions.getState().setHostActions({ projectName: projectName ?? null });
@@ -167,10 +173,10 @@ export function OneLineEditor({
 
   // Reset the viewport to fit the diagram on first mount — covers both the
   // fresh-seed path above and the case where persisted state rehydrated a
-  // diagram from a previous session. `fitToContentSoon` waits a few frames
+  // diagram from a previous session. `fitToSheetSoon` waits a few frames
   // for the canvas DOM to attach.
   useEffect(() => {
-    fitToContentSoon();
+    fitToSheetSoon({ first: true });
   }, []);
 
   useKeyboardShortcuts();

@@ -20,19 +20,14 @@ export type Tier = 'full' | 'tight' | 'compact' | 'dense' | 'mini';
 
 /**
  * Width thresholds. The key is the *next-tier-down* boundary: at or above
- * `tight` (900) the layout is `full`; below 900 it's `tight`, etc. Names line
+ * `tight` (1024) the layout is `full`; below that it's `tight`, etc. Names line
  * up with what each tier collapses:
- *  - `tight`:   FloatingToolbar tool labels off and ViewToolbar's zoom-% pill
- *               hides. The centered main toolbar (≈ 510px wide with labels)
- *               otherwise collides with the right-anchored ViewToolbar
- *               anywhere below ~880px.
- *  - `compact`: outline tab also goes icon-only.
- *  - `dense`:   ToolHint pill hidden; ViewToolbar collapses to one popover.
- *  - `mini`:    FloatingToolbar's [Undo/Redo/Layout] group collapses too.
+ *  - `compact`: the phone form of the shell (`usePhoneShell`).
+ *  - the others only tell sizes apart for paddings and sheets.
  */
 export const BREAKPOINTS = {
   tight: 1024,
-  compact: 720,
+  compact: 820,
   dense: 520,
   mini: 380,
 } as const;

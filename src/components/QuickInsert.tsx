@@ -129,7 +129,7 @@ function QuickInsertBox({ at }: { at: QuickInsertAt }) {
       ref={boxRef}
       role="dialog"
       aria-label={t(replaces ? 'kind.change' : 'quickInsert.aria')}
-      className="ole-glass ole-quick-insert fixed z-50 flex flex-col rounded-lg border border-border p-1 shadow-lg"
+      className="ole-glass ole-f ole-quick-insert fixed z-50 flex flex-col p-1.5"
       style={{ left, top, width: WIDTH }}
       onContextMenu={(e) => e.preventDefault()}
     >

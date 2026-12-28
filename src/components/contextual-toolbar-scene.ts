@@ -17,6 +17,9 @@ export interface ToolbarTarget {
   elements: readonly string[];
   wire: WireId | null;
   node: string | null;
+  /** The wires of a whole circuit, marked as one band: the bar stands at its
+   *  end, across the busbar if need be. */
+  band?: readonly WireId[];
 }
 
 /** Drawing units to screen px: the view plus the canvas's place on the page. */
@@ -98,6 +101,15 @@ export function toolbarAnchor(
         : s;
     }
     if (!u) return null;
+    for (const id of target.band ?? []) {
+      for (const [x, y] of m.wireRenders.get(id)?.path ?? []) {
+        const s = project(x, y, x, y, v);
+        u.left = Math.min(u.left, s.left);
+        u.right = Math.max(u.right, s.right);
+        u.top = Math.min(u.top, s.top);
+        u.bottom = Math.max(u.bottom, s.bottom);
+      }
+    }
     // A joint has no size of its own.
     u = grow(u, Math.max(0, 4 - (u.right - u.left) / 2));
     return intersects(u, area) ? clip(u, area) : null;
@@ -132,6 +144,12 @@ export function toolbarObstacles(
   const add = (b: ScreenBox, weight: number) => {
     if (intersects(b, reach)) out.push({ ...b, weight });
   };
+  if (target.band) {
+    // Beside a tall band the bar would stand among the next circuits.
+    const b = toolbarAnchor(d, m, target, v, reach);
+    if (b) add({ ...b, left: reach.left, right: reach.right }, WEIGHT.ownPin);
+    return out;
+  }
   const own = new Set(target.elements);
   const ownWires = new Set(selectedWires(d, m, target));
 

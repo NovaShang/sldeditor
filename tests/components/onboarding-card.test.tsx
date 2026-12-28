@@ -31,6 +31,7 @@ vi.hoisted(() => {
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { OneLineEditor } from '../../src/OneLineEditor';
 import { OnboardingCard } from '../../src/components/OnboardingCard';
 import { useOnboarding } from '../../src/hooks/use-onboarding';
 import { useEditorStore } from '../../src/store';
@@ -90,5 +91,17 @@ describe('quick-start card', () => {
     await act(async () => useOnboarding.getState().dismiss());
     expect(card()).toBeNull();
     expect(localStorage.getItem('ole-onboarding-dismissed')).toBe('1');
+  });
+});
+
+describe('an empty editor', () => {
+  it('shows no card until a host asks for one', async () => {
+    useOnboarding.setState({ dismissed: false, asked: false });
+    await act(async () => root.render(<OneLineEditor />));
+    expect(card()).toBeNull();
+    await act(async () => useOnboarding.getState().reset());
+    expect(card()).not.toBeNull();
+    await act(async () => useOnboarding.getState().hide());
+    expect(card()).toBeNull();
   });
 });

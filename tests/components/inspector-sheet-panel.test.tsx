@@ -1,6 +1,6 @@
 /**
- * The inspector on a phone: one line above the bottom bar, opened into a
- * bottom sheet, not the floating column; on a desktop-width editor, unchanged.
+ * The card of what is selected on a phone: one row in the toolbar's place,
+ * opened into a bottom sheet; on a desktop-width editor it floats.
  *
  * @vitest-environment jsdom
  */
@@ -89,6 +89,7 @@ function render(tier: Tier) {
 }
 
 describe('inspector on a phone', () => {
+  const unfold = () => act(() => host.querySelector<HTMLElement>('.ole-inspector-peek .fs > button')!.click());
   const byLabel = (label: string) =>
     host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
 
@@ -99,22 +100,24 @@ describe('inspector on a phone', () => {
     const sheet = () => host.querySelector('.ole-inspector-sheet');
     expect(line()!.textContent).toContain('Q1');
     expect(sheet()).toBeNull();
-    act(() => line()!.querySelector('button')!.click());
+    expect(host.querySelector('.ole-tbar')).toBeNull();
+    unfold();
     expect(sheet()).not.toBeNull();
     expect(line()).toBeNull();
     act(() => byLabel('Collapse properties').click());
     expect(sheet()).toBeNull();
     expect(line()).not.toBeNull();
     expect(st().selection).toEqual(['Q1']);
-    act(() => byLabel('Close').click());
+    act(() => byLabel('Clear selection').click());
     expect(st().selection).toEqual([]);
     expect(line()).toBeNull();
+    expect(host.querySelector('.ole-tbar')).not.toBeNull();
   });
 
   it('keeps what was typed when it is folded', () => {
     coarse = true;
     render('mini');
-    act(() => host.querySelector<HTMLElement>('.ole-inspector-peek button')!.click());
+    unfold();
     const field = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(
       '.ole-inspector-sheet :is(input, textarea)',
     )!;
@@ -131,7 +134,7 @@ describe('inspector on a phone', () => {
   it('pulled down, the sheet folds; a little way, it stays', () => {
     coarse = true;
     render('mini');
-    act(() => host.querySelector<HTMLElement>('.ole-inspector-peek button')!.click());
+    unfold();
     const sheet = host.querySelector<HTMLElement>('.ole-inspector-sheet')!;
     Object.defineProperty(sheet, 'offsetHeight', { value: 400 });
     const pull = (dy: number) => {

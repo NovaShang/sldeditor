@@ -1,25 +1,22 @@
 /**
- * Element library popover. Visible whenever the place tool is active —
- * the FloatingToolbar's "元件" button toggles that tool, and picking an
- * entry here arms `placeKind`. Closing (X) returns to the select tool so
- * the place state and the popover stay in lockstep.
+ * The symbol library, over the toolbar. Open while the place tool is in hand
+ * and nothing is picked: picking arms `placeKind` and puts the library away,
+ * so the drawing is clear for one drop after another. From a phone's bottom
+ * edge it comes up as a sheet.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import {
   CATEGORY_ORDER,
 } from '../element-library';
-import { atLeast, useEditorTier } from '../hooks/editor-tier';
-import { useCoarsePointer, usePhoneLandscape } from '../hooks/use-media-query';
-import { barAtLeast, useBottomBar } from '../hooks/bottom-bar';
-import { usePanels } from '../hooks/use-panels';
+import { useCoarsePointer } from '../hooks/use-media-query';
+import { usePhoneShell } from '../hooks/use-phone';
 import { useLocale, useT, type LocaleKey } from '../i18n';
 import { termKey } from '../i18n/circuit-terms';
 import { useLibT } from '../i18n/library';
 import { thumbViewBox } from '../lib/symbol-thumb';
 import { searchEntries, type SearchResult } from '../lib/library-search';
-import { useEditorStore } from '../store';
+import { useEditorStore, type ToolId } from '../store';
 import { isCustomKind } from '../compiler';
 import { useHostActions } from '../hooks/use-host-actions';
 import { OtherTypeMatches } from './OtherTypeMatches';
@@ -27,7 +24,10 @@ import { SymbolThumb } from './SymbolThumb';
 import { isImeKey } from '../canvas/text-edit';
 import type { LibraryEntry } from '../model/library';
 import { entryFitsDiagramType } from '../model/diagram-type';
-import type { DiagramType } from '../model';
+import { isCircuitDiagram, type DiagramType } from '../model';
+import { DownCaret, Sm, Ti } from './shell/icons';
+import { layoutAll, useNumberWires } from './shell/tidy';
+import { toolFor } from './shell/tools';
 
 const PALETTE_COLLAPSE_STORAGE_KEY = 'ole-palette-collapsed';
 
@@ -122,9 +122,8 @@ function writePaletteCollapsed(s: Set<string>) {
   }
 }
 
-/** The kinds picked last, latest first. A phone's list closes after every pick,
- *  and most drawings go back and forth between a few symbols. */
-const RECENT_MAX = 4;
+/** The kinds picked last, latest first. The list closes after every pick, and most drawings go back and forth between a few symbols. */
+const RECENT_MAX = 6;
 let recent: string[] = [];
 function noteRecent(id: string): void {
   recent = [id, ...recent.filter((k) => k !== id)].slice(0, RECENT_MAX);
@@ -132,93 +131,83 @@ function noteRecent(id: string): void {
 
 export function LibraryPopover() {
   const t = useT();
-  const open = useEditorStore((s) => s.activeTool === 'place');
-  const placeKind = useEditorStore((s) => s.placeKind);
-  const contactArmed = useEditorStore((s) => s.placeTemplate !== null);
+  const open = useEditorStore((s) => s.activeTool === 'place' && !s.placeKind);
   const setTool = useEditorStore((s) => s.setActiveTool);
-  const outlineOpen = usePanels((s) => s.outlineOpen);
-  const tier = useEditorTier();
-  // A phone on its side gets the picker too: docked, the list and the canvas
-  // would share the little room there is.
-  const landscape = usePhoneLandscape();
-  const sheet = atLeast(tier, 'dense') || landscape;
+  const phone = usePhoneShell();
   const coarse = useCoarsePointer();
-  const { mode } = useBottomBar();
-  // The unified touch bar has no Select button; closing must not leave the
-  // user in a tool the bar cannot show.
-  const closeTo = sheet || (coarse && barAtLeast(mode, 'dense')) ? 'pan' : 'select';
-  // Insets so the popover never reaches the floating chrome:
-  //  - top: leave room for the TopBar     (12px gutter + 48px toolbar + 8px margin)
-  //  - bottom: leave room for the bottom-toolbars / outline button
-  //  - when outline is expanded, leave room for the outline panel (max ~50vh)
-  const TOP_INSET = 68;
-  // Outline panel max-height (when library open) is `min(40vh, ...)`, anchored
-  // at bottom-3, so reserved bottom space = 40vh + 12px (anchor) + 8px (gap).
-  const BOTTOM_INSET = outlineOpen
-    ? 'calc(40vh + 20px)'
-    : !barAtLeast(mode, 'dense')
-      ? '68px'
-      : coarse
-        ? '130px' // …the taller bar of a narrow editor and the strip above it
-        : '78px';
-  const maxHeight = sheet
-    ? undefined
-    : `calc(100vh - ${TOP_INSET}px - ${BOTTOM_INSET})`;
-  // Phone-class flow: the library is a full-canvas picker that pops up while
-  // place mode is active *and* no element is armed yet. Picking an entry
-  // arms `placeKind` and hides the picker so the canvas stays clear for one
-  // drop after another; the touch strip names the armed kind and brings the
-  // picker back, and so does the Place button.
-  // "Add contact" has chosen already: the library would only lie over the
-  // device. The Place tool or its key brings it.
-  if (!open || contactArmed) return null;
-  if (sheet && placeKind != null) return null;
-  // Phone-class layout: fill the canvas area between the top bar and the
-  // unified bottom bar. Wider viewports keep the classic 288px dock at the start
-  // edge (left, or right under `dir=rtl`).
-  const wrapperStyle: React.CSSProperties = sheet
-    ? {
-        top: landscape
-          ? `calc(max(${TOP_INSET}px, 8px + var(--ole-top-inset, 0px)) + var(--ole-safe-top, 0px))`
-          : `calc(${TOP_INSET}px + var(--ole-top-inset, 0px) + var(--ole-safe-top, 0px))`,
-        insetInlineStart: 'calc(0.75rem + var(--ole-edge-start))',
-        insetInlineEnd: 'calc(0.75rem + var(--ole-edge-end))',
-        bottom: 'calc(4rem + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px) + 0.75rem)',
-      }
-    : { top: TOP_INSET };
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setTool(phone && coarse ? 'pan' : 'select'), [setTool, phone, coarse]);
+
+  // A press on the drawing puts it away, and does nothing else there.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const at = e.target as Element | null;
+      if (!at?.closest?.('.ole-canvas-root') || at.closest('.ole-lib')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, [open, close]);
+
+  if (!open) return null;
   return (
     <div
-      className={sheet ? 'absolute z-20' : 'absolute start-3 z-20'}
-      style={wrapperStyle}
-      data-ole-occludes={sheet ? undefined : ''}
+      ref={ref}
+      className={phone ? 'ole-lib phone' : 'ole-lib'}
       role="dialog"
       aria-label={t('library.title')}
+      onClick={(e) => {
+        if (e.target === ref.current) close();
+      }}
     >
-      <aside
-        className={
-          sheet
-            ? 'ole-glass flex h-full w-full flex-col overflow-hidden rounded-2xl border border-border shadow-md'
-            : 'ole-glass flex w-72 flex-col overflow-hidden rounded-2xl border border-border shadow-md'
-        }
-        style={maxHeight ? { maxHeight } : undefined}
-      >
-        <div className="flex items-center gap-1.5 border-b border-border/40 px-3 py-2">
-          <span className="flex-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            {t('library.title')}
-          </span>
-          <button
-            type="button"
-            onClick={() => setTool(closeTo)}
-            className="flex items-center justify-center rounded-md p-1 text-muted-foreground pointer-coarse:-my-1.5 pointer-coarse:-me-2 pointer-coarse:size-11 hover:bg-accent hover:text-accent-foreground"
-            aria-label={t('common.close')}
-            title={t('common.close')}
-          >
-            <X className="size-3.5 pointer-coarse:size-5" />
-          </button>
-        </div>
-        <LibraryBody sheet={sheet} close={() => setTool(closeTo)} />
+      <aside className="ole-glass ole-f">
+        <LibraryBody sheet={phone} close={close} />
       </aside>
     </div>
+  );
+}
+
+/** Tools that have no cell of their own on a phone's bar, and the joint, which
+ *  has none on any. */
+function DrawingTools({ phone, close }: { phone: boolean; close: () => void }) {
+  const t = useT();
+  const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
+  const setTool = useEditorStore((s) => s.setActiveTool);
+  const empty = useEditorStore((s) => s.diagram.elements.length === 0);
+  const numbering = useNumberWires();
+  const ids: ToolId[] = phone && !circuit ? ['busbar', 'junction'] : ['junction'];
+  return (
+    <section>
+      <h3>{t('library.draw')}</h3>
+      <div className="gr">
+        {ids.map((id) => {
+          const def = toolFor(id, circuit);
+          return (
+            <button key={id} type="button" title={t(def.use)} onClick={() => setTool(id)}>
+              <Ti name={def.icon} />
+              <span className="n">{t(def.name)}</span>
+            </button>
+          );
+        })}
+        {phone && (
+          <button
+            type="button"
+            disabled={circuit ? numbering.disabled : empty}
+            onClick={() => {
+              close();
+              if (circuit) numbering.run();
+              else layoutAll();
+            }}
+          >
+            <Ti name={circuit ? 'number' : 'tidy'} />
+            <span className="n">{t(circuit ? 'circuit.numberWires' : 'layout.allAuto')}</span>
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -265,7 +254,7 @@ function LibraryBody({ sheet, close }: { sheet: boolean; close: () => void }) {
   const categories = search ? search.order : browseCategories;
 
   // Read when the list opens: it is gone again before it could change.
-  const [lately] = useState(() => (sheet ? recent : []));
+  const [lately] = useState(() => recent);
   const recentEntries = lately.flatMap((id) => {
     const entry = library.get(id);
     return entry && entryFitsDiagramType(entry, diagramType) ? [entry] : [];
@@ -329,29 +318,32 @@ function LibraryBody({ sheet, close }: { sheet: boolean; close: () => void }) {
 
   return (
     <>
-      <div className="space-y-1.5 px-2 pb-1.5 pt-2">
-        <SearchBox value={query} onChange={setSearch} onKeyDown={onKeyDown} />
-        {onCreateComponent && (
-          /* Offered here rather than in a menu because the moment you need it
-             is the moment you have searched the palette and come up empty. */
-          <button
-            type="button"
-            onClick={onCreateComponent}
-            className="flex w-full cursor-pointer items-center gap-1.5 rounded-md border border-dashed border-border px-2 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors pointer-coarse:min-h-11 hover:border-solid hover:bg-accent hover:text-accent-foreground"
-          >
-            <Plus className="size-3.5 shrink-0" />
-            <span className="truncate">{t('library.createComponent')}</span>
+      <label className="q">
+        <Sm name="search" />
+        <input
+          type="text"
+          value={query}
+          autoComplete="off"
+          // On a phone it would bring up the keyboard over the list.
+          autoFocus={!sheet}
+          onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder={t('library.searchPlaceholder')}
+          aria-label={t('library.searchAria')}
+        />
+        {query && (
+          <button type="button" aria-label={t('library.clearSearch')} onClick={() => setSearch('')}>
+            <Sm name="close" />
           </button>
         )}
-      </div>
-      <div ref={list} className="flex-1 overflow-y-auto px-2 pb-2">
+      </label>
+      <div ref={list} className="ls">
         {search && !noMatch && <OtherTypeMatches query={query} here={search.all} />}
+        {!isSearching && <DrawingTools phone={sheet} close={close} />}
         {!isSearching && recentEntries.length > 0 && (
-          <section className="mb-2">
-            <h3 className="flex min-h-9 items-center px-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              {t('library.recent')}
-            </h3>
-            <ul className="space-y-px">
+          <section>
+            <h3>{t('library.recent')}</h3>
+            <ul className="gr">
               {recentEntries.map((entry) => (
                 <ElementRow key={entry.id} entry={entry} />
               ))}
@@ -360,16 +352,13 @@ function LibraryBody({ sheet, close }: { sheet: boolean; close: () => void }) {
         )}
         {noMatch ? (
           <>
-            <p className="px-3 py-6 text-center text-xs text-muted-foreground">
-              {t('library.empty')}
-            </p>
+            <p className="none">{t('library.empty')}</p>
             {search && <OtherTypeMatches query={query} here={search.all} />}
           </>
         ) : (
           categories.map((catId) => {
             const entries = filteredByCat[catId];
             if (!entries?.length) return null;
-            const total = paletteByCat[catId]?.length ?? entries.length;
             const label =
               catId === CUSTOM_CATEGORY
                 ? t('cat.custom')
@@ -379,25 +368,16 @@ function LibraryBody({ sheet, close }: { sheet: boolean; close: () => void }) {
               <details
                 key={catId}
                 open={isOpen}
-                className="group mb-2 last:mb-0"
                 onToggle={(e) => {
                   if (isSearching) return;
-                  handleToggle(
-                    catId,
-                    (e.currentTarget as HTMLDetailsElement).open,
-                  );
+                  handleToggle(catId, (e.currentTarget as HTMLDetailsElement).open);
                 }}
               >
-                <summary className="flex cursor-pointer select-none items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-semibold pointer-coarse:min-h-11 uppercase tracking-wide text-muted-foreground hover:bg-accent hover:text-accent-foreground">
-                  <ChevronDown className="size-3 transition-transform [details:not([open])>summary>&]:-rotate-90" />
-                  <span className="flex-1">{label}</span>
-                  <CountChip>
-                    {isSearching && entries.length !== total
-                      ? `${entries.length}/${total}`
-                      : total}
-                  </CountChip>
+                <summary>
+                  {label}
+                  <DownCaret />
                 </summary>
-                <ul className="mt-0.5 space-y-px">
+                <ul className="gr">
                   {entries.map((entry) => (
                     <ElementRow key={entry.id} entry={entry} />
                   ))}
@@ -407,43 +387,15 @@ function LibraryBody({ sheet, close }: { sheet: boolean; close: () => void }) {
           })
         )}
       </div>
-    </>
-  );
-}
-
-function SearchBox({
-  value,
-  onChange,
-  onKeyDown,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
-}) {
-  const t = useT();
-  return (
-    <div className="relative">
-      <Search className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={onKeyDown}
-        placeholder={t('library.searchPlaceholder')}
-        className="h-7 w-full rounded-md border border-border/60 bg-background/50 ps-7 pe-7 pointer-coarse:h-11 pointer-coarse:pe-11 text-xs placeholder:text-muted-foreground focus:border-border focus:outline-none focus:ring-1 focus:ring-ring"
-        aria-label={t('library.searchAria')}
-      />
-      {value && (
-        <button
-          type="button"
-          aria-label={t('library.clearSearch')}
-          onClick={() => onChange('')}
-          className="absolute end-1 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-sm p-0.5 pointer-coarse:end-0 pointer-coarse:size-11 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-        >
-          <X className="size-3" />
+      {onCreateComponent && (
+        /* Offered here rather than in a menu because the moment you need it
+           is the moment you have searched the palette and come up empty. */
+        <button type="button" onClick={onCreateComponent} className="more">
+          <Ti name="plus" />
+          {t('library.createComponent')}
         </button>
       )}
-    </div>
+    </>
   );
 }
 
@@ -454,9 +406,6 @@ function ElementRow({ entry }: { entry: LibraryEntry }) {
   const custom = isCustomKind(entry.id);
   const description = libT(`${entry.id}.desc`, entry.description ?? '');
   const setTool = useEditorStore((s) => s.setActiveTool);
-  const armed = useEditorStore(
-    (s) => s.activeTool === 'place' && s.placeKind === entry.id,
-  );
   const onDragStart = (e: React.DragEvent<HTMLLIElement>) => {
     e.dataTransfer.effectAllowed = 'copy';
     e.dataTransfer.setData('application/x-oneline-kind', entry.id);
@@ -486,18 +435,20 @@ function ElementRow({ entry }: { entry: LibraryEntry }) {
 
   return (
     <li
-      className={`group flex cursor-grab items-center gap-2.5 rounded-md px-2 py-1 transition-colors pointer-coarse:min-h-11 hover:bg-accent data-marked:bg-accent active:cursor-grabbing ${
-        armed ? 'bg-accent ring-1 ring-[var(--selection)]/60' : ''
-      }`}
       draggable
-      onDragStart={onDragStart}
+      onDragStart={(e) => {
+        onDragStart(e);
+        // It must stay on the page for the drag to go on, but not in its way.
+        const el = e.currentTarget.closest<HTMLElement>('.ole-lib');
+        setTimeout(() => el?.setAttribute('data-dragging', ''), 0);
+      }}
+      onDragEnd={() => setTool('select')}
       onClick={() => {
         noteRecent(entry.id);
         setTool('place', { placeKind: entry.id });
       }}
       role="button"
       tabIndex={0}
-      aria-pressed={armed}
       onKeyDown={(e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         e.preventDefault();
@@ -505,31 +456,13 @@ function ElementRow({ entry }: { entry: LibraryEntry }) {
         setTool('place', { placeKind: entry.id });
       }}
       data-kind={entry.id}
-      title={description ? `${name} — ${description}` : `${name} — ${t('library.itemHint')}`}
+      title={description ? `${name}\n${description}` : `${name}\n${t('library.itemHint')}`}
     >
-      <SymbolThumb entry={entry} width={48} height={32} />
-      <span className="line-clamp-2 min-w-0 text-xs leading-tight text-foreground/80 group-hover:text-accent-foreground">
-        {name}
-      </span>
-      {custom && (
-        /* The group heading already says these are the document's own, but a
-           search cuts across groups and this is exactly when it matters: a
-           custom symbol is local vocabulary that nobody else's palette has. */
-        <span
-          className="ms-auto shrink-0 rounded-sm border border-border/70 px-1 py-px font-mono text-[9px] leading-none text-muted-foreground"
-          title={t('library.customHint')}
-        >
-          {t('library.customTag')}
-        </span>
-      )}
+      <SymbolThumb entry={entry} width={36} height={36} />
+      <span className="n">{name}</span>
+      {/* The group heading says these are the document's own, but a search cuts
+          across groups, and nobody else's library has them. */}
+      {custom && <i className="own-mark" title={t('library.customHint')} aria-label={t('library.customTag')} />}
     </li>
-  );
-}
-
-function CountChip({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
-      {children}
-    </span>
   );
 }

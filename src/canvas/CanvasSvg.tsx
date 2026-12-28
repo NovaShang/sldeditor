@@ -25,9 +25,12 @@ import { BusHandles, RailGrips } from './BusHandles';
 import { WireEndHandles, WireHandles } from './WireHandles';
 import { BusLayer } from './BusLayer';
 import { BusbarPreview } from './BusbarPreview';
+import { CircuitBand } from './CircuitBand';
+import { CircuitPreview } from './CircuitPreview';
 import { JunctionLayer } from './JunctionLayer';
 import { BusNameLayer, PinLabelLayer, SolderDotLayer } from './CircuitMarksLayer';
 import { ElementLayer } from './ElementLayer';
+import { MarkLayer } from './MarkLayer';
 import { MarqueeOverlay } from './MarqueeOverlay';
 import { PlaceGhost } from './PlaceGhost';
 import { InsertPreview } from './InsertPreview';
@@ -90,6 +93,7 @@ export function CanvasSvg() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const groupRef = useRef<SVGGElement | null>(null);
   const gridPatternRef = useRef<SVGPatternElement | null>(null);
+  const paperGridRef = useRef<SVGPatternElement | null>(null);
   const viewport = useViewport(hostRef, groupRef, START_VIEW);
   useTools(hostRef, viewport);
   useHoverHighlight(hostRef);
@@ -112,6 +116,11 @@ export function CanvasSvg() {
       el.setAttribute('width', String(screenStep));
       el.setAttribute('height', String(screenStep));
       el.setAttribute('patternTransform', `translate(${vp.tx} ${vp.ty})`);
+      // The same dots once more on the sheets, which are drawn over the first.
+      const paper = paperGridRef.current;
+      paper?.setAttribute('width', String(worldStep));
+      paper?.setAttribute('height', String(worldStep));
+      paper?.firstElementChild?.setAttribute('r', String(2 / vp.scale));
     };
     sync(viewport.getViewport());
     return viewport.subscribe(sync);
@@ -303,6 +312,9 @@ export function CanvasSvg() {
                 a multiple-of-20 snap point). */}
             <circle cx={0} cy={0} r={2} fill="var(--canvas-grid-strong)" />
           </pattern>
+          <pattern ref={paperGridRef} id="ole-grid-paper" width={20} height={20} patternUnits="userSpaceOnUse">
+            <circle cx={0} cy={0} r={2} fill="var(--canvas-grid-strong)" />
+          </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#ole-grid-dots)" />
         <g ref={groupRef} className="ole-viewport">
@@ -316,6 +328,8 @@ export function CanvasSvg() {
           <PinLabelLayer />
           <BusNameLayer />
           <FreeAnnotationLayer />
+          <CircuitBand />
+          <MarkLayer />
           <SelectionOverlay />
           <RailGrips />
           <BusHandles />
@@ -329,6 +343,7 @@ export function CanvasSvg() {
           <WirePreview />
           <JunctionPreview />
           <BusbarPreview />
+          <CircuitPreview />
           <AnnotationDraftPreview />
           <PlaceGhost />
           <InsertPreview />

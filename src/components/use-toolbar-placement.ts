@@ -63,8 +63,10 @@ export function useToolbarPlacement(
   ref: RefObject<HTMLDivElement | null>,
   target: ToolbarTarget,
   visible: boolean,
+  /** Changes when the bar is another element. */
+  form: unknown = null,
 ): void {
-  const { elements, wire, node } = target;
+  const { elements, wire, node, band } = target;
   const spot = useRef<ToolbarSpot | null>(null);
   // Outlives a selection: it knows the page from before a dialog opened.
   const reader = useRef<ReturnType<typeof createCoverReader> | null>(null);
@@ -80,7 +82,7 @@ export function useToolbarPlacement(
     el.style.display = 'flex';
     spot.current = null;
 
-    const wanted: ToolbarTarget = { elements, wire, node };
+    const wanted: ToolbarTarget = { elements, wire, node, band };
     let raf = 0;
     /** Pointer on the bar, or a finger's last tap was. */
     let held = false;
@@ -249,7 +251,7 @@ export function useToolbarPlacement(
       el.removeEventListener('pointerleave', release);
       window.removeEventListener('pointerdown', elsewhere, true);
     };
-  }, [ref, elements, wire, node, visible]);
+  }, [ref, elements, wire, node, band, visible, form]);
 
   // A zoom or a slide goes on when the bar comes under the pointer.
   useEffect(() => {

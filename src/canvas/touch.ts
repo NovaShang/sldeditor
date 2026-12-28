@@ -4,7 +4,7 @@
  * On a phone held either way the editor shows one unified bottom bar whose
  * resting tool is Pan. Drawing tools stay until the user leaves them, as with
  * the mouse: the strip above the bar says what a finger does now and carries
- * the Done button (`TouchToolStrip`).
+ * the Done button (`ParamStrip`).
  */
 
 import { useEditorStore } from '../store';

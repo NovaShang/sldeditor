@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { CanvasSvg } from '../canvas';
 import { ElementHoverLabel } from '../canvas/ElementHoverLabel';
-import { tierForWidth, useObservedWidth } from '../hooks/editor-tier';
-import { BottomBarProvider } from '../hooks/bottom-bar-provider';
+import { useObservedWidth } from '../hooks/editor-tier';
 import { EditorTierProvider } from '../hooks/use-editor-tier';
-import { usePhoneLandscape } from '../hooks/use-media-query';
+import { useOnboarding } from '../hooks/use-onboarding';
+import { usePanels } from '../hooks/use-panels';
 import { finishTextEditBy, openTextEditNode, releaseHeldKey } from '../canvas/text-edit';
 import { isTextEntry } from '../lib/text-entry';
 import { useEditorStore } from '../store';
@@ -13,6 +13,7 @@ import { setSheetDeletePrompt } from './sheet-delete';
 import { ContextualToolbar } from './ContextualToolbar';
 import { AnnotationEditToolbar } from './AnnotationEditToolbar';
 import { FloatingToolbar } from './FloatingToolbar';
+import { HealthPanel } from './HealthPanel';
 import { LeftPanel } from './LeftPanel';
 import { useCaretInView } from '../canvas/caret-in-view';
 import { useUndoInView } from '../canvas/undo-in-view';
@@ -21,7 +22,8 @@ import { OnboardingCard } from './OnboardingCard';
 import { QuickInsert } from './QuickInsert';
 import { RightPanel } from './RightPanel';
 import { TitleCellEditor } from './TitleCellEditor';
-import { ViewSheet, ViewToolbar } from './ViewToolbar';
+import { TableView } from './TableView';
+import { ViewToolbar } from './ViewToolbar';
 
 /**
  * Keep keyboard focus where shortcuts can reach it.
@@ -104,6 +106,7 @@ function SheetDeletePrompt() {
 export function EditorShell() {
   useFocusGuards();
   const readOnly = useEditorStore((s) => s.readOnly);
+  const quickStart = useOnboarding((s) => s.asked);
   const rootRef = useRef<HTMLDivElement>(null);
   // Measured here (where the ref lives) so the layout effect runs *after*
   // this component's own ref attaches. A child component's layout effect
@@ -111,46 +114,34 @@ export function EditorShell() {
   const width = useObservedWidth(rootRef);
   useCaretInView(rootRef);
   useUndoInView();
-  // A phone on its side keeps the phone's one bar: Pan is its resting tool,
-  // and the property column stands where the view toolbar would be.
-  const landscape = usePhoneLandscape();
+  const table = usePanels((s) => s.mainView === 'table');
   return (
     <ContextMenuHost>
       <SheetDeletePrompt />
       <div
         ref={rootRef}
+        data-ole-view={table ? 'table' : 'drawing'}
         className="relative h-full w-full overflow-hidden bg-background text-foreground"
       >
         <EditorTierProvider width={width}>
-          <BottomBarProvider
-            width={width}
-            tier={landscape ? 'dense' : width == null ? 'full' : tierForWidth(width)}
-          >
-            <CanvasSvg />
-            {readOnly ? (
-              // View-only: canvas + zoom/fit controls + hover labels, no editing
-              // chrome (panels, tools, contextual/library popovers, onboarding).
-              <>
-                <ViewToolbar />
-                <ElementHoverLabel />
-              </>
-            ) : (
-              <>
-                <LeftPanel />
-                <RightPanel />
-                <FloatingToolbar />
-                <ViewToolbar />
-                <ContextualToolbar />
-                <AnnotationEditToolbar />
-                <LibraryPopover />
-                <QuickInsert />
-                <TitleCellEditor />
-                <OnboardingCard />
-                <ViewSheet />
-                <ElementHoverLabel />
-              </>
-            )}
-          </BottomBarProvider>
+          <CanvasSvg />
+          <TableView />
+          <ViewToolbar />
+          <RightPanel />
+          <ElementHoverLabel />
+          {!readOnly && (
+            <>
+              <LeftPanel />
+              <HealthPanel />
+              <FloatingToolbar />
+              <ContextualToolbar />
+              <AnnotationEditToolbar />
+              <LibraryPopover />
+              <QuickInsert />
+              <TitleCellEditor />
+              {quickStart && <OnboardingCard />}
+            </>
+          )}
         </EditorTierProvider>
       </div>
     </ContextMenuHost>

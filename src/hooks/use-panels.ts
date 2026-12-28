@@ -43,9 +43,11 @@ interface PanelState {
    *  selected. Stays so from one selection to the next, until folded. */
   inspectorOpen: boolean;
   setInspectorOpen: (open: boolean) => void;
-  /** Phone: the View sheet. */
-  viewOpen: boolean;
-  setViewOpen: (open: boolean) => void;
+  /** What the window shows: the drawing, or its circuits in a table. */
+  mainView: 'drawing' | 'table';
+  setMainView: (view: 'drawing' | 'table') => void;
+  /** Phone: the card of what is selected stands where the toolbar is. */
+  cardCoversBar: boolean;
 }
 
 /** Load totals stand on the drawing only for those who asked for them in the
@@ -105,6 +107,7 @@ export const usePanels = create<PanelState>((set, get) => ({
   setHealthHeight: (healthHeight) => set({ healthHeight }),
   inspectorOpen: false,
   setInspectorOpen: (inspectorOpen) => set({ inspectorOpen }),
-  viewOpen: false,
-  setViewOpen: (viewOpen) => set({ viewOpen }),
+  mainView: 'drawing',
+  setMainView: (mainView) => set({ mainView }),
+  cardCoversBar: false,
 }));

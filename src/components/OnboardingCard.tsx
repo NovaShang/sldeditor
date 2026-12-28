@@ -1,15 +1,11 @@
 /**
- * First-visit onboarding card. Surfaces the canonical drawing flow:
+ * The quick-start card, for a host that asks for it (`useOnboarding`). Surfaces the canonical drawing flow:
  * place a component → wire pins together (drag to empty space = junction) →
  * reach for a busbar only when several circuits share one rail. On a circuit
  * diagram the third step is the supply rails (L / N, +24V / 0V) instead.
  *
- * Visibility: for a blank canvas, until the user dismisses it (persisted to
- * localStorage). A canvas that has something on it when the editor opens, or
- * gets its first content in any way (a placed symbol, a template, a host
- * loading a drawing), hides the card for this page load: it sits right where
- * the drawing is. A later blank visit gets it again, and a host can still
- * bring it back over a drawing with `useOnboarding.getState().reset()`.
+ * The first thing drawn hides it for this page load: it sits right where the
+ * drawing is.
  *
  * The wrapper is
  * `pointer-events: none` so users can press-and-drag right through it

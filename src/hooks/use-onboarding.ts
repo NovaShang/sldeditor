@@ -1,5 +1,7 @@
 /**
- * One-shot onboarding-card dismissal flag, persisted to localStorage.
+ * The quick-start card. An empty canvas stays empty: the card is there only
+ * for a host that asks for it with `reset()`. Dismissed, it is remembered in
+ * localStorage.
  *
  * Mirrors `usePanels` / `useTheme` patterns: a tiny Zustand store with a
  * boolean and a setter. Once dismissed, the card stays hidden across
@@ -30,19 +32,18 @@ function persist(dismissed: boolean): void {
 
 interface OnboardingState {
   dismissed: boolean;
+  /** `reset()` was called on this page: only then is there a card. */
+  asked: boolean;
   dismiss: () => void;
-  /**
-   * Hide the card for this page load only, without remembering it: for a
-   * host that opens the editor with a purpose of its own (a ready-made
-   * example from a landing page), where "place a component" is beside the
-   * point — but a later blank visit should still get the card.
-   */
+  /** Put it away for this page load only, without remembering it. */
   hide: () => void;
+  /** Show the card, also over a drawing. */
   reset: () => void;
 }
 
 export const useOnboarding = create<OnboardingState>((set) => ({
   dismissed: readInitial(),
+  asked: false,
   dismiss: () => {
     persist(true);
     set({ dismissed: true });
@@ -50,6 +51,6 @@ export const useOnboarding = create<OnboardingState>((set) => ({
   hide: () => set({ dismissed: true }),
   reset: () => {
     persist(false);
-    set({ dismissed: false });
+    set({ dismissed: false, asked: true });
   },
 }));

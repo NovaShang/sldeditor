@@ -64,7 +64,7 @@ const press = (el: Element, key: string) =>
   });
 
 describe('library search', () => {
-  const search = () => box.querySelector<HTMLInputElement>('.ole-library-popover input, input[type="search"], input[type="text"]');
+  const search = () => box.querySelector<HTMLInputElement>('.ole-lib input');
   const type = (text: string) =>
     act(async () => {
       const el = search()!;
@@ -72,13 +72,17 @@ describe('library search', () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text);
       el.dispatchEvent(new Event('input', { bubbles: true }));
     });
-  beforeEach(() => act(async () => S().setActiveTool('place')));
+  beforeEach(() => act(async () => S().setActiveTool('place', { placeKind: null })));
 
   it('Enter takes the first result, the arrows another', async () => {
     await type('fuse');
     await press(search()!, 'Enter');
     const first = S().placeKind;
     expect(first).toBeTruthy();
+    // Picked, the library is away; the next pick opens it again.
+    expect(search()).toBeNull();
+    await act(async () => S().setActiveTool('place', { placeKind: null }));
+    await type('fuse');
     await press(search()!, 'ArrowDown');
     await press(search()!, 'Enter');
     expect(S().placeKind).toBeTruthy();

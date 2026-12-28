@@ -89,16 +89,16 @@ afterEach(() => {
 
 describe('useRefitOnRotate', () => {
   it('uses the width of an upright phone', () => {
-    expect(vp.scale).toBeCloseTo((390 - 32) / 400);
+    expect(vp.scale).toBeCloseTo((390 - 24) / 400);
   });
 
   it('fits again when the device is turned, also after a pan', () => {
     api.setViewport({ tx: -500 });
     turn(844, 390);
     expect(vp.tx).toBeCloseTo(422);
-    expect(vp.scale).toBeCloseTo((390 - 120) / 400);
+    expect(vp.scale).toBeCloseTo((390 - 48) / 400);
     turn(390, 844);
-    expect(vp.scale).toBeCloseTo((390 - 32) / 400);
+    expect(vp.scale).toBeCloseTo((390 - 24) / 400);
   });
 
   it('keeps a zoom set by hand, and the middle of the view', () => {

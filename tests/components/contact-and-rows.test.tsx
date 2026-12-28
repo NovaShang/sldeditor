@@ -22,7 +22,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-it('adding a contact does not open the library; the Place tool does', async () => {
+it('adding a contact does not open the library; the library key does', async () => {
   useEditorStore.getState().setDiagram({
     version: '1',
     meta: { diagramType: 'circuit' },
@@ -33,7 +33,7 @@ it('adding a contact does not open the library; the Place tool does', async () =
   await act(async () => useEditorStore.getState().armContact('KM1', 'make-contact'));
   expect(useEditorStore.getState().placeKind).toBe('make-contact');
   expect(box.querySelector('[role=dialog]')).toBeNull();
-  await act(async () => useEditorStore.getState().setActiveTool('place'));
+  await act(async () => useEditorStore.getState().setActiveTool('place', { placeKind: null }));
   expect(box.querySelector('[role=dialog]')).not.toBeNull();
 });
 
