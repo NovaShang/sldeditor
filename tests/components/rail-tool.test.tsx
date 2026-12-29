@@ -84,10 +84,12 @@ describe('Rail tool on a circuit diagram', () => {
   it('shows Rail (not Busbar), arms the bus tool and says "rail" in the hint', async () => {
     await mount(doc(true), <FloatingToolbar />);
     expect(button('Busbar')).toBeNull();
-    const rail = button('Rail');
-    expect(rail).not.toBeNull();
-    expect(rail!.textContent).toBe('RailB');
+    // It shares a cell with the wire.
+    await act(async () => button('More under Wire')!.click());
+    const rail = [...document.querySelectorAll<HTMLElement>('[role^=menuitem]')].find((b) => b.textContent === 'RailB');
+    expect(rail).toBeDefined();
     await act(async () => rail!.click());
+    expect(button('Rail')!.getAttribute('aria-pressed')).toBe('true');
     expect(useEditorStore.getState().activeTool).toBe('busbar');
     expect(container.textContent).toContain('drag to draw a supply rail');
     expect(container.textContent).not.toMatch(/\bbus/i);

@@ -68,9 +68,21 @@ export const useLocale = create<LocaleState>((set, get) => ({
 
 type Params = Record<string, string | number>;
 
+/** Chinese beside letters and figures has a space, which depends on what comes
+ *  in: "删掉了断路器 F4", but "删掉了 F4 烤箱". */
+function spaced(tmpl: string, all: Params): string {
+  return tmpl.replace(/(\p{Script=Han})?\{(\w+)\}(?=(\p{Script=Han})?)/gu, (_, before: string | undefined, k: string, after: string | undefined) => {
+    if (all[k] === undefined) return `${before ?? ''}{${k}}`;
+    const v = String(all[k]);
+    const [first, last] = [/^[\u2066-\u2069]*[\p{Script=Latin}\p{N}]/u.test(v), /[\p{Script=Latin}\p{N}%²][\u2066-\u2069]*$/u.test(v)];
+    return `${before ?? ''}${before && first ? ' ' : ''}${v}${after && last ? ' ' : ''}`;
+  });
+}
+
 function format(tmpl: string, locale: Locale, params?: Params): string {
   if (!tmpl.includes('{')) return tmpl;
   const all: Params = { ...keyNames(locale), ...params };
+  if (locale === 'zh') return spaced(tmpl, all);
   return tmpl.replace(/\{(\w+)\}/g, (_, k: string) => (all[k] !== undefined ? String(all[k]) : `{${k}}`));
 }
 

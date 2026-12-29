@@ -72,10 +72,40 @@
       "showOnCanvas": true
     },
     {
+      "name": "rcdType",
+      "label": "漏电类型",
+      "type": "string",
+      "options": [
+        "AC",
+        "A",
+        "F",
+        "B"
+      ],
+      "showOnCanvas": "listed",
+      "format": "Type {}",
+      "follows": "IDn",
+      "ansi": {
+        "follows": ""
+      }
+    },
+    {
       "name": "Icn",
       "label": "分断能力",
       "type": "number",
       "unit": "kA",
+      "showOnCanvas": "listed"
+    },
+    {
+      "name": "poles",
+      "label": "极数",
+      "type": "number",
+      "unit": "P",
+      "showOnCanvas": "listed"
+    },
+    {
+      "name": "phase",
+      "label": "相",
+      "type": "string",
       "showOnCanvas": "listed"
     }
   ],

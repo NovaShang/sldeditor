@@ -27,6 +27,6 @@ describe('a new drawing starts with the symbols of the region', () => {
   });
   it('writes only what differs from an absent setting', () => {
     expect(newDrawing('sld', 'iec')).toEqual({ version: '1', meta: { wireHops: true }, elements: [] });
-    expect(newDrawing('circuit', 'ansi').meta).toEqual({ diagramType: 'circuit', symbolStandard: 'ansi', wireHops: true });
+    expect(newDrawing('circuit', 'ansi').meta).toEqual({ diagramType: 'circuit', symbolStandard: 'ansi', wireHops: true, contactIndex: true });
   });
 });

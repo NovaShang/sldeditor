@@ -48,6 +48,7 @@ import { placeWireTexts } from '../lib/wire-labels';
 import { inkClass } from '../lib/colors';
 import { useRuntime } from '../runtime/runtime-context';
 import { useLiveModel } from './live-routes';
+import { useLit } from './lit';
 import { NameEditor } from './NameEditor';
 
 export function AnnotationLayer() {
@@ -69,6 +70,7 @@ export function AnnotationLayer() {
   // a hidden element takes its label with it.
   const runtime = useRuntime().props;
   const lineHeight = labelLineHeight(fontSize);
+  const lit = useLit();
 
   return (
     <g
@@ -124,6 +126,7 @@ export function AnnotationLayer() {
             key={re.element.id}
             className="ole-annotation ole-element-label"
             data-element-label={re.element.id}
+            data-lit={lit(re.element.id)}
             transform={`translate(${world[0]} ${world[1]})`}
           >
             {/* Inner group exists purely so SelectTool can park a live drag
@@ -163,6 +166,7 @@ export function AnnotationLayer() {
  *  not. */
 function WireLabels({ fontSize }: { fontSize: number }) {
   const { wireRenders } = useLiveModel();
+  const lit = useLit();
   const wireTexts = useMemo(
     () => placeWireTexts(wireRenders, fontSize),
     [wireRenders, fontSize],
@@ -175,6 +179,7 @@ function WireLabels({ fontSize }: { fontSize: number }) {
           <text
             key={`${placed.part}-${r.wireId}`}
             data-wire-label={r.wireId}
+            data-lit={lit(r.wireId)}
             transform={placed.upward ? `rotate(-90 ${placed.world[0]} ${placed.world[1]})` : undefined}
             x={placed.world[0]}
             y={placed.world[1]}

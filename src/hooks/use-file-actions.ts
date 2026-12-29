@@ -6,11 +6,11 @@
 import { useEffect } from 'react';
 import { fitToContentSoon } from '../canvas';
 import { useLocale, useT } from '../i18n';
+import { isBlankPage } from '../lib/blank-page';
 import { NotADrawingError, openDiagram, saveDiagram } from '../lib/file-io';
 import { newDrawing } from '../model';
 import { latinKey } from '../lib/text-entry';
 import {
-  hasDiagramContent,
   isDraftPersistenceOn,
   isUntouchedTemplate,
   listDraftBackups,
@@ -58,7 +58,7 @@ export function useFileActions(): FileActions {
 
   const confirmReplace = (): boolean => {
     const { diagram } = useEditorStore.getState();
-    if (!hasDiagramContent(diagram) || isUntouchedTemplate(diagram)) return true;
+    if (isBlankPage(diagram) || isUntouchedTemplate(diagram)) return true;
     const lines = [t('topbar.file.replaceConfirm')];
     if (isDraftPersistenceOn()) {
       lines.push(t('topbar.file.replaceKept', { item: t('topbar.file.restore') }));

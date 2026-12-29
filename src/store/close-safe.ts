@@ -188,7 +188,8 @@ export function safeToClose(
     if (!dev || !lib) continue;
     const earth = el.kind === 'earth';
     if (circuit && isContinuation(el.kind)) dev.pins.forEach((p) => note('classes', p.net, classOf(el.name ?? '')));
-    if (ORIGIN_KINDS.has(el.kind)) dev.pins.forEach((p) => !p.aux && note('sources', p.net, el.id));
+    // Two symbols of the three-phase supply are mostly one supply, drawn again.
+    if (ORIGIN_KINDS.has(el.kind) && el.kind !== 'supply-3ph') dev.pins.forEach((p) => !p.aux && note('sources', p.net, el.id));
     if (el.kind === 'supply-3ph') {
       for (const t of lib.terminals) note('classes', net(`${el.id}.${t.id}`), t.id.replace(/^t_/, ''));
     }

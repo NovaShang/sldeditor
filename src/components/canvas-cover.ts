@@ -54,7 +54,8 @@ export interface CoverScan {
   modal: boolean;
 }
 
-/** `except` and tooltips are left out. */
+/** `except` and tooltips are left out, and the marks that belong to the
+ *  drawing and go with it. */
 export function scanCanvasCover(canvas: Element, except: Element | null): CoverScan {
   const area = canvas.getBoundingClientRect();
   const covers: Cover[] = [];
@@ -62,7 +63,7 @@ export function scanCanvasCover(canvas: Element, except: Element | null): CoverS
 
   /** `within` is the box of the nearest painted ancestor. */
   const visit = (el: Element, base: Element | null, within: DOMRect | null, depth: number) => {
-    if (el === except || el.classList.contains('ole-portal')) return;
+    if (el === except || el.classList.contains('ole-portal') || el.matches('.ole-spot, .ole-spot-line')) return;
     const s = getComputedStyle(el);
     if (s.display === 'none') return;
     if (base && !isAbove(el, s, base)) {

@@ -12,12 +12,16 @@
  *  inverter) are NOT origins — they pass power through. */
 export const ORIGIN_KINDS: ReadonlySet<string> = new Set([
   'grid-source',
+  'supply-3ph',
   'generator',
   'genset',
   'pv',
   'wind-turbine',
   'battery',
 ]);
+
+/** Of those, what keeps a board going, unlike a PV array or a battery. */
+export const MAIN_ORIGIN_KINDS: ReadonlySet<string> = new Set(['grid-source', 'supply-3ph', 'generator', 'genset']);
 
 /**
  * Two-sided devices that sit IN a conductor. One side wired and the other
@@ -204,10 +208,34 @@ export const OPERATED_KINDS: Readonly<Record<string, readonly OperatorFamily[]>>
 
 /**
  * A device tag as written on a circuit diagram, reduced to what identifies
- * the device: first line, trimmed, leading dash dropped (IEC 81346 writes
- * "-KM1"; "KM1" is the same device), case-insensitive. Empty → no tag.
+ * the device: first line, leading dash dropped (IEC 81346 writes "-KM1";
+ * "KM1" is the same device), without spaces, full-width characters as plain
+ * ones, case-insensitive. Empty → no tag.
  */
 export function normalizeTag(name: string | undefined): string {
   const first = (name ?? '').split(/\r\n|\r|\n/)[0];
-  return first.trim().replace(/^[-\u2212\u2013]+/, '').trim().toLowerCase();
+  return first.normalize('NFKC').replace(/\s+/g, '').replace(/^[-\u2212\u2013]+/, '').toLowerCase();
+}
+
+const CARRIER_CATEGORIES: ReadonlySet<string> = new Set(['switching', 'protection', 'motor-control', 'renewable', 'source', 'transformer', 'measurement', 'storage']);
+const NO_CARRIERS: ReadonlySet<string> = new Set(['fuse', 'fuse-3p', 'grid-source', 'supply-3ph', 'selector-switch']);
+
+/**
+ * Devices that bring contacts of their own, worked by the device itself: the
+ * auxiliary contact of a breaker or a disconnector, the output of a drive, a
+ * monitoring relay or a controller. A contact with the tag of one belongs to
+ * it. A contactor is none: its coil works its contacts, and is to be drawn.
+ */
+export const carriesContacts = (kind: string, category: string | undefined): boolean =>
+  !OPERATED_KINDS[kind] && !OPERATOR_KINDS[kind] && !NO_CARRIERS.has(kind) && (CARRIER_CATEGORIES.has(category ?? '') || /^plc|^photocell$/.test(kind));
+
+/**
+ * The device tag at the start of a name that says more: "KM1 coil",
+ * "KM1: seal-in", "FR1 95-96" are KM1 and FR1. The whole name when it starts
+ * with none.
+ */
+export function leadingTag(name: string | undefined): string {
+  const first = (name ?? '').split(/\r\n|\r|\n/)[0].normalize('NFKC').trim();
+  const tag = /^[-\u2212\u2013]?\s*([a-z]{1,3}\s?\d+(?:\.\d+)?[a-z]?)(?![a-z0-9])/i.exec(first)?.[1];
+  return tag ? normalizeTag(tag) : normalizeTag(first);
 }

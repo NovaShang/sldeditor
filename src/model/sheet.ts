@@ -346,6 +346,17 @@ export function sheetContentArea(sheet: Sheet): { x: number; y: number; w: numbe
   return { x: r.x + m, y: r.y + m, w: r.w - 2 * m, h: r.h - 2 * m - (title + 5) * k };
 }
 
+/** The inner border and the title block in its corner, world units. */
+export function sheetFrame(sheet: Sheet): Record<'frame' | 'title', { x: number; y: number; w: number; h: number }> {
+  const r = sheetRect(sheet);
+  const k = UNITS_PER_MM * clampSheetScale(sheet.scale);
+  const m = sheetMarginMm(sheet.paper) * k;
+  const frame = { x: r.x + m, y: r.y + m, w: r.w - 2 * m, h: r.h - 2 * m };
+  const { cols, row } = titleBlockSize(sheet.paper);
+  const [w, h] = [cols.reduce((a, b) => a + b, 0) * k, row * TITLE_ROWS * k];
+  return { frame, title: { x: frame.x + frame.w - w, y: frame.y + frame.h - h, w, h } };
+}
+
 // ── legibility ───────────────────────────────────────────────────────────
 
 /** Label font size the editor uses when `meta.labelFontSize` is absent. */

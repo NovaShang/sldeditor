@@ -58,6 +58,12 @@
       "type": "number",
       "unit": "kA",
       "showOnCanvas": "listed"
+    },
+    {
+      "name": "phase",
+      "label": "相",
+      "type": "string",
+      "showOnCanvas": "listed"
     }
   ],
   "label": {

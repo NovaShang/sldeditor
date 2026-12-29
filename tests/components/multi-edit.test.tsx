@@ -12,6 +12,7 @@ import { ContextMenuHost } from '../../src/components/ContextMenu';
 import { RightPanel } from '../../src/components/RightPanel';
 import { useLocale } from '../../src/i18n';
 import type { DiagramFile } from '../../src/model';
+import { showOwn } from '../../src/store/own-card';
 import { useEditorStore } from '../../src/store';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -57,6 +58,8 @@ afterEach(async () => {
 });
 
 const select = (...ids: string[]) => act(async () => S().setSelection(ids));
+/** The second press: a device by itself, not its circuit. */
+const own = (id: string) => act(async () => showOwn(id));
 const row = (label: string) =>
   [...box.querySelectorAll('label')].find((l) => l.title === label)?.parentElement ?? null;
 const input = (label: string) => row(label)!.querySelector<HTMLInputElement>('input, textarea')!;
@@ -175,7 +178,7 @@ it('narrows a mix down to one kind', async () => {
 });
 
 it('one device: ratings right under the name, appearance last and folded', async () => {
-  await select('QF1');
+  await own('QF1');
   const order = labels();
   expect(order.slice(0, 2)).toEqual(['Name', 'Rated current']);
   expect(order.indexOf('Color')).toBeGreaterThan(order.indexOf('Note'));
@@ -184,7 +187,7 @@ it('one device: ratings right under the name, appearance last and folded', async
 });
 
 it('the id the drawing shows as a name is the name; clearing it brings it back', async () => {
-  await select('QF1');
+  await own('QF1');
   expect(input('Name').value).toBe('QF1');
   await type(input('Name'), 'QF1');
   await type(input('Name'), '');

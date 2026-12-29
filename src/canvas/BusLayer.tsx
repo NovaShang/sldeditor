@@ -7,6 +7,7 @@
 
 import { useCanvasStore } from '../store';
 import { inkClass } from '../lib/colors';
+import { useLit } from './lit';
 import { alarmAttr, qualityAttr, useRuntime } from '../runtime/runtime-context';
 import { busStrokeWidth, PE_STRIPE_DASHARRAY } from '../lib/circuit-marks';
 
@@ -29,6 +30,7 @@ export function BusLayer() {
   // A bus is a legal binding target too (see `Binding.target`).
   const runtime = useRuntime().props;
   const selSet = new Set(selection);
+  const lit = useLit();
 
   // Buses whose ConnectivityNode is selected get a halo. A bare end may be a
   // bus or a junction — only buses live in this layer, so guard with a bus
@@ -76,6 +78,7 @@ export function BusLayer() {
             data-selected={isSelected ? 'true' : undefined}
             data-rail-branch={circuit ? 'true' : undefined}
             data-node-related={isNodeRelated ? 'true' : undefined}
+            data-lit={lit(bus.id)}
             data-alarm={alarmAttr(rt)}
             data-quality={qualityAttr(rt)}
             className={

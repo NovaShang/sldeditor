@@ -71,6 +71,7 @@ import { normalizePath } from '../model/wire-path';
 import { arrange, type ArrangeOp } from './arrange';
 import { autoArranged } from './auto-arrange';
 import { beside, busReaching, duplicateOffset, pasteOffset, withCopies, type ClipboardData, type Copied } from './copies';
+import { isBlankPage } from '../lib/blank-page';
 import { keepPlaces } from './keep-places';
 import { withKind, type KindChange } from './replace-kind';
 import { showEditedBus } from './bus-label';
@@ -78,9 +79,10 @@ import { withoutJunctions } from './close-junctions';
 import { DELETE_CLOSES_WIRE, healSeries } from './series';
 import { annotationKind, clampSymbolScale } from '../model';
 import { numberWiresByPotential } from '../model/wire-numbers';
-import { diagramTypeOf, isCircuitDiagram } from '../model/diagram-type';
+import { hasContent, isCircuitDiagram } from '../model/diagram-type';
 import { useHostActions } from '../hooks/use-host-actions';
 import { t } from '../i18n';
+import { setNamesFor } from '../i18n/library';
 import {
   SHEET_GAP_MM,
   UNITS_PER_MM,
@@ -109,8 +111,11 @@ import { wireAt } from './crossing';
 import { connectionAt, connectTouchingPins, mayGoOn } from './touching-pins';
 import { pruneOrphanedJunctions } from './prune-junctions';
 import { pruneStaleLayout } from '../model/stale-layout';
+import { settleAuto } from './settle-auto';
+import { settleUnsure } from '../model/unsure';
 import { removeBindingsForTargets } from '../runtime/bindings';
-import { nextContactPins, pinLabelsOnRename, pinLabelsWith } from '../lib/contact-numbers';
+import { TRIP_CONTACT_KINDS, nextContactPins, pinLabelsOnRename, pinLabelsWith } from '../lib/contact-numbers';
+import { renamedTogether, withTag } from '../lib/operators';
 import {
   DRAFT_KEY,
   DRAFT_VERSION,
@@ -140,6 +145,10 @@ const allArranged = (d: DiagramFile, internal: InternalModel): DiagramFile => {
   if (out !== d) arranged.add(out);
   return out;
 };
+/** Documents that came by `setDiagram` or from a file. */
+const loadedDocs = new WeakSet<DiagramFile>();
+export const isLoaded = (d: DiagramFile): boolean => loadedDocs.has(d);
+
 const opened = (d: DiagramFile): DiagramFile => {
   seen.add(d);
   return d;
@@ -198,6 +207,8 @@ export interface PlaceTemplate {
   kind: string;
   /** Device tag as the device writes it, e.g. "-KM1". */
   tag: string;
+  /** One contact on these numbers, the one that is still free. */
+  pins?: Record<string, string>;
 }
 
 export interface WireDragFrom {
@@ -307,7 +318,7 @@ export interface EditorState {
    * to: the next click (or press on a pin) places a `kind` contact tagged
    * like the device, numbered with its next free terminal numbers.
    */
-  armContact: (sourceId: ElementId, kind: string) => void;
+  armContact: (sourceId: ElementId, kind: string, pins?: Record<string, string>) => void;
   /**
    * Give the element just placed the armed template's identity (tag + next
    * free pins). Folded into the placement's own undo step: no history entry.
@@ -775,16 +786,16 @@ export function today(): string {
 }
 
 /** The document with a new sheet, its title block filled with what is certain:
- *  the project (the host knows its name), what the drawing is called or is,
- *  today's date and that a schematic has no scale. All of it is ordinary text,
- *  there to be changed. */
-function withNewSheet(d: DiagramFile, sheet: Sheet): DiagramFile {
+ *  the project (the host knows its name), today's date and that a schematic has
+ *  no scale. All of it is ordinary text, there to be changed. The first sheet
+ *  has the name of the drawing, if it has one of its own. Otherwise a sheet has
+ *  no title: it goes by its place among the others, which may change. */
+export function withNewSheet(d: DiagramFile, sheet: Sheet): DiagramFile {
   const tb = d.meta?.titleBlock;
   const project = tb?.project ?? useHostActions.getState().projectName?.trim();
   const named = d.meta?.title?.trim();
-  const title =
-    named && named !== project ? named : t(diagramTypeOf(d) === 'circuit' ? 'sheet.titleCircuit' : 'sheet.titleSld');
-  const filled: Sheet = { ...sheet, title, date: today(), scaleText: t('sheet.scaleNone') };
+  const title = !d.sheets?.length && named !== project ? named : undefined;
+  const filled: Sheet = { ...sheet, ...(title ? { title } : {}), date: today(), scaleText: t('sheet.scaleNone') };
   return {
     ...d,
     sheets: [...(d.sheets ?? []), filled],
@@ -804,6 +815,9 @@ export function wiresOfNode(d: DiagramFile, internal: InternalModel, nodeId: Nod
   return (d.wires ?? []).filter((w) => members.has(w.ends[0]) || members.has(w.ends[1]));
 }
 
+/** What the last mutators made, by their result, and what became of it. */
+const worked = new WeakMap<DiagramFile, { from: DiagramFile; to: { diagram: DiagramFile; internal: InternalModel } }>();
+
 /** `diagram` after `mutator`, with its wires settled and compiled; null when
  *  that changed nothing. */
 function edited(
@@ -814,23 +828,36 @@ function edited(
   // The mutator gets the document with its wires' routing written down, so
   // whatever it adds is told apart from the lines that were there.
   const base = keptForEdit(diagram, internal);
-  const mutated = mutator(base);
-  if (mutated === base || mutated === diagram) return null;
+  const made = mutator(base);
+  if (made === base || made === diagram) return null;
+  // Shown before it was made: what the preview worked out is what it gives.
+  const known = worked.get(made);
+  if (known?.from === diagram) return known.to;
+  // A document that was open before comes back as it was.
+  const mutated = seen.has(made) ? made : settleAuto(base, made);
+  if (made !== mutated && arranged.has(made)) arranged.add(mutated);
   // Whatever the mutator removed takes its placement with it, even when it
   // came from a host that edits the document directly.
   const next = seen.has(mutated)
     ? { diagram: mutated, internal: compile(mutated) }
     : settleLabels(
         { diagram, internal },
-        settleWires(diagram, internal, pruneStaleLayout(settleLabelParams(base, asShown(internal, mutated)))),
+        settleWires(
+          diagram,
+          internal,
+          settleUnsure(base, pruneStaleLayout(settleLabelParams(base, asShown(internal, mutated))), (kind, param) =>
+            internal.library.get(kind)?.params?.some((p) => p.name === param),
+          ),
+        ),
         arranged.has(mutated),
       );
   opened(next.diagram);
+  worked.set(made, { from: diagram, to: next });
   return next;
 }
 
 /** `d` with a sheet and everything drawn on it moved. */
-function withSheetMoved(d: DiagramFile, internal: InternalModel, id: string, [dx, dy]: [number, number]): DiagramFile {
+export function withSheetMoved(d: DiagramFile, internal: InternalModel, id: string, [dx, dy]: [number, number]): DiagramFile {
   const sheet = d.sheets?.find((sh) => sh.id === id);
   if (!sheet) return d;
   const { elements, annotations } = sheetContentIds(d, internal, sheet);
@@ -877,6 +904,12 @@ function snapshot(
   const drawn = keepWireRoutes(diagram, internal);
   const used = new Set(diagram.elements.filter((e) => sel.has(e.id)).map((e) => e.kind));
   const kinds = (diagram.customKinds ?? []).filter((k) => used.has(k.id));
+  const feeders = Object.fromEntries(
+    diagram.elements.flatMap((e) => {
+      const up = sel.has(e.id) && e.fedFrom ? internal.elements.get(e.fedFrom)?.element : undefined;
+      return up ? [[up.id, { kind: up.kind, ...(up.name !== undefined ? { name: up.name } : {}) }]] : [];
+    }),
+  );
   const clip: ClipboardData = {
     elements: drawn.elements.filter((e) => sel.has(e.id)).map(userCopy),
     buses: (drawn.buses ?? []).filter((b) => sel.has(b.id)).map(userCopy),
@@ -895,6 +928,7 @@ function snapshot(
       : [],
     annotations: (diagram.annotations ?? []).filter((a) => notes.has(a.id)).map(userCopy),
     ...(kinds.length ? { kinds: structuredClone(kinds) } : {}),
+    ...(Object.keys(feeders).length ? { feeders } : {}),
   };
   return clip.elements.length + clip.buses.length + clip.junctions.length + clip.annotations.length ? clip : null;
 }
@@ -1035,6 +1069,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
       templatesAsTheyCame.add(diagram);
     }
     opened(diagram);
+    loadedDocs.add(diagram);
     set({
       diagram,
       internal: compile(diagram),
@@ -1065,6 +1100,7 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
 
   loadDiagramFromFile: (input, fileSession) => {
     const diagram = opened(normalizeLoaded(input));
+    loadedDocs.add(diagram);
     set({
       diagram,
       internal: compile(diagram),
@@ -1184,24 +1220,26 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
       lastPlaceKind: kind ?? s.lastPlaceKind,
       placeTemplate: s.placeTemplate?.kind === kind ? s.placeTemplate : null,
     })),
-  armContact: (sourceId, kind) => {
+  armContact: (sourceId, kind, pins) => {
     const el = get().diagram.elements.find((e) => e.id === sourceId);
-    const tag = el?.name?.trim();
+    const tag = el?.name?.split(/\r\n|\r|\n/)[0].trim();
     if (!tag) return;
     get().setActiveTool('place', { placeKind: kind });
-    set({ placeTemplate: { kind, tag } });
+    set({ placeTemplate: { kind, tag, ...(pins ? { pins } : {}) } });
   },
   stampPlaced: (id) => {
     const { diagram, placeTemplate: tpl, internal } = get();
     const el = diagram.elements.find((e) => e.id === id);
     if (!tpl || !el || el.kind !== tpl.kind) return;
-    const pins = nextContactPins(diagram, tpl.tag, el.kind, id, internal.library);
+    const pins = tpl.pins ?? nextContactPins(diagram, tpl.tag, el.kind, id, internal.library);
     const stamped: Element = { ...el, name: tpl.tag };
     const pinLabels = pins ? pinLabelsWith(el, pins, internal.library) : el.pinLabels;
     if (pinLabels) stamped.pinLabels = pinLabels;
     else delete stamped.pinLabels;
     const next = opened({ ...diagram, elements: diagram.elements.map((e) => (e.id === id ? stamped : e)) });
     set({ diagram: next, internal: compile(next) });
+    // There is one contact with these numbers.
+    if (tpl.pins || TRIP_CONTACT_KINDS.has(tpl.kind)) get().setActiveTool(defaultTool());
     emitGesture('add_contact');
   },
   setWireFromTerminal: (ref) => set({ wireFromTerminal: ref }),
@@ -2027,8 +2065,11 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
   setDiagramType: (type) => {
     get().dispatch((d) => {
       const meta: DiagramMeta = { ...d.meta };
-      if (type === 'circuit') meta.diagramType = 'circuit';
-      else delete meta.diagramType;
+      if (type === 'circuit') {
+        meta.diagramType = 'circuit';
+        // As a new circuit diagram starts (`newDrawing`).
+        if (!hasContent(d)) meta.contactIndex = true;
+      } else delete meta.diagramType;
       return { ...d, meta };
     });
   },
@@ -2169,10 +2210,12 @@ const createEditorState: StateCreator<EditorState> = (set, get) => {
         const pins = pinLabelsOnRename(d, id, patch.name, get().internal.library);
         if (pins !== null) full = { ...patch, pinLabels: pins };
       }
+      // The coil, its contacts and the main contacts are one device.
+      const together = new Set('name' in patch ? renamedTogether(get().internal, id, patch.name, d.sheets) : [id]);
       return {
         ...d,
         elements: d.elements.map((e) => {
-          if (e.id !== id) return e;
+          if (e.id !== id) return together.has(e.id) ? { ...e, name: withTag(e.name, patch.name!) } : e;
           const next = { ...e, ...full };
           if ('pinLabels' in full && full.pinLabels === undefined) delete next.pinLabels;
           return next;
@@ -2347,7 +2390,7 @@ function adoptDraft(diagram: DiagramFile): void {
   loadedUntouched = false;
   draftDoc = diagram;
   draftUnsaved = false;
-  inheritedDoc = hasDiagramContent(diagram) ? diagram : null;
+  inheritedDoc = isBlankPage(diagram) ? null : diagram;
 }
 
 /** Runs on every state change; writes only when the document changed. */
@@ -2362,7 +2405,7 @@ function persistDraft(s: EditorState): void {
   const replaced = s.past.length === 0 && s.future.length === 0;
   if (replaced) {
     if (
-      hasDiagramContent(previous) &&
+      !isBlankPage(previous) &&
       !isUntouchedTemplate(previous) &&
       JSON.stringify(previous) !== JSON.stringify(s.diagram)
     ) {
@@ -2370,7 +2413,7 @@ function persistDraft(s: EditorState): void {
     }
     startNewDraft();
     inheritedDoc = null;
-  } else if (inheritedDoc && !hasDiagramContent(s.diagram)) {
+  } else if (inheritedDoc && isBlankPage(s.diagram)) {
     // "Select all, delete" instead of File > New: undo ends with the page, so
     // keep the drawing the user came back to. Once per page load, or placing
     // and undoing one symbol would flush the ring.
@@ -2405,6 +2448,10 @@ export const useEditorStore = create<EditorState>()(
     },
   ),
 );
+// Some devices are called otherwise on an ANSI drawing.
+useEditorStore.subscribe((s, was) => {
+  if (s.diagram !== was.diagram) setNamesFor(s.diagram.meta?.symbolStandard);
+});
 
 // ---- Drafts: public API ----------------------------------------------------
 
@@ -2443,17 +2490,17 @@ export const isDraftPersistenceOn = (): boolean => draftsOn;
  * Put the current draft into the ring of previous drawings. While persistence
  * is off or the editor is read-only the canvas shows something else, so the
  * stored draft is taken instead. True when the drawing is in the ring; false
- * when there is nothing to keep (an empty canvas, a template as it came: see
+ * when there is nothing to keep (`isBlankPage`, or a template as it came: see
  * `isUntouchedTemplate`) or storage refused it.
  */
 export function stashDraft(): boolean {
   if (liveIsDraft()) {
     const { diagram } = useEditorStore.getState();
-    return hasDiagramContent(diagram) && !isUntouchedTemplate(diagram) && pushOwnDraft(diagram);
+    return !isBlankPage(diagram) && !isUntouchedTemplate(diagram) && pushOwnDraft(diagram);
   }
   const draft = storedDraft();
   if (isUntouchedTemplate(draft) || (!draftUnsaved && peekDraft()?.untouched)) return false;
-  return hasDiagramContent(draft) && pushBackup(draft, peekDraft()?.draftId, true);
+  return !isBlankPage(draft) && pushBackup(draft, peekDraft()?.draftId, true);
 }
 
 /**
@@ -2467,7 +2514,7 @@ export function restoreDraftBackup(id: string): boolean {
   const diagram = readBackup(id);
   if (!diagram) return false;
   const { diagram: current } = useEditorStore.getState();
-  if (hasDiagramContent(current) && !isUntouchedTemplate(current) && !stashDraft()) return false;
+  if (!isBlankPage(current) && !isUntouchedTemplate(current) && !stashDraft()) return false;
   useEditorStore.getState().setDiagram(diagram);
   return true;
 }

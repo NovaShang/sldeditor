@@ -1,6 +1,7 @@
 import type { LibraryEntry } from './library';
 import type { Binding, Tag } from './binding';
 import type { Sheet, TitleBlockShared } from './sheet';
+import type { UnsureSpot } from './unsure';
 
 export type DiagramVersion = '1';
 export type ElementId = string;
@@ -178,6 +179,13 @@ export interface DiagramMeta {
    */
   wireHops?: boolean;
   /**
+   * Circuit diagrams: number the current paths and print under each coil where
+   * its contacts are ("NO 2, 5 | NC 3"), see `lib/contact-index.ts`. Absent /
+   * false = not printed, as in every drawing from before this field; a new
+   * circuit diagram has it on. No meaning on a single-line diagram.
+   */
+  contactIndex?: boolean;
+  /**
    * How automatic wires (those without a `path`) find their way.
    *
    * - absent: every one runs the plain way, straight or with one corner,
@@ -193,6 +201,13 @@ export interface DiagramMeta {
    * and loaded as a file has to set it to get the routing.
    */
   wireRouting?: 'around';
+  /**
+   * Places of the picture this was drawn from that could not be read for
+   * certain (see `model/unsure.ts`). Written by a host that reads pictures.
+   * Whoever does not know the field loses nothing: what was drawn there is an
+   * ordinary value. Absent = none.
+   */
+  unsure?: UnsureSpot[];
 }
 
 export interface Element {
@@ -210,6 +225,19 @@ export interface Element {
    * before such params existed: nothing is printed that was not there then.
    */
   labelParams?: string[];
+  /**
+   * The params the editor works out and keeps up to date, by name ("In",
+   * "size"). The value itself is in `params` like any other, so whoever does
+   * not know this field reads the drawing just as well. A name leaves the list
+   * when somebody sets that param by hand. Absent = everything was entered.
+   */
+  autoParams?: string[];
+  /**
+   * Of the incoming device of a board on another sheet: the device of the
+   * circuit that feeds it, where the drawing itself does not connect the two.
+   * An id that is not in the document counts as not known.
+   */
+  fedFrom?: ElementId;
   state?: Record<string, ParamValue>;
   /**
    * Ink colour of the symbol. Purely presentational — it never reaches the
@@ -342,6 +370,13 @@ export interface Wire {
    * before such params existed: nothing is printed that was not there then.
    */
   labelParams?: string[];
+  /**
+   * The params the editor works out and keeps up to date, by name ("In",
+   * "size"). The value itself is in `params` like any other, so whoever does
+   * not know this field reads the drawing just as well. A name leaves the list
+   * when somebody sets that param by hand. Absent = everything was entered.
+   */
+  autoParams?: string[];
   /** Where the editor put the cable's text when it was entered. */
   cablePlace?: CablePlace;
   /** Ink colour. Presentational only — routing and connectivity ignore it. */

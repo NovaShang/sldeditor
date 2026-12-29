@@ -45,7 +45,7 @@ import {
   hitWire,
 } from '../hit-test';
 import { hitsInRect } from '../marquee-hit';
-import { ENCLOSURE_CARRIES, hitSheet, hitTitleCell, sheetContentIds, withCarried } from '../sheet-hit';
+import { aimSettings, ENCLOSURE_CARRIES, hitSheet, hitTitleCell, sheetContentIds, withCarried } from '../sheet-hit';
 import { editTitleCell } from '../title-edit';
 import { publishMarquee, type MarqueeRect } from '../marquee-bus';
 import {
@@ -58,6 +58,8 @@ import {
   pinUnder,
   type DragTarget,
 } from '../wire-drag';
+import { circuitInHand } from '../../components/shell/circuit-in-hand';
+import { askForPart } from '../pull-part';
 import { publishWireTarget } from '../wire-target-bus';
 import { touchGrab } from '../touch-grab';
 import { resolveWireTarget } from '../resolve-wire-target';
@@ -506,7 +508,10 @@ export const SelectTool: Tool = {
       // A first tap picks the sheet: on a phone its title block is small, and
       // the keyboard would cover half the drawing.
       const cell = e.pointerType !== 'touch' || store.selectedSheet === sheetId ? hitTitleCell(e.target) : null;
-      if (!cell) store.setSelectedSheet(sheetId);
+      if (!cell) {
+        aimSettings(e.target);
+        store.setSelectedSheet(sheetId);
+      }
       const contents = sheetContentIds(store.diagram, store.internal, sheet);
       beginGroupDrag(e, ctx, contents.elements, contents.annotations, sheetId);
       if (drag && cell) drag.cell = cell;
@@ -619,7 +624,8 @@ export const SelectTool: Tool = {
     const post = useEditorStore.getState();
     const targets = e.shiftKey ? post.selection : sel.includes(id) ? sel : [id];
     if (!beginGroupDrag(e, ctx, targets, post.selectedAnnotations)) return;
-    if (touch) drag!.tap = id;
+    // Of a whole circuit, too, a press without a drag means the one.
+    if (touch || (sel.length > 1 && !e.shiftKey && circuitInHand())) drag!.tap = id;
     // Defer pointer capture until the user actually starts moving (in
     // onPointerMove) — capturing on pointerdown can interfere with the
     // browser synthesizing `dblclick` from a click pair on the same target.
@@ -807,10 +813,10 @@ export const SelectTool: Tool = {
           store.setSelection([from]);
           return;
         }
+        const path = branchRoute(rail, from, to);
+        if (askForPart({ spec: { end: from }, world: rail.world }, to, e, { path, rail: true })) return;
         const before = store.diagram;
-        store.connectWire({ end: from }, to.spec, {
-          path: branchRoute(rail, from, to),
-        });
+        store.connectWire({ end: from }, to.spec, { path });
         if (useEditorStore.getState().diagram !== before) emitGesture('rail_branch');
         return;
       }
@@ -818,6 +824,8 @@ export const SelectTool: Tool = {
         if (tap) store.setSelection([tap.selects]);
         return;
       }
+      const world = store.internal.terminals.get(from as TerminalRef)?.world ?? store.internal.junctions.get(from)?.world;
+      if (world && askForPart({ spec: { end: from }, world }, to, e)) return;
       store.connectWire({ end: from }, to.spec);
       return;
     }

@@ -20,7 +20,7 @@ export const TOOLS = {
   pan: { tool: 'pan', icon: 'pan', short: 'tool.pan', name: 'tool.pan', key: 'H', use: 'mode.pan' },
   circuit: { tool: 'circuit', icon: 'circuit', short: 'bar.circuit', name: 'bar.circuit', use: 'bar.circuitHint' },
   wire: { tool: 'wire', icon: 'wire', short: 'tool.wire', name: 'tool.wire', key: 'W', use: 'tool.wireHint' },
-  busbar: { tool: 'busbar', icon: 'busbar', short: 'tool.bus', name: 'tool.bus', key: 'B', use: 'tool.busHint' },
+  busbar: { tool: 'busbar', icon: 'busbar', short: 'bar.bus', name: 'tool.bus', key: 'B', use: 'tool.busHint' },
   junction: { tool: 'junction', icon: 'junction', short: 'tool.junction', name: 'tool.junction', key: 'J', use: 'tool.junctionHint' },
   place: { tool: 'place', icon: 'place', short: 'bar.lib', name: 'library.title', key: '/', use: 'bar.libHint' },
   text: { tool: 'text', icon: 'text', short: 'tool.text', name: 'tool.text', key: 'T', use: 'tool.textHint' },

@@ -12,6 +12,7 @@ import { useFitToViewport } from './ui/popover-fit';
 import { useT } from '../i18n';
 import { downloadDxf } from '../lib/export-dxf';
 import { downloadPng, downloadSvg } from '../lib/export-image';
+import { closeChecks } from '../health/open';
 import { showHealthNow } from '../health/pace';
 import { hasDiagramContent, useEditorStore } from '../store';
 
@@ -74,8 +75,12 @@ export function ExportMenu() {
         disabled={empty}
         title={empty ? t('topbar.export.empty') : undefined}
         onClick={() => {
-          // The last moment to say what is not finished.
-          if (!open) showHealthNow();
+          if (!open) {
+            // The last moment to say what is not finished. The list of it makes
+            // way: the same is said before the export.
+            showHealthNow();
+            closeChecks();
+          }
           setOpen(!open);
         }}
       >

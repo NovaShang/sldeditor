@@ -8,9 +8,11 @@
  *
  * Key shape: `<entryId>.name`, `<entryId>.desc`, `<entryId>.state.<name>`,
  * `<entryId>.param.<name>`, `param.<name>` for a rating that means the same on
- * every device, and either with `.ansi` for its American name.
+ * every device, and either with `.ansi` for its American name. `<entryId>.name.iec`
+ * is what an IEC drawing calls a device that `.name` calls as in North America.
  */
 
+import { create } from 'zustand';
 import { libraryById } from '../element-library';
 import { useLocale, type Locale } from './index';
 import { EXTRA_LOCALES } from './locales';
@@ -58,6 +60,7 @@ const zh: Table = {
   'wind-turbine.name': '风力发电机',
   // ---- v0.2 additions ----
   'gfci-breaker.name': 'GFCI 断路器 (RCBO)',
+  'gfci-breaker.name.iec': '漏电断路器 (RCBO)',
   'rcd.name': '剩余电流装置 (RCD)',
   'recloser.name': '重合闸 (Recloser)',
   'energy-meter.name': '电能表 (Wh)',
@@ -130,6 +133,10 @@ const zh: Table = {
   'dc-disconnector.state.open': '断开',
 
   // ---- names of ratings shared by the devices that have them; `.ansi` on ANSI drawings ----
+  'param.phase': '相',
+  'param.rcdType': '漏电类型',
+  'param.demand': '需要系数',
+  'busbar.param.demand': '同时系数',
   'param.Un.ansi': '标称电压',
   'param.Sk.ansi': '短路容量 (MVAsc)',
   'param.Isc.ansi': '可用故障电流',
@@ -216,6 +223,7 @@ const en: Table = {
   'wind-turbine.name': 'Wind turbine',
   // ---- v0.2 additions ----
   'gfci-breaker.name': 'GFCI breaker (RCBO)',
+  'gfci-breaker.name.iec': 'Residual current breaker (RCBO)',
   'rcd.name': 'Residual current device (RCD)',
   'recloser.name': 'Recloser',
   'energy-meter.name': 'Energy meter (Wh)',
@@ -517,6 +525,10 @@ const en: Table = {
   'param.S': 'Rated apparent power',
   'param.cosphi': 'Power factor',
   'param.poles': 'Poles',
+  'param.phase': 'Phase',
+  'param.rcdType': 'RCD type',
+  'param.demand': 'Demand factor',
+  'busbar.param.demand': 'Simultaneity factor',
   'param.ratio': 'Ratio',
   'param.Sk': 'Short-circuit power',
   'param.Isc': 'Short-circuit current',
@@ -542,6 +554,8 @@ const en: Table = {
   'param.ulType': 'Type (UL 1449)',
   'param.Ur': 'Rated voltage (Ur)',
   'param.Uc': 'Max. continuous voltage (Uc)',
+  'param.model': 'Type',
+  'param.contacts': 'Auxiliary contacts',
   'param.Inom': 'Nominal discharge current (In)',
   'param.Imax': 'Max. discharge current (Imax)',
   'param.Iimp': 'Impulse current (Iimp)',
@@ -595,13 +609,23 @@ function lookup(locale: Locale, key: string): string | undefined {
   return tables[locale][key] ?? tables.en[key];
 }
 
+/** The symbols of the drawing in the editor: what its devices are called. */
+const useNames = create<{ ansi: boolean }>(() => ({ ansi: false }));
+export function setNamesFor(standard: string | undefined): void {
+  const ansi = standard === 'ansi';
+  if (useNames.getState().ansi !== ansi) useNames.setState({ ansi });
+}
+
+const named = (locale: Locale, key: string, ansi: boolean): string | undefined =>
+  (ansi ? undefined : tables[locale][`${key}.iec`]) ?? lookup(locale, key);
+
 /** One-off lookup in the current locale (no re-render subscription): for
  *  code that composes text outside a component, e.g. health messages. */
 export function libText(key: string, fallback?: string): string {
-  return lookup(useLocale.getState().locale, key) ?? fallback ?? key;
+  return named(useLocale.getState().locale, key, useNames.getState().ansi) ?? fallback ?? key;
 }
 
-/** Lookup in a given locale, whatever the UI's: palette search also matches
+/** Lookup in a given locale, whatever the UI's and the drawing: palette search also matches
  *  the English names, which engineers type in every language. */
 export function libTextIn(locale: Locale, key: string, fallback?: string): string {
   return lookup(locale, key) ?? fallback ?? key;
@@ -610,7 +634,8 @@ export function libTextIn(locale: Locale, key: string, fallback?: string): strin
 /** Returns a translator that re-renders on locale change. */
 export function useLibT(): (key: string, fallback?: string) => string {
   const locale = useLocale((s) => s.locale);
-  return (key, fallback) => lookup(locale, key) ?? fallback ?? key;
+  const ansi = useNames((s) => s.ansi);
+  return (key, fallback) => named(locale, key, ansi) ?? fallback ?? key;
 }
 
 /** The name of a param. A symbol of the user's own names its own. For the rest

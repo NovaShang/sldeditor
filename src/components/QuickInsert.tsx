@@ -20,6 +20,7 @@ import { useEditorStore } from '../store';
 import { trackPointer } from '../canvas/pointer';
 import { useNotice } from '../hooks/use-notice';
 import { looseWires } from '../store/replace-kind';
+import { ConnectPicker } from './ConnectPicker';
 import { OtherTypeMatches } from './OtherTypeMatches';
 import { SymbolThumb } from './SymbolThumb';
 import {
@@ -39,7 +40,8 @@ const PAD = 8;
 export function QuickInsert() {
   useEffect(() => trackPointer(), []);
   const at = useQuickInsert((s) => s.at);
-  if (!at) return null;
+  // The other question asked at the pointer: what a pulled wire goes to.
+  if (!at) return <ConnectPicker />;
   // Keyed by the spot, so reopening elsewhere starts a fresh search.
   return <QuickInsertBox key={`${at.screen[0]},${at.screen[1]}`} at={at} />;
 }

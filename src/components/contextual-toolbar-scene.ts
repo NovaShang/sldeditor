@@ -31,9 +31,8 @@ export interface ToScreen {
 
 type Pt = readonly [number, number];
 
-/** Kept clear around a pin, and the length of the wire that starts there. */
+/** Kept clear around a pin. */
 const PIN_PX = 14;
-const PIN_WAY_PX = 56;
 /** Half the width of the smallest click target. */
 const SYMBOL_PX = 12;
 /** Room a line needs. */
@@ -148,7 +147,6 @@ export function toolbarObstacles(
     // Beside a tall band the bar would stand among the next circuits.
     const b = toolbarAnchor(d, m, target, v, reach);
     if (b) add({ ...b, left: reach.left, right: reach.right }, WEIGHT.ownPin);
-    return out;
   }
   const own = new Set(target.elements);
   const ownWires = new Set(selectedWires(d, m, target));
@@ -165,8 +163,8 @@ export function toolbarObstacles(
     labelFontSize: d.meta?.labelFontSize,
     sheets: d.sheets,
   });
-  for (const l of labels.values()) {
-    add(grow(project(l.x1, l.y1, l.x2, l.y2, v), 4), WEIGHT.label);
+  for (const [id, l] of labels) {
+    add(grow(project(l.x1, l.y1, l.x2, l.y2, v), 4), own.has(id) ? WEIGHT.ownLabel : WEIGHT.label);
   }
   for (const a of d.annotations ?? []) {
     if (a.type !== undefined && a.type !== 'text' && a.type !== 'table') continue;
@@ -177,26 +175,20 @@ export function toolbarObstacles(
   for (const t of m.terminals.values()) {
     if (!own.has(t.elementId)) continue;
     const [x, y] = [v.x + t.world[0] * v.scale, v.y + t.world[1] * v.scale];
-    const way = { left: x - PIN_PX, right: x + PIN_PX, top: y - PIN_PX, bottom: y + PIN_PX };
-    if (t.orientation === 'n') way.top -= PIN_WAY_PX;
-    else if (t.orientation === 's') way.bottom += PIN_WAY_PX;
-    else if (t.orientation === 'w') way.left -= PIN_WAY_PX;
-    else way.right += PIN_WAY_PX;
-    add(way, WEIGHT.ownPin);
+    add({ left: x - PIN_PX, right: x + PIN_PX, top: y - PIN_PX, bottom: y + PIN_PX }, WEIGHT.ownPin);
   }
 
   for (const w of d.wires ?? []) {
     const path = m.wireRenders.get(w.id)?.path;
     if (!path) continue;
-    const attached =
-      ownWires.has(w.id) || w.ends.some((e) => own.has(e) || own.has(e.split('.')[0]));
+    const mine = ownWires.has(w.id);
     for (let i = 1; i < path.length; i++) {
       add(
-        grow(segment(path[i - 1], path[i], v), attached ? WIRE_PX * 2 : WIRE_PX),
-        attached ? WEIGHT.ownWire : WEIGHT.wire,
+        grow(segment(path[i - 1], path[i], v), mine ? WIRE_PX * 2 : WIRE_PX),
+        mine ? WEIGHT.ownWire : WEIGHT.wire,
       );
     }
-    if (!ownWires.has(w.id)) continue;
+    if (!mine) continue;
     for (const p of [path[0], path[path.length - 1]]) {
       add(grow(segment(p, p, v), PIN_PX), WEIGHT.ownPin);
     }

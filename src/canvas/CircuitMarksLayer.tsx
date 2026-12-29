@@ -7,11 +7,13 @@
  *   - `PinLabelLayer` — pin designations (A1/A2, 13/14…) beside every
  *     terminal, upright whatever the symbol's rotation. Hidden with the other
  *     labels at label mode 'off'.
+ *   - `ContactIndexLayer` — numbered current paths and, under each coil, where
+ *     its contacts are (`lib/contact-index.ts`), when the drawing asks for it.
  *   - `BusNameLayer` — supply-rail names (L, N, +24V…) at the start of each
  *     named bus, in the element-label type. Also hidden at 'off'. On a
  *     single-line diagram: the busbars whose name is switched on.
  *
- * The first two render nothing for a single-line document and take no pointer
+ * All but the last render nothing for a single-line document and take no pointer
  * events: they are ink, not handles. A bus name behaves like a device's label.
  */
 
@@ -25,10 +27,12 @@ import {
   placeBusNames,
   placePinLabels,
 } from '../lib/circuit-marks';
+import { placeContactIndex } from '../lib/contact-index';
 import { inkClass } from '../lib/colors';
 import { resolveLabelFontSize } from '../lib/element-labels';
 import { NameEditor } from './NameEditor';
 import { useLiveModel } from './live-routes';
+import { useLit } from './lit';
 import { useRuntime } from '../runtime/runtime-context';
 
 /** Matches the junction layer's dot. */
@@ -56,6 +60,7 @@ export function PinLabelLayer() {
     () => (off ? [] : placePinLabels(internal, labelFs, (id) => runtime[id]?.visible === false)),
     [internal, labelFs, off, runtime],
   );
+  const lit = useLit();
   if (pins.length === 0) return null;
   return (
     <g
@@ -64,8 +69,29 @@ export function PinLabelLayer() {
       style={{ fontSize: `${pinLabelFontSize(labelFs)}px` }}
     >
       {pins.map((p) => (
-        <text key={p.ref} data-pin-label={p.ref} data-follows={p.ref.slice(0, p.ref.indexOf('.'))} x={p.x} y={p.y} textAnchor={p.anchor} className="ole-pin-label">
+        <text key={p.ref} data-pin-label={p.ref} data-follows={p.ref.slice(0, p.ref.indexOf('.'))} data-lit={lit(p.ref.slice(0, p.ref.indexOf('.')))} x={p.x} y={p.y} textAnchor={p.anchor} className="ole-pin-label">
           {p.text}
+        </text>
+      ))}
+    </g>
+  );
+}
+
+export function ContactIndexLayer() {
+  const internal = useLiveModel();
+  const off = useCanvasStore((s) => s.diagram.meta?.labelMode === 'off');
+  const labelFs = useCanvasStore((s) => resolveLabelFontSize(s.diagram.meta?.labelFontSize));
+  const index = useMemo(() => (off ? null : placeContactIndex(internal, labelFs)), [internal, labelFs, off]);
+  const lit = useLit();
+  if (!index || index.texts.length === 0) return null;
+  return (
+    <g className="ole-pin-label-layer ole-contact-index" data-contact-index="" pointerEvents="none" style={{ fontSize: `${index.fontSize}px` }}>
+      {index.lines.map(({ of, ...l }, i) => (
+        <line key={i} {...l} stroke="currentColor" strokeWidth={0.5} className="ole-index-rule" data-lit={of && lit(of)} />
+      ))}
+      {index.texts.map((n, i) => (
+        <text key={i} data-index-of={n.of} data-lit={n.of && lit(n.of)} x={n.x} y={n.y} textAnchor={n.anchor} fontWeight={n.strong ? 600 : undefined} className="ole-pin-label">
+          {n.text}
         </text>
       ))}
     </g>
@@ -85,6 +111,7 @@ export function BusNameLayer() {
         : placeBusNames(internal, labelFs, mode).filter((n) => runtime[n.busId]?.visible !== false),
     [internal, labelFs, mode, off, runtime],
   );
+  const lit = useLit();
   const editingId = useCanvasStore((s) => s.editingElement);
   const editing = editingId ? internal.buses.get(editingId)?.bus : undefined;
   if (names.length === 0 && !editing) return null;
@@ -107,6 +134,7 @@ export function BusNameLayer() {
             key={n.busId}
             className="ole-annotation ole-element-label"
             data-element-label={n.busId}
+            data-lit={lit(n.busId)}
             transform={`translate(${n.x} ${n.y})`}
           >
             <g data-element-label-body="">

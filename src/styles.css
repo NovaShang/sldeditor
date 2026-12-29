@@ -308,19 +308,6 @@
   display: none;
 }
 
-/* Where the next circuit would go. */
-.ole-circuit-preview-wire {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-}
-.ole-circuit-preview-frame {
-  fill: color-mix(in srgb, var(--selection) 5%, transparent);
-  stroke: var(--selection);
-  stroke-width: 1.4;
-  stroke-dasharray: 5 3;
-}
-
 /* Terminals — hidden by default. The wire/place tools (and select-mode
    selection) reveal them via dedicated rules below. We color them with
    --selection (teal) instead of --foreground so the dots stand out from

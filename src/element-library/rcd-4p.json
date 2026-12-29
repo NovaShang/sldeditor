@@ -99,6 +99,23 @@
       "unit": "mA",
       "default": 30,
       "showOnCanvas": true
+    },
+    {
+      "name": "rcdType",
+      "label": "漏电类型",
+      "type": "string",
+      "options": [
+        "AC",
+        "A",
+        "F",
+        "B"
+      ],
+      "showOnCanvas": "listed",
+      "format": "Type {}",
+      "follows": "IDn",
+      "ansi": {
+        "follows": ""
+      }
     }
   ],
   "label": {

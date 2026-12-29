@@ -7,6 +7,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
+import { placeWireOnly, usePull } from '../../src/canvas/pull-part';
 import { SelectTool } from '../../src/canvas/tools/SelectTool';
 import type { ToolContext } from '../../src/canvas/tools/types';
 import { pinUnder, resolveDragTarget } from '../../src/canvas/wire-drag';
@@ -145,6 +146,9 @@ describe('a rail of a circuit diagram', () => {
   it.each([['not selected', []], ['selected', ['L']]])('gives a branch when %s', (_, selection) => {
     S().setSelection(selection);
     drag([300, 0], [0, 100], tagged({ 'data-element-id': 'L', 'data-bus-id': 'L' }));
+    // Let go in the open it asks what goes there; the wire alone is an answer.
+    expect(wires()).toEqual([]);
+    placeWireOnly(usePull.getState().pull!);
     expect(wires()).toEqual(['L>J1']);
     expect(S().diagram.buses![0].layout!.at).toEqual([200, 0]);
   });

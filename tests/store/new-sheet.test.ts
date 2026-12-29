@@ -24,7 +24,8 @@ describe('a new sheet', () => {
   it('fills in what is certain, in one undo step', () => {
     useHostActions.setState({ projectName: 'North pumping station' });
     st().addSheet('tabloid', 'landscape');
-    expect(st().diagram.sheets![0]).toMatchObject({ paper: 'tabloid', title: 'Single-line diagram', date: today(), scaleText: 'NTS' });
+    expect(st().diagram.sheets![0]).toMatchObject({ paper: 'tabloid', date: today(), scaleText: 'NTS' });
+    expect(st().diagram.sheets![0]).not.toHaveProperty('title');
     expect(st().diagram.meta!.titleBlock).toMatchObject({ project: 'North pumping station' });
     st().undo();
     expect(st().diagram.sheets ?? []).toEqual([]);

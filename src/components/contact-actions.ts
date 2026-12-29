@@ -7,6 +7,7 @@
 
 import type { LocaleKey } from '../i18n';
 import { contactDeviceOf, contactOptions, nextContactPins } from '../lib/contact-numbers';
+import { formOf } from '../lib/operators';
 import { isCircuitDiagram } from '../model/diagram-type';
 import type { ElementId } from '../model';
 import { useEditorStore } from '../store';
@@ -22,7 +23,7 @@ export function addContactSource(id: ElementId | undefined): { tag: string } | n
   const el = diagram.elements.find((e) => e.id === id);
   if (!el) return null;
   const device = contactDeviceOf(diagram, el);
-  return device ? { tag: device.tag } : null;
+  return device && contactOptions(device.members, device.tag).length > 0 ? { tag: device.tag } : null;
 }
 
 /**
@@ -44,4 +45,18 @@ export function addContactItems(t: T, id: ElementId | undefined): ContextMenuIte
       onSelect: () => useEditorStore.getState().armContact(id, opt.kind),
     };
   });
+}
+
+/** Takes a contact in hand: the next one of the selected device, else one that
+ *  belongs to nobody yet. */
+export function takeContact(kind = 'make-contact'): void {
+  const s = useEditorStore.getState();
+  const sole = s.selection.length === 1 ? s.selection[0] : undefined;
+  const el = sole && addContactSource(sole) ? s.diagram.elements.find((e) => e.id === sole) : undefined;
+  const device = el && contactDeviceOf(s.diagram, el);
+  if (device) {
+    // An overload relay has contacts of its own kinds.
+    const kinds = contactOptions(device.members, device.tag).map((o) => o.kind);
+    s.armContact(sole!, kinds.includes(kind) ? kind : (kinds.find((k) => formOf(k) === formOf(kind)) ?? kinds[0]));
+  } else s.setActiveTool('place', { placeKind: kind });
 }

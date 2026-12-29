@@ -4,10 +4,14 @@
  * Choosing a place and following the drawing are separate. The place is chosen
  * when the selection, the drawing or the page around it changes, and once the
  * view has come to rest; in between the bar keeps its side and moves with the drawing, so
- * nothing jumps under a pan or a zoom. It also stays put while the pointer is
+ * nothing jumps under a pan or a zoom; where that takes it over a panel it is
+ * out of sight until then. It also stays put while the pointer is
  * on it: rotating three times must not need three different targets.
  *
- * Position and orientation are written to the node, never through React.
+ * It never comes to the pointer, only the pointer to it, and right after it
+ * shows up it takes no press.
+ *
+ * The position is written to the node, never through React.
  */
 
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
@@ -16,7 +20,6 @@ import { isDragging, subscribeDragging } from '../canvas/gesture';
 import { useEditorStore } from '../store';
 import { createCoverReader, watchCanvasCover, type Cover } from './canvas-cover';
 import {
-  isUpright,
   placeContextualToolbar,
   spotRect,
   WEIGHT,
@@ -38,6 +41,10 @@ const REACH_PX = 360;
 
 /** A panel that slides or grows is followed for this long. */
 const FOLLOW_MS = 500;
+/** After it shows up or jumps the bar takes no press for this long. */
+const DEAF_MS = 300;
+/** Kept clear around the pointer. */
+const POINTER_PX = 18;
 /** Air between the bar and anything over the canvas. */
 const COVER_GAP_PX = 6;
 
@@ -51,6 +58,14 @@ const withGap = (b: ScreenBox): Obstacle => ({
   top: b.top - COVER_GAP_PX,
   bottom: b.bottom + COVER_GAP_PX,
   weight: WEIGHT.chrome,
+});
+
+const aroundPointer = (p: { x: number; y: number }): Obstacle => ({
+  left: p.x - POINTER_PX,
+  right: p.x + POINTER_PX,
+  top: p.y - POINTER_PX,
+  bottom: p.y + POINTER_PX,
+  weight: WEIGHT.pointer,
 });
 
 const meet = (a: ScreenBox, b: ScreenBox) =>
@@ -71,6 +86,23 @@ export function useToolbarPlacement(
   // Outlives a selection: it knows the page from before a dialog opened.
   const reader = useRef<ReturnType<typeof createCoverReader> | null>(null);
 
+  const last = useRef<{ target: ToolbarTarget; form: unknown } | null>(null);
+  /** Where the pointer is. */
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+
+  // Known from before there is a selection.
+  useLayoutEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      pointer.current = { x: e.clientX, y: e.clientY };
+    };
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerdown', onMove, true);
+    return () => {
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerdown', onMove, true);
+    };
+  }, []);
+
   // Before paint: a new selection never shows the bar where the last one was.
   useLayoutEffect(() => {
     const el = ref.current;
@@ -80,7 +112,17 @@ export function useToolbarPlacement(
       return;
     }
     el.style.display = 'flex';
-    spot.current = null;
+    // Turned into the line to write on by a press on it: that opens right
+    // there, under the pointer.
+    const was = last.current;
+    const turned =
+      was !== null &&
+      was.form !== form &&
+      was.target.elements === elements &&
+      was.target.wire === wire &&
+      was.target.node === node;
+    last.current = { target: { elements, wire, node }, form };
+    if (!turned) spot.current = null;
 
     const wanted: ToolbarTarget = { elements, wire, node, band };
     let raf = 0;
@@ -92,6 +134,8 @@ export function useToolbarPlacement(
     let seenArea = '';
     let model = useEditorStore.getState().internal;
     let shown: ScreenBox | null = null;
+    /** Since when it is where it is. */
+    let shownAt = 0;
     let cover: Cover[] = [];
     /** The page changed since the cover was read. */
     let coverStale = true;
@@ -156,11 +200,6 @@ export function useToolbarPlacement(
         cover = next.covers;
         watch?.track(cover);
       }
-      if (held && shown) {
-        if (looked) el.dispatchEvent(new Event(TOOLBAR_PLACED));
-        return;
-      }
-
       const area: ScreenBox = {
         left: Math.max(r.left, 0),
         right: Math.min(r.right, window.innerWidth),
@@ -168,10 +207,18 @@ export function useToolbarPlacement(
         bottom: Math.min(r.bottom, window.innerHeight),
       };
       const box = toolbarAnchor(diagram, internal, wanted, view, area);
+      if (held && shown && box && meet(box, shown)) {
+        // It lies on what it is about, which was turned or has grown.
+        held = false;
+        stale = true;
+      }
+      if (held && shown) {
+        if (looked) el.dispatchEvent(new Event(TOOLBAR_PLACED));
+        return;
+      }
       if (!box) return hide();
 
-      const [w, h] = [el.offsetWidth, el.offsetHeight];
-      const size = { long: Math.max(w, h), short: Math.min(w, h) };
+      const size = { width: el.offsetWidth, height: el.offsetHeight };
       let moved = false;
       if (stale || !spot.current) {
         stale = false;
@@ -186,7 +233,11 @@ export function useToolbarPlacement(
           box,
           size,
           area,
-          [...toolbarObstacles(diagram, internal, wanted, view, reach), ...cover.map(withGap)],
+          [
+            ...toolbarObstacles(diagram, internal, wanted, view, reach),
+            ...cover.map(withGap),
+            ...(pointer.current && !turned ? [aroundPointer(pointer.current)] : []),
+          ],
           before,
         );
         moved = before !== null && before !== spot.current;
@@ -194,9 +245,15 @@ export function useToolbarPlacement(
       const { side } = spot.current;
       if (el.dataset.side !== side) {
         el.dataset.side = side;
-        el.style.flexDirection = isUpright(side) ? 'column' : 'row';
       }
       const at = spotRect(spot.current, box, size, area);
+      // On its way with the drawing it would run over a panel or under the
+      // pointer. It comes back once the view is at rest, to a place of its own.
+      if (settleAt) {
+        if (cover.some((c) => meet(withGap(c), at))) return hide();
+        if (pointer.current && meet(aroundPointer(pointer.current), at)) return hide();
+      }
+      if (!shown || moved) shownAt = now;
       if (!shown || at.left !== shown.left || at.top !== shown.top) {
         el.style.transform = `translate3d(${Math.round(at.left)}px, ${Math.round(at.top)}px, 0)`;
       }
@@ -231,6 +288,21 @@ export function useToolbarPlacement(
     const elsewhere = (e: Event) => {
       if (!el.contains(e.target as Node)) held = false;
     };
+    let deaf = false;
+    const press = (e: PointerEvent) => {
+      deaf = performance.now() - shownAt < DEAF_MS;
+      if (deaf) swallow(e);
+    };
+    const swallow = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const click = (e: MouseEvent) => {
+      // From the keyboard there was no press.
+      if (deaf && e.detail > 0) swallow(e);
+    };
+    el.addEventListener('pointerdown', press, true);
+    el.addEventListener('click', click, true);
     el.addEventListener('pointerenter', hold);
     el.addEventListener('pointerleave', release);
     window.addEventListener('pointerdown', elsewhere, true);
@@ -247,6 +319,8 @@ export function useToolbarPlacement(
       cancelAnimationFrame(raf);
       offDrag();
       watch?.stop();
+      el.removeEventListener('pointerdown', press, true);
+      el.removeEventListener('click', click, true);
       el.removeEventListener('pointerenter', hold);
       el.removeEventListener('pointerleave', release);
       window.removeEventListener('pointerdown', elsewhere, true);

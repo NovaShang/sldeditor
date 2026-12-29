@@ -16,6 +16,7 @@ import {
   type SymbolStandard,
   type Wire,
 } from '../model';
+import { autoParamsOf, setAutoParams } from '../lib/auto-params';
 import { givenParam, type ParamHost } from '../lib/param-labels';
 import { convertPower, sameQuantity } from '../lib/power-units';
 import { useEditorStore } from '../store';
@@ -114,10 +115,14 @@ export function setParams(
       const params = { ...(o.params ?? {}) };
       let changed = false;
       let filled = false;
+      const byHand: string[] = [];
       for (const [name, value] of Object.entries(values)) {
         const from = fields.find((f) => f.name === name)?.unit;
         const to = fieldOf(t, name)?.unit;
         const next = typeof value === 'number' && from && to ? convertPower(value, from, to) : value;
+        // Whoever fills it in decides it, also with the value it has. Taking the
+        // value off an automatic one lets it be worked out again.
+        if (next !== undefined && next !== '') byHand.push(name);
         // A value that equals the library default is still a choice and is
         // stored: labels print what is in `params`.
         if (next === undefined || next === '') {
@@ -130,9 +135,11 @@ export function setParams(
         }
         changed = true;
       }
-      if (!changed) return o;
+      const auto = t.type === 'bus' ? [] : autoParamsOf(o as Element | Wire);
+      const left = auto.filter((n) => !byHand.includes(n));
+      if (!changed) return left.length < auto.length ? setAutoParams(o as Element | Wire, left) as typeof o : o;
       return {
-        ...o,
+        ...(left.length < auto.length ? setAutoParams(o as Element | Wire, left) as typeof o : o),
         params: Object.keys(params).length > 0 ? params : undefined,
         ...(t.type === 'bus' && filled ? showEditedBus(o as Bus, circuit) : {}),
       };

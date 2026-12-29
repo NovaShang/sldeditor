@@ -25,6 +25,7 @@ import { transformAttr } from './transform-attr';
 import { compensateStrokes } from '../lib/symbol-scale';
 import { uprightSymbolText } from '../lib/symbol-text';
 import { inkClass } from '../lib/colors';
+import { useLit } from './lit';
 import { alarmAttr, qualityAttr, useRuntime } from '../runtime/runtime-context';
 
 interface BBox {
@@ -113,6 +114,7 @@ export function ElementLayer() {
   // `data-quality` for the stylesheet and hides `visible: false` symbols.
   const runtime = useRuntime().props;
   const selSet = new Set(selection);
+  const lit = useLit();
 
   // Elements that have at least one terminal in the selected ConnectivityNode
   // get a halo to show "this is what the wire connects".
@@ -145,6 +147,7 @@ export function ElementLayer() {
               data-element-id={re.element.id}
               data-selected={isSelected ? 'true' : undefined}
               data-node-related={isNodeRelated ? 'true' : undefined}
+              data-lit={lit(re.element.id)}
               transform={transformAttr(place)}
               className="ole-element ole-element--unknown"
             >
@@ -178,6 +181,7 @@ export function ElementLayer() {
             data-element-id={re.element.id}
             data-selected={isSelected ? 'true' : undefined}
             data-node-related={isNodeRelated ? 'true' : undefined}
+            data-lit={lit(re.element.id)}
             data-alarm={alarmAttr(rt)}
             data-quality={qualityAttr(rt)}
             transform={transformAttr(place)}

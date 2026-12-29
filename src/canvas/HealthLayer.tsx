@@ -16,7 +16,10 @@ import { useRef } from 'react';
 import { useEditorStore } from '../store';
 import { usePanels } from '../hooks/use-panels';
 import { useHostActions } from '../hooks/use-host-actions';
-import { useT } from '../i18n';
+import { useLocale, useT } from '../i18n';
+import { numberText } from '../i18n/number';
+import { problemText } from '../components/handin/items';
+import { useOpenList } from '../health/problems';
 import { useHealthPace, useTimelyHealth } from '../health/pace';
 import { formatLoad, issueText, markerPoint, targetBox } from '../health/present';
 import { placeBusNames } from '../lib/circuit-marks';
@@ -42,24 +45,40 @@ export function HealthLayer() {
   const marking = usePanels((s) => s.healthMarkers);
   const withFigures = usePanels((s) => s.healthFigures);
   const readOnly = useEditorStore((s) => s.readOnly);
+  const diagram = useEditorStore((s) => s.diagram);
   const internal = useEditorStore((s) => s.internal);
   useHealthPace();
   const report = useTimelyHealth();
+  const problems = useOpenList();
   const panelOpen = usePanels((s) => s.healthOpen);
   const focus = usePanels((s) => s.healthFocus);
   const labelMode = useEditorStore((s) => s.diagram.meta?.labelMode ?? 'all');
   const labelFs = useEditorStore((s) => resolveLabelFontSize(s.diagram.meta?.labelFontSize));
   const t = useT();
+  const locale = useLocale((s) => s.locale);
   if (!(marking || withFigures) || readOnly || !report.hasModel) return null;
 
-  const markers: { key: string; at: [number, number]; severity: string; issue: HealthIssue; title: string }[] = [];
+  /** `issue`: of the drawing check. */
+  const markers: { key: string; id: string; target: string; at: [number, number]; severity: string; issue?: HealthIssue; title: string }[] = [];
+  const numbers = (n: number, digits?: number) => numberText(n, locale, digits);
+  for (const p of marking ? problems : []) {
+    if (p.sort === 'issue') continue;
+    const title = problemText(p, diagram, internal, t, numbers);
+    for (const target of p.ids.slice(0, 24)) {
+      const at = markers.length < MAX_MARKERS && markerPoint(internal, target);
+      if (at) markers.push({ key: `${p.id}|${target}`, id: p.id, target, at, severity: 'warning', title });
+    }
+  }
+  const there = new Set(problems.map((p) => p.id));
   for (const issue of marking ? report.issues : []) {
+    // The same fault by another rule has its mark.
+    if (issue.severity !== 'info' && !there.has(issue.id)) continue;
     if (issue.dismissed || (issue.severity === 'info' && !panelOpen)) continue;
     const title = issueText(t, internal, issue);
     for (const target of issue.targets.slice(0, 24)) {
       if (markers.length >= MAX_MARKERS) break;
       const at = issue.wire?.at ?? markerPoint(internal, target);
-      if (at) markers.push({ key: `${issue.id}|${target}`, at, severity: issue.severity, issue, title });
+      if (at) markers.push({ key: `${issue.id}|${target}`, id: issue.id, target, at, severity: issue.severity, issue, title });
     }
   }
 
@@ -103,22 +122,23 @@ export function HealthLayer() {
     return [{ key: l.targetId, at, anchor: (blocked ? 'start' : 'end') as 'start' | 'end', text, over }];
   });
 
-  const focused: HealthIssue | undefined = focus ? report.issues.find((i) => i.id === focus) : undefined;
-  const rings = (focused?.targets ?? []).slice(0, 24).flatMap((id) => {
+  const focused = !focus ? undefined : (report.issues.find((i) => i.id === focus)?.targets ?? problems.find((p) => p.id === focus)?.ids);
+  const rings = (focused ?? []).slice(0, 24).flatMap((id) => {
     const b = targetBox(internal, id);
     if (!b) return [];
     const pad = 6;
     return [{ key: id, x: b.minX - pad, y: b.minY - pad, w: b.maxX - b.minX + pad * 2, h: b.maxY - b.minY + pad * 2 }];
   });
 
-  const open = ({ id: issueId, code, wire }: HealthIssue, target: string) => {
+  const open = ({ id: issueId, target, issue }: (typeof markers)[number]) => {
+    const wire = issue?.wire;
     const st = useEditorStore.getState();
     if (wire) st.setSelectedWire(wire.id);
     else if (st.internal.elements.has(target) || st.internal.buses.has(target) || st.internal.junctions.has(target)) {
       st.setSelection([target]);
     }
     usePanels.getState().setHealthOpen(true, issueId);
-    useHostActions.getState().onHealthEvent?.({ type: 'open', issueId, code });
+    if (issue) useHostActions.getState().onHealthEvent?.({ type: 'open', issueId, code: issue.code });
   };
 
   return (
@@ -156,17 +176,17 @@ export function HealthLayer() {
           key={m.key}
           className={m.severity === 'info' ? 'ole-health-marker ole-health-note' : 'ole-health-marker'}
           data-severity={m.severity}
-          {...(m.issue.wire ? { 'data-on-wire': '' } : { 'data-follows': m.key.split('|')[1] })}
+          {...(m.issue?.wire ? { 'data-on-wire': '' } : { 'data-follows': m.target })}
           transform={`translate(${m.at[0]} ${m.at[1]})`}
           onPointerDown={(e) => {
             // A finger may only be starting to move the view here.
             finger.current = e.pointerType === 'touch';
             if (e.button !== 0 || finger.current) return;
             e.stopPropagation();
-            open(m.issue, m.key.split('|')[1]);
+            open(m);
           }}
           onClick={() => {
-            if (finger.current) open(m.issue, m.key.split('|')[1]);
+            if (finger.current) open(m);
           }}
         >
           <title>{m.title}</title>

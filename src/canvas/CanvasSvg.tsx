@@ -17,19 +17,16 @@ import { isCoarsePointer } from '../hooks/use-media-query';
 import { useRefitOnRotate } from './useRefitOnRotate';
 import { getViewportApi, setViewportApi } from './viewport-bus';
 import { dropElement } from './drop-on-bus';
-import { AnnotationLayer } from './AnnotationLayer';
-import { FreeAnnotationLayer } from './FreeAnnotationLayer';
 import { AnnotationDraftPreview } from './AnnotationDraftPreview';
 import { AnnotationHandles } from './AnnotationHandles';
 import { BusHandles, RailGrips } from './BusHandles';
 import { WireEndHandles, WireHandles } from './WireHandles';
-import { BusLayer } from './BusLayer';
 import { BusbarPreview } from './BusbarPreview';
 import { CircuitBand } from './CircuitBand';
-import { CircuitPreview } from './CircuitPreview';
-import { JunctionLayer } from './JunctionLayer';
-import { BusNameLayer, PinLabelLayer, SolderDotLayer } from './CircuitMarksLayer';
-import { ElementLayer } from './ElementLayer';
+import { ContactHighlight } from './ContactHighlight';
+import { DrawnLayers, FixPreviewed } from './DrawnLayers';
+import { HighlightTags } from './HighlightLayer';
+import { PartPreview } from './PartPreview';
 import { MarkLayer } from './MarkLayer';
 import { MarqueeOverlay } from './MarqueeOverlay';
 import { PlaceGhost } from './PlaceGhost';
@@ -38,13 +35,11 @@ import { JoinLayer } from './JoinLayer';
 import { FlashLayer } from './FlashLayer';
 import { GuideLayer } from './GuideLayer';
 import { SelectionOverlay } from './SelectionOverlay';
-import { SheetLayer } from './SheetLayer';
 import { cancelGesture, isDragging, TOUCH_SLOP_PX } from './gesture';
-import { hitSheet } from './sheet-hit';
+import { aimSettings, hitSheet } from './sheet-hit';
 import { ElementScaleHandles } from './ElementScaleHandles';
 import { HealthLayer } from './HealthLayer';
 import { TerminalLayer } from './TerminalLayer';
-import { WireLayer } from './WireLayer';
 import { JunctionPreview } from './JunctionPreview';
 import { TargetWires } from './TargetWires';
 import { WirePreview } from './WirePreview';
@@ -54,10 +49,15 @@ import { menuItems } from './menu-items';
 import { selectionBounds } from './zoom';
 import { exitDrawingState } from './useKeyboardShortcuts';
 import { useHoverHighlight } from './useHoverHighlight';
+import { useSecondPress } from './second-press';
+import { useNoStrayClick } from './stray-click';
 import { useTools } from './useTools';
 import { useViewport } from './useViewport';
 import { FULL_SIZE } from './full-size';
 import { isInTextEntry } from '../lib/text-entry';
+import { useFixPreview } from '../store/fix-preview';
+import { usePickUpstream } from '../store/pick-upstream';
+import { SheetCaptions } from './SheetCaptions';
 
 const DRAWING_TOOLS: ReadonlySet<ToolId> = new Set(['wire', 'busbar', 'junction', 'place']);
 
@@ -96,6 +96,8 @@ export function CanvasSvg() {
   const paperGridRef = useRef<SVGPatternElement | null>(null);
   const viewport = useViewport(hostRef, groupRef, START_VIEW);
   useTools(hostRef, viewport);
+  useSecondPress(hostRef);
+  useNoStrayClick(hostRef);
   useHoverHighlight(hostRef);
   useRefitOnRotate(hostRef, viewport);
   useEffect(() => {
@@ -126,6 +128,7 @@ export function CanvasSvg() {
     return viewport.subscribe(sync);
   }, [viewport]);
   const contextMenu = useContextMenu();
+  const previewing = useFixPreview((s) => s.preview && (s.preview.look ?? 'fix'));
 
   // Open the contextual menu at a screen point, hit-testing the given target
   // so the menu's selection-aware items (cut/copy/rotate/etc.) reflect what
@@ -135,6 +138,7 @@ export function CanvasSvg() {
       const target = throughGrip(pressed);
       const store = useEditorStore.getState();
       if (store.readOnly) return; // view-only: no right-click / long-press menu
+      if (usePickUpstream.getState().picking) return usePickUpstream.getState().setPicking(false);
       const tool = store.activeTool;
       if (tool === 'place' ? store.placeKind : tool !== 'select' && tool !== 'pan') {
         exitDrawingState();
@@ -165,7 +169,10 @@ export function CanvasSvg() {
           // Right-click on a sheet's border / title block: select the sheet
           // so the menu's Delete removes it, same as the Delete key.
           const sheetId = hitSheet(target);
-          if (sheetId && store.selectedSheet !== sheetId) store.setSelectedSheet(sheetId);
+          if (sheetId && store.selectedSheet !== sheetId) {
+            aimSettings(target);
+            store.setSelectedSheet(sheetId);
+          }
         }
       }
 
@@ -291,10 +298,12 @@ export function CanvasSvg() {
     <div
       ref={hostRef}
       className="ole-canvas-root absolute inset-0 overflow-hidden"
+      data-fix-preview={previewing ?? undefined}
       onDragOver={onDragOver}
       onDrop={onDrop}
       onContextMenu={onContextMenu}
     >
+      <ContactHighlight />
       <svg
         className="ole-canvas-svg block h-full w-full"
         xmlns="http://www.w3.org/2000/svg"
@@ -318,16 +327,9 @@ export function CanvasSvg() {
         </defs>
         <rect width="100%" height="100%" fill="url(#ole-grid-dots)" />
         <g ref={groupRef} className="ole-viewport">
-          <SheetLayer />
-          <BusLayer />
-          <WireLayer />
-          <JunctionLayer />
-          <SolderDotLayer />
-          <ElementLayer />
-          <AnnotationLayer />
-          <PinLabelLayer />
-          <BusNameLayer />
-          <FreeAnnotationLayer />
+          <FixPreviewed>
+            <DrawnLayers />
+          </FixPreviewed>
           <CircuitBand />
           <MarkLayer />
           <SelectionOverlay />
@@ -343,7 +345,7 @@ export function CanvasSvg() {
           <WirePreview />
           <JunctionPreview />
           <BusbarPreview />
-          <CircuitPreview />
+          <PartPreview />
           <AnnotationDraftPreview />
           <PlaceGhost />
           <InsertPreview />
@@ -353,6 +355,10 @@ export function CanvasSvg() {
           <MarqueeOverlay />
         </g>
       </svg>
+      <SheetCaptions viewport={viewport} />
+      <FixPreviewed>
+        <HighlightTags viewport={viewport} />
+      </FixPreviewed>
     </div>
   );
 }

@@ -6,7 +6,7 @@
  * Pure geometry in screen px.
  */
 
-import { isUpright, type ScreenBox, type ToolbarSide } from './contextual-toolbar-place';
+import type { ScreenBox, ToolbarSide } from './contextual-toolbar-place';
 
 const GAP_PX = 6;
 const EDGE_PX = 8;
@@ -67,13 +67,13 @@ export function placePalette(
     bestFar = far;
   };
 
-  // The side the toolbar took first. An upright bar has the drawing's wires
-  // at its other side, so that one comes last.
-  const upright = isUpright(away);
+  // The side the toolbar took first. Beside the selection the bar has it at
+  // its other end, so that side comes last.
+  const beside = away === 'left' || away === 'right';
   const opposite = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[away];
   for (const side of ['top', 'bottom', 'left', 'right'] as const) {
-    const extra = side === away ? 0 : side === opposite && upright ? 3 * PER_SIDE : PER_SIDE;
-    if (isUpright(side)) {
+    const extra = side === away ? 0 : side === opposite && beside ? 3 * PER_SIDE : PER_SIDE;
+    if (side === 'left' || side === 'right') {
       const x = side === 'left' ? bar.left - GAP_PX - w : bar.right + GAP_PX;
       consider(x, Math.max(lo.y, Math.min(hi.y, cy - h / 2)), extra);
       for (let y = lo.y; y <= hi.y; y += STEP_PX) consider(x, y, extra);

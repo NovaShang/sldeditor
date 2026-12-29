@@ -9,15 +9,17 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ContextMenuHost } from '../../src/components/ContextMenu';
+import { Feeder } from '../../src/components/feeder/Feeder';
 import { FloatingToolbar } from '../../src/components/FloatingToolbar';
 import { LibraryPopover } from '../../src/components/LibraryPopover';
 import { RightPanel } from '../../src/components/RightPanel';
-import { ViewToolbar } from '../../src/components/ViewToolbar';
+import { TopBars } from '../../src/components/nav/TopBars';
 import { useHostActions } from '../../src/hooks/use-host-actions';
 import { usePanels } from '../../src/hooks/use-panels';
 import { TierContext } from '../../src/hooks/editor-tier';
 import { useLocale } from '../../src/i18n';
 import { useEditorStore } from '../../src/store';
+import { useCardOverride } from '../../src/store/card-override';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 Element.prototype.scrollIntoView = () => {};
@@ -36,8 +38,9 @@ function mount(coarse = true) {
     root.render(
       <TierContext.Provider value="mini">
         <ContextMenuHost>
+          <Feeder />
           <FloatingToolbar />
-          <ViewToolbar />
+          <TopBars />
           <LibraryPopover />
           <RightPanel />
         </ContextMenuHost>
@@ -63,7 +66,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
-  act(() => usePanels.setState({ settingsOpen: false, healthOpen: false }));
+  act(() => usePanels.setState({ healthOpen: false }));
   host.remove();
 });
 
@@ -125,7 +128,7 @@ describe('phone toolbar', () => {
     for (const a of ['Duplicate', 'Rotate 90°', 'Delete', 'More', 'Undo']) expect(btn(a)).toBeDefined();
   });
 
-  it.each(['circuit', 'wire', 'busbar', 'junction', 'text', 'rect', 'enclosure', 'ellipse', 'line', 'table'] as const)(
+  it.each(['wire', 'busbar', 'junction', 'text', 'rect', 'enclosure', 'ellipse', 'line', 'table'] as const)(
     '%s says what is in hand and how to put it down',
     (tool) => {
       mount();
@@ -136,6 +139,18 @@ describe('phone toolbar', () => {
       expect(host.querySelector('.ole-params')).toBeNull();
     },
   );
+
+  it('circuit asks what to connect in the place of the toolbar, and its cross puts it down', () => {
+    mount();
+    act(() => S().setDiagram({ version: '1', elements: [], buses: [{ id: 'B', params: { Un: 0.4 }, layout: { at: [200, 200], span: 300 } }] }));
+    cell('Circuit');
+    expect(host.querySelector('.ole-add.ole-f [role=listbox]')).not.toBeNull();
+    expect(host.querySelector('.ole-tbar')).toBeNull();
+    click('Close');
+    expect(S().activeTool).not.toBe('circuit');
+    expect(host.querySelector('.ole-add')).toBeNull();
+    expect(host.querySelector('.ole-tbar')).not.toBeNull();
+  });
 
   it('Notes opens its group', () => {
     mount();
@@ -172,28 +187,28 @@ describe('phone toolbar', () => {
 });
 
 describe('phone view menu', () => {
-  const menu = () => host.querySelector('.ole-eye');
+  const menu = () => host.querySelector('.ole-menu');
+  const open = () => act(() => host.querySelector<HTMLElement>('[data-view-menu]')!.click());
 
-  it('has the views, the settings and what the host adds', () => {
+  it('has the views, the checks and what the host adds', () => {
     let ran = 0;
     act(() => useHostActions.setState({ menuItems: [{ id: 'help', label: 'Help me', onSelect: () => ran++ }] as never }));
     mount();
-    act(() => host.querySelector<HTMLElement>('[data-view-menu]')!.click());
-    expect(menu()!.textContent).toContain('Symbol standard');
+    open();
+    expect([...menu()!.querySelectorAll('.it')].map((i) => i.textContent)).toEqual(['Drawing', 'Circuits', 'Checks', 'Help me']);
     act(() => [...menu()!.querySelectorAll('button')].find((b) => b.textContent === 'Help me')!.click());
     expect(ran).toBe(1);
     expect(menu()).toBeNull();
+    open();
+    act(() => [...menu()!.querySelectorAll('button')].find((b) => b.textContent === 'Checks')!.click());
+    expect(usePanels.getState().healthOpen).toBe(true);
     act(() => useHostActions.setState({ menuItems: [] }));
   });
 
-  it('a host opens it, and the checks take its place', () => {
+  it('the settings are beside it, over the drawing', () => {
     mount();
-    act(() => usePanels.getState().setSettingsOpen(true));
-    expect(menu()).not.toBeNull();
-    act(() => usePanels.getState().setHealthOpen(true));
-    expect(menu()).toBeNull();
-    act(() => usePanels.getState().setSettingsOpen(true));
-    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
-    expect(usePanels.getState().settingsOpen).toBe(false);
+    click('Settings');
+    expect(host.querySelector('.ole-set')!.textContent).toContain('Symbol standard');
+    act(() => useCardOverride.getState().close());
   });
 });

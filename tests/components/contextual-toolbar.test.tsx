@@ -63,7 +63,7 @@ const wire = (id: string) => act(() => S().setSelectedWire(id));
 describe('ContextualToolbar', () => {
   it('has four buttons, and the rest behind the last one', () => {
     select('QF1');
-    expect(labels()).toEqual(['Duplicate', 'Rotate 90°', 'Delete', 'More']);
+    expect(labels()).toEqual(['Duplicate circuit breaker QF1', 'Rotate circuit breaker QF1 by 90°', 'Delete circuit breaker QF1', 'More']);
     click('More');
     const more = host.querySelector('[role="menu"]')!.textContent!;
     for (const name of ['Cut', 'Copy', 'Change type', 'Mirror']) expect(more).toContain(name);
@@ -84,14 +84,27 @@ describe('ContextualToolbar', () => {
     });
     act(() => host.querySelector<HTMLElement>('.ole-say button')!.click());
     expect(asked).toEqual(['make it 25 A']);
-    expect(labels()).toContain('Delete');
+    expect(labels()).toContain('Delete circuit breaker QF1');
     act(() => useHostActions.setState({ onAskAi: null }));
     expect(bar().textContent).not.toContain('Ask AI');
   });
 
   it('turns and copies no joint', () => {
     select('J1');
-    expect(labels()).toEqual(['Delete', 'More']);
+    expect(labels()).toEqual(['Delete junction', 'More']);
+  });
+
+  it('says what a button acts on', () => {
+    const del = () => labels().find((l) => l!.includes('Delete') || l!.includes('删除'));
+    select('QF1', 'QF2', 'J1');
+    expect(del()).toBe('Delete 3 components');
+    wire('w1');
+    expect(del()).toBe('Delete wire');
+    act(() => useLocale.getState().setLocale('zh'));
+    select('QF1');
+    expect(del()).toBe('删除断路器 QF1');
+    select('QF1', 'QF2');
+    expect(del()).toBe('删除 2 个元件');
   });
 
   it('paints the selection and closes; one undo takes it back', () => {

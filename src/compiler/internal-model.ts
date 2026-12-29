@@ -4,6 +4,7 @@
  */
 
 import type {
+  Annotation,
   Bus,
   BusId,
   DiagramType,
@@ -15,6 +16,7 @@ import type {
   NodeId,
   Orientation,
   Placement,
+  Sheet,
   TerminalRef,
   TerminalRole,
   WireEnd,
@@ -164,6 +166,9 @@ export interface InternalModel {
    * having to pass the type along.
    */
   diagramType: DiagramType;
+  /** Set when the document prints its contact index (`meta.contactIndex`),
+   *  with what the exporters need to place it. */
+  contactIndex?: { sheets?: readonly Sheet[]; annotations?: readonly Annotation[] };
 }
 
 export function emptyInternalModel(): InternalModel {

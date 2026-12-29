@@ -125,7 +125,7 @@ export interface LibraryParamField {
    *    ever turned into the other. The panel offers those of the drawing's own
    *    standard plus any that has a value, and a value prints the same on both.
    */
-  ansi?: Partial<Pick<LibraryParamField, 'format' | 'autoUnit'>>;
+  ansi?: Partial<Pick<LibraryParamField, 'format' | 'autoUnit' | 'follows'>>;
   standard?: SymbolStandard;
   /** A conductor's cross-section, as text that says its own unit; a number
    *  without one is in mm² on an IEC drawing, AWG or kcmil on an ANSI one. */
@@ -136,6 +136,10 @@ export interface LibraryParamField {
   /** Name of the param this one is printed in front of, as one marking: trip
    *  curve `C` with `In` 16 reads "C16". Alone, it prints as it is. */
   prefixes?: string;
+  /** Name of the param this one is printed behind, in the same line: type `A`
+   *  of a residual current of 30 mA reads "30mA A". Alone, or where this is
+   *  empty, it prints in a line of its own, by its `format`. */
+  follows?: string;
 }
 
 /**

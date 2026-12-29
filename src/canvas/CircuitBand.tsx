@@ -1,7 +1,8 @@
 /** A whole circuit selected: one band around it, from the busbar down, instead
- *  of a frame around each device. */
+ *  of a frame around each device. One part of it selected: that has the frame,
+ *  and the circuit is only tinted. */
 
-import { useSelectedCircuit } from '../components/shell/CircuitCard';
+import { useCircuitInHand } from '../components/shell/circuit-in-hand';
 import { targetBox } from '../health/present';
 import { elementLabelBoxes } from '../lib/element-labels';
 import { useEditorStore } from '../store';
@@ -9,7 +10,7 @@ import { useEditorStore } from '../store';
 const AIR = 6;
 
 export function CircuitBand() {
-  const circuit = useSelectedCircuit()?.circuit;
+  const { circuit, part } = useCircuitInHand() ?? {};
   const internal = useEditorStore((s) => s.internal);
   const diagram = useEditorStore((s) => s.diagram);
   if (!circuit) return null;
@@ -32,8 +33,8 @@ export function CircuitBand() {
   const [x2, y2] = [2, 3].map((k) => Math.max(...boxes.map((b) => b[k])));
   return (
     <rect
-      className="ole-circuit-band"
-      data-follows={circuit.ids[0]}
+      className={part ? 'ole-circuit-tint' : 'ole-circuit-band'}
+      data-follows={part ? undefined : circuit.ids[0]}
       x={x}
       y={y}
       width={x2 - x}

@@ -5,9 +5,13 @@
  * stays where it is.
  */
 
-import { targetBox } from '../health/present';
+import type { AnnBBox } from '../lib/annotation-geom';
+import { boxOf, noteBox } from './lit';
 import { scanCanvasCover } from '../components/canvas-cover';
+import { resolveLabelFontSize } from '../lib/element-labels';
+import { usePanels } from '../hooks/use-panels';
 import { useEditorStore } from '../store';
+import { annotationBBox } from '../lib/annotation-geom';
 import { visibleArea } from './fit-to-content';
 import { getViewportApi } from './viewport-bus';
 
@@ -75,16 +79,96 @@ export function freeOf(area: Box, covers: readonly Box[]): Box {
     }, area);
 }
 
-/** Bring these into view, together. */
-export function reveal(ids: readonly string[]): void {
+/** All of these together; wires as well. */
+function boxOfAll(ids: readonly string[]): AnnBBox | null {
   const { internal } = useEditorStore.getState();
-  const boxes = ids.flatMap((id) => targetBox(internal, id) ?? []);
-  if (!boxes.length) return;
-  revealBox({
+  const boxes = ids.flatMap((id) => boxOf(internal, id) ?? []);
+  if (!boxes.length) return null;
+  return {
     minX: Math.min(...boxes.map((b) => b.minX)),
     minY: Math.min(...boxes.map((b) => b.minY)),
     maxX: Math.max(...boxes.map((b) => b.maxX)),
     maxY: Math.max(...boxes.map((b) => b.maxY)),
+  };
+}
+
+/** Bring these into view, together. */
+export function reveal(ids: readonly string[]): void {
+  const box = boxOfAll(ids);
+  if (box) revealBox(box);
+}
+
+/** From this height on, px, the names beside a symbol are read easily. */
+const READABLE_PX = 11;
+
+/** Bring these into view and close enough to read what is printed there. With
+ *  the table open their row is marked as well (`TableView`). */
+export function showOnDrawing(ids: readonly string[]): void {
+  const { mainView, tableGoal } = usePanels.getState();
+  if (mainView === 'table' && ids[0]) usePanels.setState({ tableGoal: { id: ids[0], key: (tableGoal?.key ?? 0) + 1 } });
+  const { internal, diagram } = useEditorStore.getState();
+  const box = ids.map((id) => boxOf(internal, id)).find((b) => b !== null);
+  if (box) {
+    comeCloser(box);
+    return reveal(ids);
+  }
+  const note = noteBox(diagram, ids[0]);
+  if (!note) return;
+  comeCloser(note);
+  revealBox(note);
+}
+
+/** So close that what is printed there can be read, but no closer than the
+ *  height in `room`, px, takes all of it. */
+export function comeCloser(box: AnnBBox, room = Infinity): void {
+  const api = getViewportApi();
+  if (!api) return;
+  const { tx, ty, scale } = api.getViewport();
+  const want = READABLE_PX / resolveLabelFontSize(useEditorStore.getState().diagram.meta?.labelFontSize);
+  const closer = Math.min(want, room / Math.max(1, box.maxY - box.minY)) / scale;
+  if (closer <= 1.05) return;
+  // Around itself, so that the slide starts from where it was seen.
+  const [x, y] = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2];
+  api.setViewport({ scale: scale * closer, tx: tx + x * scale * (1 - closer), ty: ty + y * scale * (1 - closer) });
+}
+
+/** The height that is free of panels, px, less the air at both ends. */
+export function freeHeight(except: Element | null = null): number {
+  const root = document.querySelector('.ole-canvas-root');
+  if (!root) return Infinity;
+  const { left, top, right, bottom } = root.getBoundingClientRect();
+  const free = freeOf({ left, top, right, bottom }, scanCanvasCover(root, except).covers);
+  return Math.max(60, free.bottom - free.top - 2 * AIR_PX);
+}
+
+/** Bring all of these into view together, notes and frames as well. A view that
+ *  has them all stays, and none is made larger than it was. */
+export function showAll(ids: readonly string[]): void {
+  const { internal, diagram } = useEditorStore.getState();
+  const notes = new Map((diagram.annotations ?? []).map((a) => [a.id, a]));
+  const boxes = ids.flatMap((id) => {
+    const note = notes.get(id);
+    return (note ? annotationBBox(note) : boxOf(internal, id)) ?? [];
+  });
+  const api = getViewportApi();
+  const root = document.querySelector('.ole-canvas-root')?.getBoundingClientRect();
+  if (!boxes.length || !api || !root) return;
+  if (boxes.length === 1 && !notes.has(ids[0])) return showOnDrawing(ids);
+  const [x, y] = [Math.min(...boxes.map((b) => b.minX)), Math.min(...boxes.map((b) => b.minY))];
+  const [x1, y1] = [Math.max(...boxes.map((b) => b.maxX)), Math.max(...boxes.map((b) => b.maxY))];
+  const { left, top, right, bottom } = root;
+  const canvas = document.querySelector('.ole-canvas-root')!;
+  const free = freeOf({ left, top, right, bottom }, scanCanvasCover(canvas, null).covers);
+  const { tx, ty, scale } = api.getViewport();
+  const px = (v: number, o: number, t: number) => o + t + v * scale;
+  if (px(x, left, tx) >= free.left && px(x1, left, tx) <= free.right && px(y, top, ty) >= free.top && px(y1, top, ty) <= free.bottom) return;
+  const [w, h] = [free.right - free.left - 2 * AIR_PX, free.bottom - free.top - 2 * AIR_PX];
+  if (w <= 0 || h <= 0) return;
+  const k = Math.min(scale, w / Math.max(1, x1 - x), h / Math.max(1, y1 - y));
+  api.setViewport({
+    scale: k,
+    tx: (free.left + free.right) / 2 - left - (k * (x + x1)) / 2,
+    ty: (free.top + free.bottom) / 2 - top - (k * (y + y1)) / 2,
   });
 }
 
@@ -128,11 +212,23 @@ export function revealBox(
   );
 }
 
+/** All of it where it can be read whole; else its first, near enough. */
+function revealToRead(ids: readonly string[]): void {
+  const box = boxOfAll(ids);
+  if (!box) return;
+  const least = (0.8 * READABLE_PX) / resolveLabelFontSize(useEditorStore.getState().diagram.meta?.labelFontSize);
+  const whole = freeHeight() / Math.max(1, box.maxY - box.minY) >= least;
+  const shown = whole ? ids : ids.slice(0, 1);
+  comeCloser(whole ? box : boxOfAll(shown)!, whole ? freeHeight() : Infinity);
+  reveal(shown);
+}
+
 /** Once what the selection opens (the property panel) is on the page. */
-export function revealSoon(ids: readonly string[], opts: { flash?: boolean } = {}): void {
+export function revealSoon(ids: readonly string[], opts: { flash?: boolean; readable?: boolean } = {}): void {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      reveal(ids);
+      if (opts.readable) revealToRead(ids);
+      else reveal(ids);
       if (opts.flash) flash(ids);
     }),
   );

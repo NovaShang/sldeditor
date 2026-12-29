@@ -55,7 +55,7 @@ export function showHealthNow(): void {
 export function useTimelyHealth(): HealthReport {
   const report = useHealth();
   const shown = useShown((s) => s.ids);
-  const open = usePanels((s) => s.healthOpen);
+  const open = usePanels((s) => s.healthOpen && s.checksPage === 'problems');
   return useMemo(() => {
     if (open || report.issues.every((i) => !canWait(i) || shown.has(i.id))) return report;
     return { ...report, issues: report.issues.filter((i) => !canWait(i) || shown.has(i.id)) };
@@ -70,7 +70,7 @@ export function useHealthPace(): void {
   const drawing = useEditorStore(
     (s) => (s.activeTool !== 'select' && s.activeTool !== 'pan' && !(s.activeTool === 'place' && !s.placeKind)) || !!s.editingElement || !!s.editingAnnotation,
   );
-  const open = usePanels((s) => s.healthOpen);
+  const open = usePanels((s) => s.healthOpen && s.checksPage === 'problems');
   const known = useRef<object | null>(null);
 
   // Put right, it starts anew: the next device of that name is a new one.

@@ -25,6 +25,8 @@ const T: Record<string, { d: string; more?: ReactNode }> = {
     d: 'M6 9.500V16M10 9.500V16M14 9.500V16',
     more: <rect x="3" y="5.5" width="14" height="3" fill="currentColor" stroke="none" rx=".5" />,
   },
+  contact: { d: 'M10 3v4M10 17v-4.500L6.500 6.500' },
+  coil: { d: 'M10 3v4M10 13v4M5 7h10v6H5z' },
   rail: { d: 'M3 7h14M3 13h14' },
   junction: { d: 'M3.500 10h13M10 10v6.500', more: <circle cx="10" cy="10" r="2" fill="currentColor" /> },
   place: { d: 'M4 4h4.500v4.500H4zM11.500 4H16v4.500h-4.500zM4 11.500h4.500V16H4zM13.750 11.250v5M11.250 13.750h5' },
@@ -62,6 +64,7 @@ export function Ti({ name, className = '' }: { name: string; className?: string 
 }
 
 const S = {
+  go: 'M6.500 11.500l5.500-5.500M7.200 6h4.800v4.800',
   chat: 'M3 4h12v8H8.500L5 15v-3H3z',
   copy: 'M6.500 6.500h8v8h-8zM11.500 6.500v-3h-8v8h3',
   rotate: 'M14.500 9a5.500 5.500 0 1 1-1.700-4M14.500 2.500v3.200h-3.200',
@@ -70,6 +73,8 @@ const S = {
   bin: 'M3 5h12M7 5V3h4v2M5 5l.7 10h6.6L13 5',
   close: 'M4.500 4.500l9 9M13.500 4.500l-9 9',
   search: 'M8 3.500a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9M11.500 11.500L15 15',
+  sliders: 'M2.500 5.500h6M12.500 5.500h3M2.500 12.500h3M9.500 12.500h6M10.500 3.500a2 2 0 1 1 0 4 2 2 0 0 1 0-4M7.500 10.500a2 2 0 1 1 0 4 2 2 0 0 1 0-4',
+  plus: 'M9 3.500v11M3.500 9h11',
   eye: 'M1.500 9S4 4 9 4s7.500 5 7.500 5-2.500 5-7.500 5S1.500 9 1.500 9zM9 6.800a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400',
   up: 'M9 15V3M4 8l5-5 5 5',
   spline: 'M3.500 14.500v-4h11v-7',

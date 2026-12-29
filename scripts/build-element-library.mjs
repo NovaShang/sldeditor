@@ -139,6 +139,9 @@ const TRIP_CURVE = {
  * which of `ansi` and `standard` a rating takes.
  */
 const R = {
+  // IEC 60755: what kinds of residual current it sees. "30mA A" on an IEC
+  // drawing; UL knows no such types.
+  rcdType: { name: 'rcdType', label: '漏电类型', type: 'string', options: ['AC', 'A', 'F', 'B'], showOnCanvas: 'listed', format: 'Type {}', follows: 'IDn', ansi: { follows: '' } },
   In: { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: 'listed' },
   // Motors: the full-load current of the NEC tables and the nameplate.
   InMotor: { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: 'listed', ansi: { format: '{} FLA' } },
@@ -150,6 +153,14 @@ const R = {
   Un: { name: 'Un', label: '额定电压', type: 'number', unit: 'kV', showOnCanvas: 'listed', ansi: { autoUnit: true } },
   cosphi: { name: 'cosphi', label: '功率因数', type: 'number', showOnCanvas: 'listed', format: 'cosφ={}', ansi: { format: '{}PF' } },
   poles: { name: 'poles', label: '极数', type: 'number', unit: 'P', showOnCanvas: 'listed' },
+  // Which phase a single-phase circuit is on: L1, L2, L3, or as the busbar names
+  // them. The circuit's protective device has it.
+  phase: { name: 'phase', label: '相', type: 'string', showOnCanvas: 'listed' },
+  // Share of the connected load that runs at the same time; absent: all of it.
+  demand: { name: 'demand', label: '同时系数', type: 'number', showOnCanvas: 'listed', format: 'Ks={}', ansi: { format: 'DF={}' } },
+  // Share of its rated power a load takes; absent: all of it. Multiplies with
+  // that of the busbar, for what is added up above the circuit.
+  loadDemand: { name: 'demand', label: '需要系数', type: 'number', showOnCanvas: 'listed', format: 'Kd={}', ansi: { format: 'DF={}' } },
   ratio: { name: 'ratio', label: '变比', type: 'string', showOnCanvas: 'listed' },
   // IEC 60909-0: S"k and I"k.
   Sk: { name: 'Sk', label: '短路容量', type: 'number', unit: 'MVA', oneUnit: true, showOnCanvas: 'listed', format: 'Sk={}', ansi: { format: '{}sc' } },
@@ -180,6 +191,9 @@ const R = {
   nemaSize: { name: 'nemaSize', label: 'NEMA 规格', type: 'string', showOnCanvas: 'listed', standard: 'ansi', format: 'Size {}' },
   // Uc of a coil: IEC 60947-4-1, rated control circuit voltage.
   Uc: { name: 'Uc', label: '线圈电压', type: 'string', showOnCanvas: 'listed' },
+  // What the device has besides its coil: "2NO+2NC", and by what name it is bought.
+  model: { name: 'model', label: '型号', type: 'string' },
+  contacts: { name: 'contacts', label: '辅助触点', type: 'string' },
   Ir: { name: 'Ir', label: '整定电流', type: 'string', unit: 'A', showOnCanvas: 'listed' },
 };
 
@@ -229,7 +243,7 @@ const MANIFEST = [
     stretchable: { axis: 'x', minLength: 20, naturalSpan: 80 },
     params: [
       { name: 'Un', label: '额定电压', type: 'number', unit: 'kV', showOnCanvas: true, ansi: { autoUnit: true } },
-      R.In, R.Icw, R.SCCR,
+      R.In, R.Icw, R.SCCR, R.demand,
     ],
     label: { x: 0, y: -6, anchor: 'middle' },
   },
@@ -328,7 +342,7 @@ const MANIFEST = [
       TRIP_CURVE,
       { name: 'poles', label: '极数', type: 'number', unit: 'P', showOnCanvas: true },
       { name: 'Icu', label: '分断能力', type: 'number', unit: 'kA', showOnCanvas: true },
-      R.frame,
+      R.frame, R.phase,
     ],
     label: { x: 6, y: -2, anchor: 'start' },
     // QET ships the "1"/"2" pin numbers at font-size 4 — bump for legibility.
@@ -405,7 +419,7 @@ const MANIFEST = [
     state: [{ name: 'blown', type: 'boolean', default: false, label: '熔断' }],
     params: [
       { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true },
-      R.fuseClass, R.ulFuseClass, R.Icn,
+      R.fuseClass, R.ulFuseClass, R.Icn, R.phase,
     ],
     label: { x: 7, y: -2, anchor: 'start' },
   },
@@ -536,7 +550,7 @@ const MANIFEST = [
     textFontSize: 14,
     // Rated power, kW. Feeds the health check's load roll-up; before this
     // the most common loads on a drawing carried no rating at all.
-    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.hp, R.InMotor],
+    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.hp, R.InMotor, R.loadDemand],
   },
   {
     id: 'async-motor',
@@ -546,7 +560,7 @@ const MANIFEST = [
     textFontSize: 14,
     // Rated power, kW. Feeds the health check's load roll-up; before this
     // the most common loads on a drawing carried no rating at all.
-    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.hp, R.InMotor],
+    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.hp, R.InMotor, R.loadDemand],
   },
   {
     id: 'luminaire',
@@ -588,7 +602,7 @@ const MANIFEST = [
     extraTerminals: [{ id: 't_top', x: 0, y: 0, orientation: 'n' }],
     // Rated power, kW. Feeds the health check's load roll-up; before this
     // the most common loads on a drawing carried no rating at all.
-    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }],
+    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.loadDemand],
   },
   {
     id: 'load',
@@ -608,6 +622,7 @@ const MANIFEST = [
     params: [
       { name: 'P', label: '有功功率', type: 'number', unit: 'MW', showOnCanvas: true },
       { name: 'cosphi', label: '功率因数', type: 'number' },
+      R.loadDemand,
     ],
     label: { x: 6, y: 0, anchor: 'start' },
   },
@@ -877,7 +892,7 @@ const MANIFEST = [
       { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true },
       TRIP_CURVE,
       { name: 'IDn', label: '剩余动作电流', type: 'number', unit: 'mA', default: 30, showOnCanvas: true },
-      R.Icn,
+      R.rcdType, R.Icn, { name: 'poles', label: '极数', type: 'number', unit: 'P', showOnCanvas: 'listed' }, R.phase,
     ],
   },
   {
@@ -891,6 +906,7 @@ const MANIFEST = [
       { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true },
       { name: 'poles', label: '极数', type: 'number', unit: 'P', showOnCanvas: true },
       { name: 'IDn', label: '剩余动作电流', type: 'number', unit: 'mA', default: 30, showOnCanvas: true },
+      R.rcdType, R.phase,
     ],
   },
   {
@@ -1174,7 +1190,7 @@ const MANIFEST = [
     terminals: [{ id: 't_top', x: 0, y: -25, orientation: 'n' }],
     // Rated power, kW. Feeds the health check's load roll-up; before this
     // the most common loads on a drawing carried no rating at all.
-    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }],
+    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.loadDemand],
   },
 
   // ---- 无源元件 / 电力电子 ----
@@ -1261,7 +1277,7 @@ const MANIFEST = [
       { id: 't1', x: 0, y: -20, orientation: 'n' },
       { id: 't2', x: 0, y: 20, orientation: 's' },
     ],
-    params: [R.Uc],
+    params: [R.Uc, R.model, R.contacts],
   },
   {
     id: 'make-contact',
@@ -1409,7 +1425,7 @@ const MANIFEST = [
     description: '负荷型熔断器隔离开关 (on-load fuse switch-disconnector)。',
     source: { kind: 'elmt', path: '91_en_60617/en_60617_07/en_60617_07_21/en_60617_07_21_09.elmt' },
     state: [{ name: 'open', type: 'boolean', default: false, label: '断开' }],
-    params: [R.In, R.fuseClass, R.ulFuseClass],
+    params: [R.In, R.fuseClass, R.ulFuseClass, R.phase],
   },
 
   // ---- 负荷 (补充) ----
@@ -1422,7 +1438,7 @@ const MANIFEST = [
     source: { kind: 'elmt', path: '11_singlepole/140_connectors_plugs/prise_multipolaire_2.elmt' },
     // Rated power, kW. Feeds the health check's load roll-up; before this
     // the most common loads on a drawing carried no rating at all.
-    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }],
+    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.loadDemand],
   },
 
   // ======================================================================
@@ -1462,7 +1478,7 @@ const MANIFEST = [
     textFontSize: 14,
     // Rated power, kW. Feeds the health check's load roll-up; before this
     // the most common loads on a drawing carried no rating at all.
-    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.hp, R.InMotor],
+    params: [{ name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true }, R.hp, R.InMotor, R.loadDemand],
   },
   {
     id: 'heater',
@@ -1473,6 +1489,7 @@ const MANIFEST = [
     // Horizontal element: t1=left (w), t2=right (e).
     params: [
       { name: 'P', label: '功率', type: 'number', unit: 'kW', showOnCanvas: true },
+      R.loadDemand,
     ],
   },
   {
@@ -1522,7 +1539,7 @@ const MANIFEST = [
       { id: 't1', x: 0, y: -20, orientation: 'n' },
       { id: 't2', x: 0, y: 20, orientation: 's' },
     ],
-    params: [R.Uc],
+    params: [R.Uc, R.model, R.contacts],
   },
   {
     id: 'buzzer',
@@ -2011,6 +2028,7 @@ const MANIFEST = [
     params: [
       { name: 'In', label: '额定电流', type: 'number', unit: 'A', showOnCanvas: true },
       { name: 'IDn', label: '剩余动作电流', type: 'number', unit: 'mA', default: 30, showOnCanvas: true },
+      R.rcdType,
     ],
     label: { x: 50, y: -2, anchor: 'start' },
     diagramTypes: ['circuit'],

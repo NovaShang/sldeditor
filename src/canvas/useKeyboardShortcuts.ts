@@ -5,6 +5,8 @@
  * eat the user's typing.
  */
 
+import { addContactSource, takeContact } from '../components/contact-actions';
+import { isCircuitDiagram } from '../model/diagram-type';
 import { useEffect } from 'react';
 import { arrangeable, useEditorStore, type ArrangeOp, type ToolId } from '../store';
 import { DELETE_CLOSES_WIRE } from '../store/series';
@@ -13,7 +15,7 @@ import { requestSheetDelete } from '../components/sheet-delete';
 import { isDragging } from './gesture';
 import { finishTextEdit, takeTypingTail } from './text-edit';
 import { selectAll } from './select-all';
-import { cutSelected, deleteSelected } from './delete-selection';
+import { cutSelected, deleteSelected, deleteSelectedWire } from './delete-selection';
 import { duplicateHere } from './duplicate';
 import { pasteHere } from './paste';
 import { GRID_SIZE } from './grid';
@@ -167,8 +169,9 @@ export function useKeyboardShortcuts(): void {
       // rotate/mirror). Space-to-pan lives in useViewport and is unaffected.
       if (useEditorStore.getState().readOnly) return;
 
-      // The table: nothing to draw on, and nothing selected to see. Undo works.
-      if (usePanels.getState().mainView === 'table' && !(e.metaKey || e.ctrlKey)) {
+      // The table: nothing to draw on, and nothing selected to see: copy and
+      // paste there are about its cells. Undo works.
+      if (usePanels.getState().mainView === 'table' && !((e.metaKey || e.ctrlKey) && /^[zy]$/i.test(latinKey(e)))) {
         if (e.key === 'Escape') usePanels.getState().setMainView('drawing');
         return;
       }
@@ -289,6 +292,14 @@ export function useKeyboardShortcuts(): void {
       }
 
       switch (key) {
+        case 'c':
+        case 'C':
+          // With a coil selected the bar beside it asks which contact.
+          if (e.defaultPrevented || !isCircuitDiagram(store.diagram)) return;
+          if ((store.activeTool === 'select' || store.activeTool === 'pan') && addContactSource(store.selection.length === 1 ? store.selection[0] : undefined)) return;
+          e.preventDefault();
+          takeContact();
+          return;
         case 'r':
         case 'R':
           if (store.selection.length > 0) {
@@ -312,7 +323,7 @@ export function useKeyboardShortcuts(): void {
             deleteSelected({ closeWires: e.shiftKey ? !DELETE_CLOSES_WIRE : DELETE_CLOSES_WIRE });
           } else if (store.selectedWire) {
             e.preventDefault();
-            store.deleteSelectedWire();
+            deleteSelectedWire();
           } else if (store.selectedNode) {
             e.preventDefault();
             store.deleteSelectedNode();

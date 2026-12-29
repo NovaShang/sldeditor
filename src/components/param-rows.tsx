@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { libraryById } from '../element-library';
 import { useT, type LocaleKey } from '../i18n';
 import { paramName, useLibT } from '../i18n/library';
+import { decimalText } from '../i18n/number';
 import { continuationSheetRefs } from '../lib/element-labels';
 import { isContinuation } from '../lib/kind-families';
 import { unlistedParams } from '../lib/param-labels';
@@ -41,7 +42,17 @@ function polesAndN(text: string): string | null {
 const IMPLIED_DEFAULTS: Record<string, number> = { cosphi: 0.9 };
 
 /** The params the targets have in common, with a value or not. */
-export function ParamRows({ targets }: { targets: readonly ParamTarget[] }) {
+export function ParamRows({
+  targets,
+  label,
+  unprinted = true,
+}: {
+  targets: readonly ParamTarget[];
+  /** Of the only field there is, instead of its name. */
+  label?: string;
+  /** False where `UnprintedNote` stands elsewhere. */
+  unprinted?: boolean;
+}) {
   const standard = useEditorStore((s) => s.diagram.meta?.symbolStandard) ?? 'iec';
   const fields = sharedFields(targets).filter(
     (f) => !f.standard || f.standard === standard || targets.some((t) => valueIn(f, t) !== undefined),
@@ -49,17 +60,17 @@ export function ParamRows({ targets }: { targets: readonly ParamTarget[] }) {
   return (
     <>
       {fields.map((f) => (
-        <ParamRow key={f.name} targets={targets} field={f} />
+        <ParamRow key={f.name} targets={targets} field={f} name={label} />
       ))}
-      <UnprintedNote targets={targets} fields={fields} />
+      {unprinted && <UnprintedNote targets={targets} />}
     </>
   );
 }
 
-function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: LibraryParamField }) {
+function ParamRow({ targets, field, name }: { targets: readonly ParamTarget[]; field: LibraryParamField; name?: string }) {
   const t = useT();
   const paramLabel = useParamLabel();
-  const label = paramLabel(targets[0].kind, field);
+  const label = name ?? paramLabel(targets[0].kind, field);
   // "→ 2/3": what an off-page connector prints while this is empty.
   const [first] = targets;
   const goesTo = useEditorStore((s) =>
@@ -167,7 +178,7 @@ function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: 
         <NumberRow
           {...common}
           unit={field.unit}
-          placeholder={implied !== undefined ? t('props.defaultHint', { v: implied }) : undefined}
+          placeholder={implied !== undefined ? t('props.defaultHint', { v: decimalText(String(implied)) }) : undefined}
           read={(text, locale) => readRating(text, field, field.unit, locale)}
           literal={field.name === 'poles' && known ? polesAndN : undefined}
           onCommit={(n, text) => commit(n ?? text, text)}
@@ -203,9 +214,10 @@ function ParamRow({ targets, field }: { targets: readonly ParamTarget[]; field: 
 }
 
 /** Values an older file holds that its drawing never showed. */
-function UnprintedNote({ targets, fields }: { targets: readonly ParamTarget[]; fields: LibraryParamField[] }) {
+export function UnprintedNote({ targets }: { targets: readonly ParamTarget[] }) {
   const t = useT();
   const paramLabel = useParamLabel();
+  const fields = sharedFields(targets);
   const shared = new Set(fields.map((f) => f.name));
   const hidden = new Map<string, string[]>();
   for (const x of targets) {

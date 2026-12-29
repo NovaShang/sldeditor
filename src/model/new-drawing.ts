@@ -26,6 +26,7 @@ export function newDrawing(type: DiagramType = 'sld', standard: SymbolStandard =
       ...(type === 'sld' ? {} : { diagramType: type }),
       ...(standard === 'ansi' ? { symbolStandard: standard } : {}),
       wireHops: true,
+      ...(type === 'circuit' ? { contactIndex: true } : {}),
     },
     elements: [],
   };

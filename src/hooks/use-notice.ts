@@ -10,10 +10,17 @@ import { create } from 'zustand';
 
 const NOTICE_MS = 2600;
 
+/** Something to press in it. */
+export interface NoticeAct {
+  label: string;
+  run: () => void;
+}
+
 interface NoticeState {
   text: string | null;
+  acts: readonly NoticeAct[];
   /** `ms`: longer for more than a glance. */
-  show: (text: string, ms?: number) => void;
+  show: (text: string, ms?: number, acts?: readonly NoticeAct[]) => void;
   /** It has done its work: away with it, if it is still this one. */
   done: (text: string) => void;
 }
@@ -22,18 +29,19 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 
 export const useNotice = create<NoticeState>((set, get) => ({
   text: null,
-  show: (text, ms = NOTICE_MS) => {
+  acts: [],
+  show: (text, ms = NOTICE_MS, acts = []) => {
     if (timer) clearTimeout(timer);
-    set({ text });
+    set({ text, acts });
     timer = setTimeout(() => {
       timer = null;
-      set({ text: null });
+      set({ text: null, acts: [] });
     }, ms);
   },
   done: (text) => {
     if (get().text !== text) return;
     if (timer) clearTimeout(timer);
     timer = null;
-    set({ text: null });
+    set({ text: null, acts: [] });
   },
 }));

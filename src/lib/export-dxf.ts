@@ -93,6 +93,7 @@ import {
   placePinLabels,
   stripeSegments,
 } from './circuit-marks';
+import { placeContactIndex } from './contact-index';
 import { sheetRect, type Sheet, type TitleBlockShared } from '../model/sheet';
 import { exportSheetPrimitives, regionHits, type ExportRegion } from './export-sheets';
 import {
@@ -310,6 +311,15 @@ export function buildExportDxf(
     for (const pin of placePinLabels(model, labelFs)) {
       if (!keptElements.has(pin.ref.slice(0, pin.ref.indexOf('.')))) continue;
       w.text(LAYER_LABELS, worldToDxf([pin.x, pin.y]), pin.text, pinFs, 0, false, pin.anchor);
+    }
+    // Path numbers and the contact index.
+    const index = placeContactIndex(model, labelFs);
+    for (const l of index.lines) {
+      const ends: [number, number][] = [[l.x1, l.y1], [l.x2, l.y2]];
+      if (keep(pointsBox(ends))) w.line(LAYER_LABELS, worldToDxf(ends[0]), worldToDxf(ends[1]));
+    }
+    for (const n of index.texts) {
+      if (keep(pointsBox([[n.x, n.y]]))) w.text(LAYER_LABELS, worldToDxf([n.x, n.y]), n.text, index.fontSize, 0, false, n.anchor);
     }
     // Busbar and rail names, in the bus's ink.
     for (const n of placeBusNames(model, labelFs, mode)) {

@@ -1,6 +1,6 @@
 /**
  * Fit-to-content viewport reset, shared by the explicit "fit" button in
- * ViewToolbar and the automatic reset that fires on first mount / after
+ * the settings card and the automatic reset that fires on first mount / after
  * loading a file.
  *
  * Bounds come from the live DOM — every node matching `FIT_CONTENT_SELECTOR`
@@ -22,6 +22,8 @@ const PHONE_SIDE_PADDING_PX = 12;
  *  bars over it (the cards beside the drawing begin at 72 px). */
 const CHROME_GAP_PX = 12;
 const TOP_CHROME_GAP_PX = 36;
+/** On a phone, with the numbers that stand over several sheets (`SheetCaptions`). */
+const CAPTION_GAP_PX = 24;
 /** Panels that leave less width than this between them are not counted. */
 const MIN_FREE_PX = 360;
 const MIN_SCALE = 0.1;
@@ -56,6 +58,7 @@ export const FIT_CONTENT_SELECTOR = [
   '[data-wire-label]',
   '[data-annotation-id]',
   '[data-sheet-id]',
+  '[data-contact-index]',
 ].join(', ');
 
 export interface ScreenBounds {
@@ -122,7 +125,7 @@ function getCanvasRoot(): HTMLElement | null {
  * closed, off the canvas or as wide as a phone screen simply does not count.
  * (A panel along the BOTTOM is `data-ole-bottom-chrome`, see `visibleBand`.)
  */
-function visibleSpan(rect: DOMRect): { x0: number; x1: number } {
+export function visibleSpan(rect: DOMRect): { x0: number; x1: number } {
   let left = rect.left;
   let right = rect.right;
   const twiceMid = rect.left + rect.right;
@@ -163,10 +166,16 @@ function visibleBand(rect: DOMRect): { y0: number; y1: number } {
     const r = el.getBoundingClientRect();
     if (r.height === 0 || r.right < rect.left || r.left > rect.right) continue;
     if (r.bottom < rect.top || r.top > rect.top + rect.height / 2) continue;
-    const gap = rect.width < BREAKPOINTS.dense ? CHROME_GAP_PX : TOP_CHROME_GAP_PX;
+    const captions = document.querySelectorAll('.ole-canvas-root [data-sheet-id]').length > 1;
+    const gap = rect.width >= BREAKPOINTS.dense ? TOP_CHROME_GAP_PX : captions ? CAPTION_GAP_PX : CHROME_GAP_PX;
     y0 = Math.max(y0, r.bottom + gap - rect.top);
   }
   const y1 = Math.min(rect.height - FIT_PADDING_PX, bottom - rect.top);
+  // The window beside the drawing reaches past the middle. What is left over
+  // it is used where a drawing can still be read there.
+  const side = document.querySelector('.ole-side-room > .ole-side')?.getBoundingClientRect();
+  const over = side?.height ? side.top - CHROME_GAP_PX - rect.top : y1;
+  if (over < y1 && over - y0 >= rect.height / 4) return { y0, y1: over };
   // Too little left (tiny editors): ignore the chrome rather than squeeze.
   if (y1 - y0 < rect.height / 3) return { y0: FIT_PADDING_PX, y1: rect.height - FIT_PADDING_PX };
   return { y0, y1 };
@@ -281,7 +290,7 @@ export function fitToWorldRect(
   maxScale: number = MAX_FIT_SCALE,
 ): boolean {
   const api = getViewportApi();
-  const root = getCanvasRoot();
+  const root = api && getCanvasRoot();
   if (!api || !root) return false;
   const box = root.getBoundingClientRect();
   if (box.width === 0 || box.height === 0 || rect.w <= 0 || rect.h <= 0) return false;
@@ -292,9 +301,12 @@ export function fitToWorldRect(
     MIN_SCALE,
     maxScale,
   );
+  // Where the smallest zoom does not get all of it in, the numbers over the
+  // sheets come first.
+  const down = clamp((scale * rect.h - (y1 - y0)) / 2, 0, CAPTION_GAP_PX - CHROME_GAP_PX);
   api.setViewport({
     tx: (x0 + x1) / 2 - scale * (rect.x + rect.w / 2),
-    ty: (y0 + y1) / 2 - scale * (rect.y + rect.h / 2),
+    ty: (y0 + y1) / 2 - scale * (rect.y + rect.h / 2) + down,
     scale,
   });
   fitScales.set(api, api.getViewport().scale);

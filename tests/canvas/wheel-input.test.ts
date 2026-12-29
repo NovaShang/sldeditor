@@ -8,13 +8,19 @@ import {
   GESTURE_GAP_MS,
   NOTCH_ZOOM,
   type WheelAction,
+  type WheelDevice,
   type WheelSample,
 } from '../../src/canvas/wheel-input';
 
 type Ev = Partial<WheelSample> & { dt?: number };
 
-function player(linux = false) {
-  const reader = createWheelReader(linux);
+/** A computer whose trackpad is known, unless told otherwise. */
+const computer = (trackpad = true, choice: WheelDevice['choice'] = 'auto') => {
+  const d: WheelDevice = { trackpad, choice, setTrackpad: (v) => { d.trackpad = v; } };
+  return d;
+};
+function player(linux = false, device = computer()) {
+  const reader = createWheelReader(() => device, linux);
   let time = 1000;
   return (evs: Ev[], ctrlDown = false): WheelAction[] =>
     evs.map(({ dt = 16, ...e }) => {
@@ -248,5 +254,75 @@ describe('mouse wheel', () => {
     const play = player();
     play(SLIDE);
     expect(types(play([notch(1, GESTURE_GAP_MS + 50)]))).toEqual(['zoom']);
+  });
+});
+
+describe('a device nothing is known about', () => {
+  const straight = SLIDE.map((e) => pad(0, e.deltaY!, e.dt));
+  const smooth = (px: number) => [2, 9, 21, 30, 22, 11, 5].map((v) => ({ v: (v * px) / 100 }));
+
+  it('zooms with a mouse that scrolls smoothly, by as much as its steps add up to', () => {
+    for (const make of [pad, touchpad]) {
+      const d = computer(false);
+      const out = player(false, d)(smooth(100).map(({ v }) => make(0, -v)));
+      expect(types(out)).toEqual(['zoom']);
+      expect(factor(out)).toBeCloseTo(NOTCH_ZOOM, 6);
+      expect(d.trackpad).toBe(false);
+    }
+  });
+
+  it('zooms with every ordinary wheel, one step per notch', () => {
+    expect(factor(player(false, computer(false))([notch(-1)]))).toBeCloseTo(NOTCH_ZOOM, 6);
+    expect(factor(player(true, computer(false))([linuxNotch(-1)]))).toBeCloseTo(NOTCH_ZOOM, 6);
+    expect(types(player(false, computer(false))([macNotch(-1), macNotch(-8)]))).toEqual(['zoom']);
+    expect(factor(player(false, computer(false))([{ deltaY: -3, deltaMode: 1 }]))).toBeCloseTo(NOTCH_ZOOM, 6);
+  });
+
+  it('a slide that drifts pans from there on, and the next straight one too', () => {
+    const d = computer(false);
+    const play = player(false, d);
+    const out = play(SLIDE);
+    const drift = SLIDE.findIndex((e) => e.deltaX);
+    expect(drift).toBeLessThan(3);
+    expect(types(out.slice(drift))).toEqual(['pan']);
+    expect(d.trackpad).toBe(true);
+    expect(types(play([pad(0, 3, 900), ...straight]))).toEqual(['pan']);
+    // Another page on the same computer.
+    expect(types(player(false, d)(straight))).toEqual(['pan']);
+  });
+
+  it('a pinch says trackpad', () => {
+    const d = computer(false);
+    const play = player(false, d);
+    play([{ deltaY: -3.5, wheelDeltaY: 120, ctrlKey: true }]);
+    expect(d.trackpad).toBe(true);
+    expect(types(play([pad(0, 3, 900), pad(0, 20)]))).toEqual(['pan']);
+  });
+
+  it('a thumb wheel moves sideways and does not say trackpad', () => {
+    const d = computer(false);
+    const play = player(false, d);
+    expect(play([pad(12, 0)])).toEqual([{ type: 'pan', dx: 12, dy: 0 }]);
+    expect(d.trackpad).toBe(false);
+    expect(types(play([pad(0, 12)]))).toEqual(['zoom']);
+  });
+
+  it('moves sideways with Shift, in smaller steps with Ctrl', () => {
+    const play = player(false, computer(false));
+    expect(play([{ ...pad(0, 12), shiftKey: true }])).toEqual([{ type: 'pan', dx: 12, dy: 0 }]);
+    expect(factor(play([{ ...pad(0, -100), ctrlKey: true }], true))).toBeCloseTo(FINE_NOTCH_ZOOM, 6);
+  });
+});
+
+describe('the user chose', () => {
+  it('zoom: a trackpad slide zooms, drifting or not', () => {
+    expect(types(player(false, computer(true, 'zoom'))(SLIDE))).toEqual(['zoom']);
+  });
+
+  it('pan: a wheel moves up and down, a pinch still zooms', () => {
+    const play = player(false, computer(false, 'pan'));
+    expect(play([notch(1)])).toEqual([{ type: 'pan', dx: 0, dy: 100 }]);
+    expect(types(play([{ deltaY: -3.5, wheelDeltaY: 120, ctrlKey: true }]))).toEqual(['zoom']);
+    expect(factor(play([{ ...notch(-1), ctrlKey: true }], true))).toBeGreaterThan(1);
   });
 });

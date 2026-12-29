@@ -200,7 +200,7 @@ describe('placePalette', () => {
 
 describe('placeContextualToolbar between panels', () => {
   const area = { left: 0, top: 0, right: 1000, bottom: 800 };
-  const size = { long: 140, short: 38 };
+  const size = { width: 140, height: 38 };
 
   it('finds the one free corner when every side of the selection is taken', () => {
     const box = { left: 100, right: 130, top: 60, bottom: 120 };

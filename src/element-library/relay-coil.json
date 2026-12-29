@@ -47,6 +47,16 @@
       "label": "线圈电压",
       "type": "string",
       "showOnCanvas": "listed"
+    },
+    {
+      "name": "model",
+      "label": "型号",
+      "type": "string"
+    },
+    {
+      "name": "contacts",
+      "label": "辅助触点",
+      "type": "string"
     }
   ],
   "source": {

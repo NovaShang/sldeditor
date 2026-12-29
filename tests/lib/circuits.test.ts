@@ -242,8 +242,8 @@ describe('planCircuit', () => {
     const d = board();
     ['C10', 'C16', 'C20', 'C32'].forEach((name, i) => { d.elements.find((e) => e.id === `QF${i + 1}`)!.name = name; });
     const { diagram, ids: [q] } = plan(d);
-    expect(diagram.elements.find((e) => e.id === q)).toMatchObject({ id: 'QF5' });
-    expect(diagram.elements.find((e) => e.id === q)!.name).toBeUndefined();
+    // A name of its own all the same: checks and lists go by it.
+    expect(diagram.elements.find((e) => e.id === q)).toMatchObject({ id: 'F1', name: 'F1' });
   });
 
   it('starts on an empty bus', () => {
@@ -253,7 +253,8 @@ describe('planCircuit', () => {
     expect(list(diagram)).toHaveLength(1);
     expect(diagram.buses![0].layout).toEqual({ at: [200, 100], span: 300 });
     diagram = plan(diagram).diagram;
-    expect(list(diagram).map((c) => c.device?.name)).toEqual(['QF1', 'QF2']);
+    expect(list(diagram).map((c) => c.device?.name)).toEqual(['F1', 'F2']);
+    expect(diagram.elements.filter((e) => e.kind === 'breaker').map((e) => e.name)).toEqual(['F1', 'F2']);
     expect(warnings(diagram)).toEqual([]);
   });
 

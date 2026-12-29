@@ -445,3 +445,57 @@ it('hasDiagramContent sees everything a user can draw', async () => {
     }),
   ).toBe(true);
 });
+
+describe('an empty sheet is a blank page', () => {
+  type Tab = Awaited<ReturnType<typeof openTab>>;
+  const withSheet = async (title?: string) => {
+    const tab = await openTab();
+    tab.set({ version: '1', meta: { ...(title ? { title } : {}), titleBlock: { project: title } }, elements: [] });
+    tab.as((m) => m.useEditorStore.getState().addSheet('a3', 'landscape'));
+    return tab;
+  };
+  const kept = (tab: Tab) => {
+    tab.set(drawing('next'));
+    return tab.backups().length;
+  };
+
+  it.each([undefined, 'Pump house'])('nobody touched: it is not kept (%s)', async (title) => {
+    const tab = await withSheet(title);
+    expect(tab.as((m) => m.stashDraft())).toBe(false);
+    tab.as((m) => m.useEditorStore.getState().updateSheet('S1', { paper: 'a4', at: [40, 40] }));
+    expect(kept(tab)).toBe(0);
+  });
+
+  it('nor in another language, or by a second tab', async () => {
+    const tab = await withSheet();
+    const { useLocale } = await import('../../src/i18n');
+    useLocale.setState({ locale: 'ja' });
+    expect(tab.as((m) => m.stashDraft())).toBe(false);
+    const other = await openTab();
+    other.set(drawing('other'));
+    expect(titles(other)).toEqual([]);
+  });
+
+  it('is still there after a reload', async () => {
+    const tab = await (await withSheet('Pump house')).reload();
+    expect(tab.as((m) => m.useEditorStore.getState().diagram.sheets)).toHaveLength(1);
+  });
+
+  it.each<[string, (m: Mod) => void]>([
+    ['a client', (m) => m.useEditorStore.getState().updateTitleBlock({ client: 'City of Example' })],
+    ['another project name', (m) => m.useEditorStore.getState().updateTitleBlock({ project: 'Block B' })],
+    ['a logo', (m) => m.useEditorStore.getState().updateTitleBlock({ logo: { src: 'data:image/png;base64,AAAA', w: 1, h: 1 } })],
+    ['a caption', (m) => m.useEditorStore.getState().updateTitleBlock({ labels: { designer: 'Drawn by' } })],
+    ['a field left out', (m) => m.useEditorStore.getState().updateTitleBlock({ hidden: ['checker'] })],
+    ['a title', (m) => m.useEditorStore.getState().updateSheet('S1', { title: 'Main board' })],
+    ['a number', (m) => m.useEditorStore.getState().updateSheet('S1', { number: 'E-01' })],
+    ['a date of its own', (m) => m.useEditorStore.getState().updateSheet('S1', { date: '3 May' })],
+    ['a second sheet', (m) => m.useEditorStore.getState().addSheet('a3', 'landscape')],
+  ])('with %s it is work, and kept', async (_, edit) => {
+    const tab = await withSheet('Pump house');
+    tab.as(edit);
+    expect(kept(tab)).toBe(1);
+    tab.as((m) => expect(m.restoreDraftBackup(m.listDraftBackups()[0].id)).toBe(true));
+    expect(tab.title()).toBe('Pump house');
+  });
+});

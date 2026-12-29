@@ -31,6 +31,7 @@ import { hitsInRect } from '../marquee-hit';
 import { t } from '../../i18n';
 import { useNotice } from '../../hooks/use-notice';
 import { isEmptyCanvas, tapTarget } from '../touch-grab';
+import { aimSettings } from '../sheet-hit';
 import type { Tool, ToolContext } from './types';
 
 const TAP_THRESHOLD_PX = 4;
@@ -254,7 +255,10 @@ function handleTouchTap(target: EventTarget | null, client: [number, number], ct
   else if ('annotation' in hit) store.setSelectedAnnotation(hit.annotation);
   else if ('id' in hit) store.setSelection([hit.id]);
   else if ('wire' in hit) store.setSelectedWire(hit.wire);
-  else store.setSelectedSheet(hit.sheet);
+  else {
+    aimSettings(target);
+    store.setSelectedSheet(hit.sheet);
+  }
 }
 
 const TAP_FIRST_KEY = 'ole-touch-tap-first';

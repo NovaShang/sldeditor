@@ -1,5 +1,5 @@
 /**
- * The sheet inspector's "Title-block fields" section: a checkbox per field
+ * "Choose fields" in the settings card, title block: a checkbox per field
  * that hides it on every sheet, and a caption box that renames it — and the
  * value rows above follow, so a hidden field is not asked for and a renamed
  * one is asked for by its new name.
@@ -34,7 +34,7 @@ vi.hoisted(() => {
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { SheetInspector } from '../../src/components/SheetInspector';
+import { SettingsCard } from '../../src/components/settings/SettingsCard';
 import { useLocale } from '../../src/i18n';
 import { useEditorStore } from '../../src/store';
 
@@ -55,7 +55,8 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  act(() => root.render(<SheetInspector sheetId="S1" />));
+  act(() => root.render(<SettingsCard />));
+  act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Choose fields')!.click());
 });
 
 afterEach(() => {
@@ -67,7 +68,7 @@ const checkbox = (field: string) =>
   host.querySelector<HTMLInputElement>(`input[type="checkbox"][aria-label="Show “${field}” in the title block"]`);
 const labels = () => [...host.querySelectorAll('label')].map((l) => l.textContent);
 
-describe('title-block fields in the sheet inspector', () => {
+describe('title-block fields in the settings', () => {
   it('lists every field with a show box, all ticked by default', () => {
     for (const f of ['Project', 'Client', 'Title', 'Drawing no.', 'Designed', 'Checked', 'Date', 'Scale', 'Sheet']) {
       expect(checkbox(f)?.checked, f).toBe(true);

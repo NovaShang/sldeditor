@@ -10,6 +10,7 @@ import { libraryById } from '../element-library';
 import { useT, type LocaleKey } from '../i18n';
 import { useLibT } from '../i18n/library';
 import { soleSelectedAnnotation, useEditorStore } from '../store';
+import { showOwn } from '../store/own-card';
 import {
   annotationKind,
   isCircuitDiagram,
@@ -48,6 +49,7 @@ import {
 } from '../lib/conductors';
 import { nameLines } from '../lib/element-labels';
 import { continuationKey, familyOf, isContinuation } from '../lib/kind-families';
+import { deviceOf } from '../lib/operators';
 import { connectorName, openConnectors, withPair, withPartnerOn } from '../store/continuation';
 import { revealSoon } from '../canvas/reveal';
 import { centerOnWorld } from '../canvas/fit-to-content';
@@ -55,11 +57,14 @@ import { cn } from '../lib/utils';
 import { contactDeviceOf } from '../lib/contact-numbers';
 import { sheetIndexAt } from '../model';
 import { pinLabelOf } from '../model/diagram-type';
-import { addContactItems } from './contact-actions';
+import { OPERATOR_KINDS } from '../health/roles';
+import { addContactItems, addContactSource } from './contact-actions';
+import { DEVICE_PARAMS, DeviceCard, isDeviceCard } from './DeviceCard';
 import { useContextMenu } from './ContextMenu';
 import { isImeKey } from '../canvas/text-edit';
 import { MultiInspector } from './MultiInspector';
 import { useDescribeEnd, WireEndRow, type WireEndText } from './WireEnds';
+import { DemandNote } from './feeder/DemandNote';
 import { busTarget, elementTarget, isLabelShown, setLabelsShown, wireTarget } from './param-edit';
 import { ParamRows, StateRows } from './param-rows';
 import {
@@ -75,6 +80,7 @@ import {
   TextRow,
   useDraft,
 } from './property-fields';
+import { FedFromRow } from './shell/SupplyTabs';
 import { SizeRow } from './SizeRow';
 import { useCoarsePointer } from '../hooks/use-media-query';
 import { withoutKeys } from '../i18n/touch-terms';
@@ -124,8 +130,17 @@ function ElementInspector({ element }: { element: Element }) {
   const t = useT();
   const id = element.id;
   const library = useEditorStore((s) => s.internal.library);
+  const internal = useEditorStore((s) => s.internal);
+  const sheets = useEditorStore((s) => s.diagram.sheets);
+  const device = deviceOf(internal, id, sheets);
   const lib = library.get(element.kind);
   const update = (patch: Partial<Element>) => useEditorStore.getState().updateElement(id, patch);
+  const own = (
+    <>
+      <ExtraParams element={element} lib={lib} />
+      <StateRows elements={[element]} library={library} />
+    </>
+  );
   return (
     <div className="flex flex-col gap-2.5 overflow-y-auto px-3 py-3 text-xs">
       <KindFamilyRow id={id} kind={element.kind} />
@@ -147,14 +162,23 @@ function ElementInspector({ element }: { element: Element }) {
           update({ name: next === '' ? undefined : next });
         }}
       />
-      <Section>
-        <ParamRows targets={[elementTarget(element, library)]} />
-        <ExtraParams element={element} lib={lib} />
-        <StateRows elements={[element]} library={library} />
-      </Section>
+      {device && isDeviceCard(device) ? (
+        <DeviceCard device={device} element={element}>
+          {own}
+        </DeviceCard>
+      ) : (
+        <>
+          <Section>
+            <ParamRows targets={[elementTarget(element, library)]} />
+            {own}
+            {lib?.params?.some((f) => f.name === 'demand') && <DemandNote params={element.params} kind={element.kind} />}
+          </Section>
+          {!device && <DeviceContactsSection id={id} element={element} />}
+        </>
+      )}
       <PinNumbersSection id={id} element={element} />
-      <DeviceContactsSection id={id} element={element} />
       {isContinuation(element.kind) && <PartnerRow id={id} name={element.name} />}
+      {element.fedFrom && <FedFromRow id={id} fedFrom={element.fedFrom} />}
       <Section>
         <LabelRow shown={!element.labelHidden} onChange={(on) => setLabelsShown([id], on)} />
         <TextAreaRow
@@ -177,7 +201,10 @@ function ElementInspector({ element }: { element: Element }) {
 
 /** Params in the file that the library does not declare, by their own names. */
 function ExtraParams({ element, lib }: { element: Element; lib: LibraryEntry | undefined }) {
-  const declared = new Set((lib?.params ?? []).map((p) => p.name));
+  const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
+  // Its contacts have a field of their own (`DeviceCard`).
+  const own = circuit && OPERATOR_KINDS[element.kind] ? DEVICE_PARAMS : [];
+  const declared = new Set([...(lib?.params ?? []), ...own].map((p) => p.name));
   return Object.entries(element.params ?? {})
     .filter(([key]) => !declared.has(key))
     .map(([key, value]) => <ExtraParam key={key} element={element} name={key} value={value} />);
@@ -235,6 +262,7 @@ function BusInspector({ bus }: { bus: Bus }) {
       />
       <Section>
         <ParamRows targets={[busTarget(bus, library, circuit)]} />
+        {!circuit && <DemandNote params={bus.params} />}
       </Section>
       <Section>
         <LabelRow shown={isLabelShown(bus, true, circuit)} onChange={(on) => setLabelsShown([id], on)} />
@@ -581,7 +609,7 @@ function PartnerRow({ id, name }: { id: string; name: string | undefined }) {
         .map((e) => e.id)
     : [];
   const jump = (pid: string) => {
-    useEditorStore.getState().setSelection([pid]);
+    showOwn(pid);
     revealSoon([pid], { flash: true });
   };
   if (partners.length > 0) {
@@ -931,9 +959,9 @@ function RailConductorRow({ bus }: { bus: Bus }) {
  * `pinLabelOf` reads as hidden); a pin hidden that way shows "—".
  */
 /**
- * The device's cross-reference, in the inspector: every other piece carrying
- * the selected coil's / contact's tag with its terminal numbers (click one
- * to go to it), and "Add contact" for the next one.
+ * Main contacts whose coil is not drawn: the other pieces of that name (click
+ * one to go to it), and "Add contact" for the next one. With the coil there is
+ * more to say, see `DeviceCard`.
  */
 function DeviceContactsSection({ id, element }: { id: string; element: Element }) {
   const t = useT();
@@ -1008,7 +1036,7 @@ function DeviceContactsSection({ id, element }: { id: string; element: Element }
           })}
         </ul>
       )}
-      <button
+      {addContactSource(id) && <button
         ref={btnRef}
         type="button"
         onClick={openMenu}
@@ -1016,7 +1044,7 @@ function DeviceContactsSection({ id, element }: { id: string; element: Element }
         className="self-start rounded border border-dashed border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:border-solid hover:bg-accent hover:text-foreground"
       >
         + {t('contacts.add')}
-      </button>
+      </button>}
     </div>
   );
 }

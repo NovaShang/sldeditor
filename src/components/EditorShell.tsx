@@ -12,18 +12,24 @@ import { ContextMenuHost, useContextMenu } from './ContextMenu';
 import { setSheetDeletePrompt } from './sheet-delete';
 import { ContextualToolbar } from './ContextualToolbar';
 import { AnnotationEditToolbar } from './AnnotationEditToolbar';
+import { Feeder } from './feeder/Feeder';
 import { FloatingToolbar } from './FloatingToolbar';
 import { HealthPanel } from './HealthPanel';
-import { LeftPanel } from './LeftPanel';
 import { useCaretInView } from '../canvas/caret-in-view';
 import { useUndoInView } from '../canvas/undo-in-view';
 import { LibraryPopover } from './LibraryPopover';
 import { OnboardingCard } from './OnboardingCard';
 import { QuickInsert } from './QuickInsert';
 import { RightPanel } from './RightPanel';
+import { MaterialReturn } from './handin/MaterialList';
+import { SideWindow } from './SideWindow';
 import { TitleCellEditor } from './TitleCellEditor';
 import { TableView } from './TableView';
-import { ViewToolbar } from './ViewToolbar';
+import { BackToDrawing } from './nav/BackToDrawing';
+import { ChecksButton } from './nav/ChecksButton';
+import { useMeasuredRoom } from './nav/room';
+import { SheetColumn } from './nav/SheetColumn';
+import { TopBars } from './nav/TopBars';
 
 /**
  * Keep keyboard focus where shortcuts can reach it.
@@ -103,6 +109,13 @@ function SheetDeletePrompt() {
   return null;
 }
 
+/** Fills what the host's panels leave between them, to measure it. */
+function Room() {
+  const ref = useRef<HTMLDivElement>(null);
+  useMeasuredRoom(ref);
+  return <div ref={ref} aria-hidden className="ole-room" />;
+}
+
 export function EditorShell() {
   useFocusGuards();
   const readOnly = useEditorStore((s) => s.readOnly);
@@ -124,16 +137,22 @@ export function EditorShell() {
         className="relative h-full w-full overflow-hidden bg-background text-foreground"
       >
         <EditorTierProvider width={width}>
+          <Room />
           <CanvasSvg />
           <TableView />
-          <ViewToolbar />
+          <TopBars />
+          <SheetColumn />
           <RightPanel />
+          <SideWindow />
+          <MaterialReturn />
           <ElementHoverLabel />
+          {readOnly && <BackToDrawing />}
           {!readOnly && (
             <>
-              <LeftPanel />
               <HealthPanel />
+              <Feeder />
               <FloatingToolbar />
+              <ChecksButton />
               <ContextualToolbar />
               <AnnotationEditToolbar />
               <LibraryPopover />

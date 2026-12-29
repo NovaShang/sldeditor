@@ -34,7 +34,8 @@ export interface SearchTexts {
 export function entrySearchTexts(entry: LibraryEntry, locale: Locale): SearchTexts {
   const name = (l: Locale) => libTextIn(l, `${entry.id}.name`, entry.name);
   return {
-    names: [name(locale), name('en'), entry.name],
+    // Both names of a device that is called otherwise in North America.
+    names: [name(locale), libTextIn(locale, `${entry.id}.name.iec`, ''), name('en'), entry.name].filter(Boolean),
     keywords: [
       ...(entry.keywords ?? []),
       ...searchSynonyms(entry.id, locale),

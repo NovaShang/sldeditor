@@ -1,31 +1,39 @@
 /**
  * The checks panel: every health issue in one list, the load totals, and the
- * "this is intentional" escape hatch. Opened from the eye menu (which
- * says how many are open) or by clicking a marker on the canvas.
+ * "this is intentional" escape hatch; on a second page every device in a list.
+ * Opened from the button in the corner or by clicking a marker on the canvas.
  */
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useEditorStore } from '../store';
-import { usePanels } from '../hooks/use-panels';
+import { usePanels, type ChecksPage } from '../hooks/use-panels';
 import { usePhoneShell } from '../hooks/use-phone';
 import { BottomSheet } from './BottomSheet';
+import { Outline } from './Outline';
+import { Sm } from './shell/icons';
 import { useHostActions } from '../hooks/use-host-actions';
-import { useT, type LocaleKey } from '../i18n';
+import { useLocale, useT, type LocaleKey } from '../i18n';
 import { cn } from '../lib/utils';
-import { openProblems, useHealth } from '../health/use-health';
+import { useProblems } from '../health/problems';
+import { useUnsureOpen } from '../health/unsure';
+import { useHealth } from '../health/use-health';
+import { useUnsureCard } from '../store/unsure-card';
+import { goTo, useLook } from './handin/HandinCard';
+import { Item, setItemDismissed } from './handin/Item';
+import { problemItems, type HandinItem, type HandinOne } from './handin/items';
 import { centerPoint, formatLoad, issueText, targetName } from '../health/present';
 import { centerSoon, flash } from '../canvas/reveal';
 import type { HealthIssue, LoadSummary } from '../health';
 import type { InternalModel } from '../compiler/internal-model';
 
-/** Opened from the eye menu or by a marker on the drawing. It stays open while
+/** It stays open while
  *  the user fixes what it lists, at the foot of the end column: the card of
  *  what is selected stands above it and ends where it begins. */
 export function HealthPanel() {
   const t = useT();
   const open = usePanels((s) => s.healthOpen);
   const setOpen = usePanels((s) => s.setHealthOpen);
+  const page = usePanels((s) => s.checksPage);
   const phone = usePhoneShell();
   const ref = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -58,17 +66,41 @@ export function HealthPanel() {
   const close = () => setOpen(false);
   if (phone) {
     return (
-      <BottomSheet title={t('health.title')} className="z-50" onDismiss={close} onClose={close}>
-        <div className="px-2 py-2">
-          <HealthControls sheet />
-        </div>
+      <BottomSheet title={t('health.title')} className="ole-whole-screen" onDismiss={close} onClose={close}>
+        <Pages page={page} />
+        {page === 'outline' ? (
+          <Outline onPick={close} />
+        ) : (
+          <div className="px-2 py-2">
+            <HealthControls sheet />
+          </div>
+        )}
       </BottomSheet>
     );
   }
   return (
-    <aside ref={ref} aria-label={t('health.title')} className="ole-glass ole-f ole-health-panel">
-      <HealthControls onClose={close} />
+    <aside ref={ref} data-ole-occludes="" aria-label={t('health.title')} className="ole-glass ole-f ole-health-panel">
+      <header>
+        <Pages page={page} />
+        <button type="button" className="x" onClick={close} aria-label={t('common.close')} title={t('common.close')}>
+          <Sm name="close" />
+        </button>
+      </header>
+      {page === 'outline' ? <Outline /> : <HealthControls />}
     </aside>
+  );
+}
+
+function Pages({ page }: { page: ChecksPage }) {
+  const t = useT();
+  return (
+    <div className="ole-tabs" role="tablist">
+      {(['problems', 'outline'] as const).map((p) => (
+        <button key={p} type="button" role="tab" aria-selected={page === p} onClick={() => usePanels.getState().setChecksPage(p)}>
+          {t(p === 'outline' ? 'outline.title' : 'health.sectionProblems')}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -87,11 +119,15 @@ function busVoltage(internal: InternalModel, id: string): number | undefined {
   return typeof un === 'number' && un > 0 ? un : undefined;
 }
 
-/** `sheet`: on a page of the phone's sheet, which has the title, the close
- *  button and the scrolling. */
-export function HealthControls({ onClose, sheet = false }: { onClose?: () => void; sheet?: boolean } = {}) {
+/** `sheet`: on a page of the phone's sheet, which does the scrolling. */
+export function HealthControls({ sheet = false }: { sheet?: boolean } = {}) {
   const t = useT();
   const report = useHealth();
+  const unsure = useUnsureOpen();
+  const all = useProblems();
+  const look = useLook();
+  const locale = useLocale((s) => s.locale);
+  const diagram = useEditorStore((s) => s.diagram);
   const internal = useEditorStore((s) => s.internal);
   // Load totals are a single-line notion (kW per bus / transformer); a
   // circuit diagram's coils and lamps are not "loads" in that sense.
@@ -103,9 +139,16 @@ export function HealthControls({ onClose, sheet = false }: { onClose?: () => voi
   const focus = usePanels((s) => s.healthFocus);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const problems = openProblems(report);
+  const open = all.filter((p) => !p.dismissed);
+  const problems = open.flatMap((p) => (p.sort === 'issue' ? [p.issue] : []));
+  const sized = useMemo(() => problemItems(diagram, internal, all, t, locale), [diagram, internal, all, t, locale]);
+  // Below the problems, and not counted. What could not be read has its line.
+  const besides = look?.items.filter((i) => !i.problem && i.id !== 'unsure') ?? [];
+  const [at, setAt] = useState<{ item: string; key?: string } | null>(null);
   const notes = report.issues.filter((i) => i.severity === 'info' && !i.dismissed);
-  const dismissed = report.issues.filter((i) => i.dismissed);
+  // A fault that is above by another name is not dismissed.
+  const dismissed = report.issues.filter((i) => i.dismissed && (i.severity === 'info' || all.some((p) => p.id === i.id)));
+  const itemsOff = [...sized.dismissed, ...(look?.dismissed.filter((i) => !i.problem) ?? [])];
   // Paths drawn by hand are not in here: replacing one is a choice per wire.
   const crossing = report.issues.filter((i) => i.reroute === 'route' && !i.dismissed);
   const crossingWires = new Set(crossing.map((i) => i.wire!.id)).size;
@@ -113,7 +156,7 @@ export function HealthControls({ onClose, sheet = false }: { onClose?: () => voi
   useEffect(() => {
     if (!focus) return;
     listRef.current
-      ?.querySelector(`[data-issue="${CSS.escape(focus)}"]`)
+      ?.querySelector(`[data-issue="${CSS.escape(focus)}"], [data-keys~="${CSS.escape(focus)}"]`)
       ?.scrollIntoView({ block: 'nearest' });
   }, [focus]);
 
@@ -217,6 +260,31 @@ export function HealthControls({ onClose, sheet = false }: { onClose?: () => voi
     </div>
   );
 
+  const press = (item: HandinItem, one?: HandinOne) => {
+    const folds = item.ones.length > 1 || item.ones.some((o) => o.field || o.cell);
+    setAt((was) => (!one && was?.item === item.id && !was.key ? null : { item: item.id, ...(one ? { key: one.key } : {}) }));
+    // Its lines are what one goes to.
+    if (!one && folds) return;
+    const ids = (one ?? item.ones[0]).ids;
+    // On a phone the list lies over the drawing and makes way, unless there is
+    // something to fill in right there.
+    if (sheet && !one?.field && !one?.cell) usePanels.getState().setHealthOpen(false);
+    goTo(ids, one?.sheet ?? item.sheet);
+  };
+  const line = (item: HandinItem) => (
+    <div key={item.id} data-keys={item.ones.map((o) => o.key).join(' ')} data-focus={item.ones.some((o) => o.key === focus) || undefined}>
+      <Item
+        item={item}
+        open={at?.item === item.id || (item.ones.length > 1 && item.ones.some((o) => o.key === focus))}
+        current={at?.item === item.id ? at.key : undefined}
+        readOnly={false}
+        always={!!item.problem}
+        onPress={(one) => press(item, one)}
+        onDismiss={() => setItemDismissed(item, true, at?.item === item.id ? at.key : undefined)}
+      />
+    </div>
+  );
+
   /**
    * One row per issue, but issues of the same kind fold under one header
    * ("Not connected ×20") once there are two or more: a drawing whose wires
@@ -251,45 +319,44 @@ export function HealthControls({ onClose, sheet = false }: { onClose?: () => voi
   };
 
   return (
-    <div
-      {...(sheet ? {} : { 'data-ole-occludes': '' })}
-      className={cn('flex flex-col gap-1 text-xs', sheet ? 'w-full' : 'w-80 max-w-[calc(100vw-2rem)]')}
-    >
-      <div className="flex items-center justify-between gap-2 ps-2 pb-1">
-        {!sheet && <span className="text-[12px] font-medium">{t('health.title')}</span>}
-        <span className="flex items-center gap-1">
-          <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
-            <input type="checkbox" checked={markers} onChange={(e) => setMarkers(e.target.checked)} />
-            {t('health.markers')}
-          </label>
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t('common.close')}
-              className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              <X className="size-3.5" />
-            </button>
-          )}
-        </span>
-      </div>
+    <div className={cn('flex flex-col gap-1 text-xs', sheet ? 'w-full' : 'w-80 max-w-[calc(100vw-2rem)]')}>
+      {unsure > 0 && (
+        <button
+          type="button"
+          data-unsure=""
+          onClick={() => {
+            // The card needs the room of the list, on a phone all of it.
+            usePanels.getState().setHealthOpen(false);
+            useUnsureCard.getState().open?.();
+          }}
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-[11px] font-medium text-foreground hover:bg-accent"
+        >
+          <span aria-hidden className="size-2 shrink-0 rounded-full bg-amber-600" />
+          {t('checks.unsure', { n: unsure })}
+        </button>
+      )}
+      <label className="flex cursor-pointer items-center gap-1.5 self-start px-2 pb-1 text-[11px] text-muted-foreground">
+        <input type="checkbox" checked={markers} onChange={(e) => setMarkers(e.target.checked)} />
+        {t('health.markers')}
+      </label>
       <div ref={listRef} className={cn('flex flex-col gap-1', !sheet && 'max-h-[40vh] overflow-y-auto')}>
-        {problems.length === 0 ? (
+        {open.length === 0 ? (
           <div className="flex flex-col gap-1 px-2 py-1.5 text-[11px] leading-snug text-muted-foreground">
-            {/* Not above a list of wires that read wrongly. */}
-            {crossingWires === 0 && <span className="text-foreground">{t('health.none')}</span>}
+            {/* Not above a list of wires that read wrongly, or of what is not
+                right on paper. */}
+            {crossingWires === 0 && look && !besides.some((i) => !i.quiet) && <span className="text-foreground">{t('health.none')}</span>}
             <span>{t(showLoads ? 'health.checked' : 'health.checkedCircuit')}</span>
             {report.ratings.total > 0 && (
               <span>{t('health.checkedRatings', { k: report.ratings.compared, t: report.ratings.total })}</span>
             )}
-            <span>{t('health.notChecked')}</span>
+            <span>{t(showLoads ? 'health.notChecked' : 'health.notCheckedCircuit')}</span>
           </div>
         ) : (
           <>
             <div className="px-2 pt-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-              {t('health.sectionProblems')} · {problems.length}
+              {t('health.sectionProblems')} · {open.length}
             </div>
+            {sized.open.length > 0 && <div className="ole-handin px-2">{sized.open.map((i) => line({ ...i, problem: true }))}</div>}
             {grouped(problems, 'dismiss')}
           </>
         )}
@@ -307,13 +374,24 @@ export function HealthControls({ onClose, sheet = false }: { onClose?: () => voi
             </button>
           </div>
         )}
+        {(['fill', 'page'] as const).map((part) => {
+          const list = besides.filter((i) => i.part === part);
+          return (
+            list.length > 0 && (
+              <section key={part} data-part={part} className="ole-handin px-2 pt-1">
+                <h3>{t(`handin.${part}`)}</h3>
+                {list.map(line)}
+              </section>
+            )
+          );
+        })}
         {showLoads && report.loads.length > 0 && (
           <>
             <div className="flex items-center justify-between gap-2 px-2 pt-2 text-[10px] font-medium text-muted-foreground">
               <span className="uppercase tracking-wide">{t('health.sectionLoads')}</span>
               <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-normal" title={t('health.figureHint')}>
                 <input type="checkbox" checked={figures} onChange={(e) => setFigures(e.target.checked)} />
-                {t('health.markers')}
+                {t('health.figures')}
               </label>
             </div>
             {report.loads.map((l) => (
@@ -357,12 +435,24 @@ export function HealthControls({ onClose, sheet = false }: { onClose?: () => voi
             {grouped(notes, 'dismiss')}
           </details>
         )}
-        {dismissed.length > 0 && (
+        {dismissed.length + itemsOff.length > 0 && (
           <details>
             <summary className="cursor-pointer px-2 pt-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-              {t('health.sectionDismissed')} · {dismissed.length}
+              {t('health.sectionDismissed')} · {dismissed.length + itemsOff.length}
             </summary>
             {grouped(dismissed, 'restore')}
+            {itemsOff.map((item) => (
+              <div key={item.id} className="flex items-start gap-2 px-2 py-1.5 text-[11px] leading-snug">
+                <span className="min-w-0 flex-1">{item.title}</span>
+                <button
+                  type="button"
+                  onClick={() => setItemDismissed(item, false)}
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-background hover:text-foreground"
+                >
+                  {t('health.restore')}
+                </button>
+              </div>
+            ))}
           </details>
         )}
       </div>

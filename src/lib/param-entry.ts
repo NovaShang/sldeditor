@@ -133,6 +133,7 @@ export function shownUnit(field: LibraryParamField, value: number | undefined): 
 
 /** Whether a rating can have this value at all. */
 export function isPossible(field: LibraryParamField, value: number): boolean {
+  if (field.name === 'demand') return value > 0 && value <= 1;
   return value >= 0 && (field.name !== 'cosphi' || value <= 1);
 }
 

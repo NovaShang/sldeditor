@@ -22,23 +22,29 @@
  * Pure: (DiagramFile, InternalModel) → HealthReport. No store, no DOM.
  */
 
-import type { DiagramFile, Element, ParamValue } from '../model';
+import type { DiagramFile } from '../model';
 import { isCircuitDiagram } from '../model/diagram-type';
 import { offLeg, passedDots } from '../lib/connection-dots';
+import { barNodes as barNodesOf, buildGraph, demandOf, endsSupply, isEarthName, isLinkedSource, loopsOn, num, parseRatio, passesSupply, ratingOfLoad } from './graph';
+import { loadSums } from '../lib/load-sums';
 import { looksJoined } from './looks-joined';
 import { isParamPrinted } from '../lib/param-labels';
 import type { InternalModel } from '../compiler/internal-model';
+import { countText, devicesOf } from '../lib/operators';
 import { findReroutable } from '../compiler/wire-routing';
 import { findMisreadWires, pinOwner } from '../compiler/wire-clearance';
 import {
   CURRENT_RATED_KINDS,
   isActuatedTag,
   LOAD_KINDS,
+  leadingTag,
   normalizeTag,
   OFF_SUPPLY_CATEGORIES,
   OFF_SUPPLY_KINDS,
+  carriesContacts,
   OPERATED_KINDS,
   OPERATOR_KINDS,
+  MAIN_ORIGIN_KINDS,
   ORIGIN_KINDS,
   RATED_KINDS,
   SERIES_PINS,
@@ -95,7 +101,12 @@ export type HealthCode =
   /** Circuit diagram: a coil whose tag no contact carries. */
   | 'operator-without-contacts'
   /** Circuit diagram: two coils with the same tag. */
-  | 'duplicate-operator';
+  | 'duplicate-operator'
+  /** Circuit diagram: more contacts drawn than the device has. */
+  | 'contact-overuse'
+  /** Circuit diagram: one tag on devices of different kinds, or on contacts
+   *  that carry the same terminal numbers. */
+  | 'name-shared';
 
 /** Rules that only make sense on a single-line diagram (supply paths,
  *  voltage levels, ratings); a circuit diagram skips them. */
@@ -110,7 +121,7 @@ const SINGLE_LINE_ONLY: ReadonlySet<HealthCode> = new Set<HealthCode>([
   'ratio-mismatch',
 ]);
 
-export { normalizeTag };
+export { isEarthName, normalizeTag };
 
 export interface HealthIssue {
   /** Stable across edits: code + the first target. Dismissals key on it. */
@@ -172,15 +183,6 @@ export interface HealthReport {
 
 // ── numbers ─────────────────────────────────────────────────────────────
 
-function num(v: ParamValue | undefined): number | undefined {
-  if (typeof v === 'number' && Number.isFinite(v)) return v;
-  if (typeof v === 'string') {
-    const m = /^\s*(-?\d+(?:\.\d+)?)\s*$/.exec(v);
-    if (m) return Number(m[1]);
-  }
-  return undefined;
-}
-
 /** Two nominal voltages (kV) belong to the same level. Covers the LV family
  *  (380 / 400 / 415 V) and phase vs line voltage of one system (230 / 400 V),
  *  which a single drawing legitimately mixes. */
@@ -190,30 +192,7 @@ export function sameVoltageLevel(a: number, b: number): boolean {
   return r <= 1.15 || (r >= 1.6 && r <= 1.85);
 }
 
-/** "10/0.4", "10kV/0.4kV", "11000/415", "13.8/0.48 kV" → [hv, lv] in kV.
- *  Unit-less numbers are read as kV unless ≥ 1000 — so "380/220" comes back
- *  as kV here, and the caller also tries it as volts. */
-export function parseRatio(text: string): [number, number] | null {
-  const m = /(\d+(?:\.\d+)?)\s*(kV|V)?[^/\d]*\/\s*(\d+(?:\.\d+)?)\s*(kV|V)?/i.exec(text);
-  if (!m) return null;
-  const tail = /\b(kV|V)\b/i.exec(text.slice(m.index + m[0].length))?.[1];
-  const toKV = (v: number, unit?: string) =>
-    unit ? (unit.toLowerCase() === 'v' ? v / 1000 : v) : v >= 1000 ? v / 1000 : v;
-  const u2 = m[4] ?? tail;
-  const u1 = m[2] ?? u2;
-  let a = toKV(Number(m[1]), u1);
-  let b = toKV(Number(m[3]), u2);
-  // No units at all and one side in the thousands: both sides are volts
-  // ("11000/415"), not 11 kV over 415 kV.
-  if (!u1 && !u2 && Math.max(Number(m[1]), Number(m[3])) >= 1000) {
-    a = Number(m[1]) / 1000;
-    b = Number(m[3]) / 1000;
-  }
-  if (!(a > 0 && b > 0)) return null;
-  return a >= b ? [a, b] : [b, a];
-}
-
-const UNIT_SCALE: Record<string, { dim: string; scale: number }> = {
+export const UNIT_SCALE: Record<string, { dim: string; scale: number }> = {
   // Amps and kiloamps are different QUANTITIES on a breaker (rated current
   // vs breaking capacity), so they never compare: "63A" is not about Icu.
   a: { dim: 'I', scale: 1 },
@@ -231,7 +210,7 @@ const UNIT_SCALE: Record<string, { dim: string; scale: number }> = {
 /** Distinct values per dimension written in a free-text name. A value next to
  *  a slash is part of a ratio ("10/0.4kV", "630A/25kA" is fine — different
  *  dimensions) and is ignored for its dimension. */
-function namedValues(name: string): Map<string, number[]> {
+export function namedValues(name: string): Map<string, number[]> {
   const out = new Map<string, number[]>();
   // The number must start a token: "R23-05A" is a model code, not 5 A.
   // A comma followed by one or two digits is a decimal comma ("15,5 kW");
@@ -261,67 +240,6 @@ function namedValues(name: string): Map<string, number[]> {
   return out;
 }
 
-const KW_PER_HP = 0.7457;
-
-function cosphiOf(e: Element, kind: string): number {
-  const pf = num(e.params?.cosphi);
-  return pf && pf > 0 && pf <= 1 ? pf : kind === 'heater' ? 1 : 0.9;
-}
-
-// ── graph ───────────────────────────────────────────────────────────────
-
-interface Graph {
-  /** device id → node ids its wired pins sit on (pin order kept, may repeat). */
-  devNodes: Map<string, (string | undefined)[]>;
-  /** node id → device ids touching it. */
-  nodeDevs: Map<string, string[]>;
-  /** bus id → node id. */
-  busNode: Map<string, string>;
-}
-
-/**
- * A name that marks protective earth / earthing: "PE", "PE bar", "C1 cabin
- * PE", "MET", "Earth bar", "Tierra", "Земля", "接地排". Matched as a whole
- * word, so "PEN" counts but "PEDESTAL" or "open" do not. A bar named after all
- * its conductors ("L1 L2 L3 N PE", "3P+N+PE") carries the supply.
- */
-const EARTH_WORD =
-  /(?<![\p{L}\p{N}])(pe|pen|met|meb|cpc|earth\w*|ground\w*|gnd|terra|tierra|terre|erde|erdung|aterramento|puesta a tierra|mise à la terre|земл\p{L}*|заземл\p{L}*|пэ|אדמה|הארקה|ارت|زمین|أرضي|تأريض)(?![\p{L}\p{N}])|接地|地线|地排|保护地|等电位|アース/iu;
-
-const PHASES = /(?<![\p{L}\p{N}])(l[123]?|3(p|l|n|ph|~)|abc)(?![\p{L}\p{N}])/iu;
-
-export function isEarthName(name: string | undefined): boolean {
-  return !!name && EARTH_WORD.test(name) && !PHASES.test(name);
-}
-
-function buildGraph(m: InternalModel): Graph {
-  const devNodes = new Map<string, (string | undefined)[]>();
-  const nodeDevs = new Map<string, string[]>();
-  for (const [id] of m.elements) {
-    // PE / N pins (`auxTerminals`) are left out of the graph: a PE net is
-    // never a supply path, and the neutral bar every circuit shares would
-    // otherwise join all of them into one supply and one voltage zone (an
-    // outgoing feeder "supplied" through its N, two transformers' LV sides
-    // "mixed" through a common earth). A device whose only wire is its PE is,
-    // for every rule here, not wired.
-    const refs = (m.elementToTerminals.get(id) ?? []).filter((r) => !m.terminals.get(r)?.role);
-    const nodes = refs.map((r) => m.terminalToNode.get(r));
-    devNodes.set(id, nodes);
-    for (const n of nodes) {
-      if (!n) continue;
-      const list = nodeDevs.get(n) ?? [];
-      if (!list.includes(id)) list.push(id);
-      nodeDevs.set(n, list);
-    }
-  }
-  const busNode = new Map<string, string>();
-  for (const [id] of m.buses) {
-    const n = m.terminalToNode.get(id);
-    if (n) busNode.set(id, n);
-  }
-  return { devNodes, nodeDevs, busNode };
-}
-
 // ── the check ───────────────────────────────────────────────────────────
 
 export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthReport {
@@ -342,31 +260,45 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
   // contacts, push-buttons and coils DO pass it — a control circuit's loads
   // sit behind them, and blocking there made whole circuits read as
   // unsupplied in the 10-24 evaluation.
-  const blocksSupply = (id: string) =>
-    !SERIES_PINS[kindOf(id)] &&
-    (categoryOf(id) === 'grounding' || ['earth', 'earthing-switch', 'arrester'].includes(kindOf(id)));
+  const blocksSupply = (id: string) => endsSupply(m.elements.get(id));
   const pinIds = (id: string) => (m.elements.get(id)?.libraryDef?.terminals ?? []).map((t) => t.id);
   const nodeOfPin = (id: string, pin: string) => {
     const i = pinIds(id).indexOf(pin);
     return i < 0 ? undefined : g.devNodes.get(id)?.[i];
   };
 
-  const origins = [...m.elements.keys()].filter((id) => ORIGIN_KINDS.has(kindOf(id)));
+  const isOrigin = (id: string) => ORIGIN_KINDS.has(kindOf(id)) && !isLinkedSource(m, id);
+  const origins = [...m.elements.keys()].filter(isOrigin);
   const hasOrigin = origins.length > 0;
 
   // 1. Supply walk. Loads are leaves (power ends there); off-supply devices
   //    neither receive nor pass it; custom kinds pass it (unknown ≠ broken).
   const reachedDev = new Set<string>();
   const reachedNode = new Set<string>();
-  const propagates = (id: string) =>
-    ORIGIN_KINDS.has(kindOf(id)) || (!LOAD_KINDS.has(kindOf(id)) && !blocksSupply(id));
+  const bars = barNodesOf(m);
+  /** The conductors it passes the supply on to. */
+  const passesTo = (id: string): (string | undefined)[] => {
+    const re = m.elements.get(id);
+    const nodes = g.devNodes.get(id) ?? [];
+    return passesSupply(re) ? nodes : loopsOn(re, nodes) ? nodes.filter((n) => n && !bars.has(n)) : [];
+  };
+  // Boards on sheets of their own, by the device that feeds them (`fedFrom`).
+  const boardsOf = new Map<string, string[]>();
+  for (const [id, { element: e }] of m.elements) {
+    if (e.fedFrom && m.elements.has(e.fedFrom)) boardsOf.set(e.fedFrom, [...(boardsOf.get(e.fedFrom) ?? []), id]);
+  }
+  const linked = new Set([...boardsOf].flat(2));
   {
     const queue: string[] = [...origins];
     for (const o of origins) reachedDev.add(o);
     while (queue.length) {
       const d = queue.shift()!;
-      if (!propagates(d)) continue;
-      for (const n of g.devNodes.get(d) ?? []) {
+      for (const board of boardsOf.get(d) ?? []) {
+        if (reachedDev.has(board)) continue;
+        reachedDev.add(board);
+        queue.push(board);
+      }
+      for (const n of passesTo(d)) {
         if (!n || reachedNode.has(n)) continue;
         reachedNode.add(n);
         for (const d2 of g.nodeDevs.get(n) ?? []) {
@@ -445,7 +377,8 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
     if (!pair) continue;
     const a = nodeOfPin(id, pair[0]);
     const b = nodeOfPin(id, pair[1]);
-    if (!!a === !!b) continue;
+    // Its other side goes on on another sheet.
+    if (!!a === !!b || linked.has(id)) continue;
     const openPin = a ? pair[1] : pair[0];
     // Reached through its wired side → the open side faces away from the
     // supply: a feeder drawn to here and no further, which is a normal way to
@@ -838,24 +771,7 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
   const ratings = { compared: 0, total: 0 };
   if (!circuit) for (const id of m.elements.keys()) if (CURRENT_RATED_KINDS.has(kindOf(id))) ratings.total++;
   if (hasOrigin && !circuit) {
-    const loadRating = (id: string): { kw: number; kva: number } | null => {
-      const re = m.elements.get(id)!;
-      const k = re.element.kind;
-      const p = num(re.element.params?.P);
-      if (p === undefined || !(p > 0)) {
-        // A motor rated in horsepower, where the drawing says so.
-        const hp = k.endsWith('-motor') && re.element.labelParams?.includes('hp') ? num(re.element.params?.hp) : undefined;
-        if (!hp || !(hp > 0)) return null;
-        const kw = hp * KW_PER_HP;
-        return { kw, kva: kw / cosphiOf(re.element, k) };
-      }
-      // load.P is MW, the rest kW. Motors and EV chargers had no P before
-      // 2026-10-24 and the AI sometimes wrote one in MW (0.0075 for 7.5 kW);
-      // nothing in those kinds is rated under 50 W, so read that as MW.
-      const legacyMW = (k.endsWith('-motor') || k === 'ev-charger') && p < 0.05;
-      const kw = k === 'load' || legacyMW ? p * 1000 : p;
-      return { kw, kva: kw / cosphiOf(re.element, k) };
-    };
+    const loadRating = (id: string) => ratingOfLoad(m.elements.get(id)!.element);
     /** Devices in the component of `startNodes` once `cut` is removed. */
     const behind = (startNodes: string[], cutDev: string | null, cutNode: string | null) => {
       const devs = new Set<string>();
@@ -876,17 +792,27 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
       }
       return devs;
     };
-    const sum = (devs: Iterable<string>) => {
+    const sum = (devs: Iterable<string>, weight?: (id: string) => number) => {
       let kw = 0, kva = 0, k = 0, t = 0;
       for (const d of devs) {
         if (!LOAD_KINDS.has(kindOf(d))) continue;
         t++;
         const r = loadRating(d);
-        if (r) { k++; kw += r.kw; kva += r.kva; }
+        const part = weight?.(d) ?? 1;
+        if (r) { k++; kw += r.kw * part; kva += r.kva * part; }
       }
       return { kw, kva, k, t };
     };
-    const hasOriginIn = (devs: Set<string>) => [...devs].some((d) => ORIGIN_KINDS.has(kindOf(d)));
+    const hasOriginIn = (devs: Set<string>) => [...devs].some(isOrigin);
+
+    // Factors and boards fed over `fedFrom` came later than this roll-up. With
+    // either, the figures are those of the supply trace; else as ever.
+    const traced =
+      boardsOf.size > 0 ||
+      [...m.elements.values()].some(({ element: e }) => (LOAD_KINDS.has(e.kind) || e.kind === 'busbar') && demandOf(e.params) < 1) ||
+      [...m.buses.values()].some(({ bus }) => demandOf(bus.params) < 1)
+        ? loadSums(diagram, m)
+        : null;
 
     // Buses (and busbar elements): every branch hanging off the bus that does
     // not lead back to a supply is downstream.
@@ -899,6 +825,11 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
     ];
     for (const t of busTargets) {
       if (!reachedNode.has(t.node)) continue;
+      if (traced) {
+        const s = traced.bus(t.id);
+        if (s) loads.push({ targetId: t.id, targetType: t.type, ...s });
+        continue;
+      }
       const down = new Set<string>();
       for (const d of g.nodeDevs.get(t.node) ?? []) {
         if (t.type === 'element' && d === t.id) continue;
@@ -914,7 +845,9 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
     }
     // Transformers / UPS: the output side, unless only the input side is
     // supply-free (a drawing fed from below).
-    const units: { id: string; down: Set<string>; ratingKVA?: number }[] = [];
+    const units: { id: string; down: Set<string>; alone: boolean; fromMain: boolean; ratingKVA?: number }[] = [];
+    // The grid or a generator set: what keeps a board going, unlike a PV array.
+    const hasMainIn = (devs: Set<string>) => [...devs].some((d) => MAIN_ORIGIN_KINDS.has(kindOf(d)) && isOrigin(d));
     for (const [id, re] of m.elements) {
       const rated = RATED_KINDS[re.element.kind];
       const pair = SERIES_PINS[re.element.kind];
@@ -923,14 +856,16 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
       const outN = nodeOfPin(id, pair[1]);
       if (!inN || !outN) continue;
       let down = behind([outN], id, null);
+      let fromMain = false;
       if (hasOriginIn(down)) {
         const up = behind([inN], id, null);
         if (!hasOriginIn(up)) down = up;
+        else fromMain = hasMainIn(up) && !hasMainIn(down);
       }
       const loadsBehind = new Set([...down].filter((d) => LOAD_KINDS.has(kindOf(d))));
       if (loadsBehind.size === 0) continue;
       const rating = num(re.element.params?.[rated.param]);
-      units.push({ id, down: loadsBehind, ...(rating && rating > 0 ? { ratingKVA: rating * rated.toKVA } : {}) });
+      units.push({ id, down: loadsBehind, alone: !hasOriginIn(down), fromMain, ...(rating && rating > 0 ? { ratingKVA: rating * rated.toKVA } : {}) });
     }
     // Rated current of what sits in the conductor, against the load behind
     // it. Everything here leans towards silence: the current is the least the
@@ -982,6 +917,9 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
       }
     }
 
+    // One that no supply gets around carries its loads alone, whatever other
+    // transformers they pass further up or down. Two with the grid on one side
+    // only are one above the other, even with a PV array on the lowest board.
     // Units that feed the same loads run in parallel (two transformers onto
     // one bus, or onto two halves joined by a closed tie): the load is shared,
     // not carried by each in full. The 10-25 walkthrough found both of a pair
@@ -989,31 +927,12 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
     // equal-impedance units divide it; equally when a rating is missing.
     const group = new Map<string, string[]>();
     for (const u of units) {
-      const mates = units.filter((v) => [...u.down].some((d) => v.down.has(d))).map((v) => v.id);
+      const mates = units.filter((v) => v === u || (!u.alone && !v.alone && !(u.fromMain && v.fromMain) && [...u.down].some((d) => v.down.has(d)))).map((v) => v.id);
       group.set(u.id, mates);
     }
-    for (const u of units) {
-      // Close the group transitively (A shares with B, B with C).
-      const ids = new Set<string>([u.id]);
-      const stack = [u.id];
-      while (stack.length) for (const v of group.get(stack.pop()!) ?? []) if (!ids.has(v)) { ids.add(v); stack.push(v); }
-      const mates = units.filter((v) => ids.has(v.id));
-      const shared = new Set<string>();
-      for (const v of mates) for (const d of v.down) shared.add(d);
-      const s = sum(shared);
-      const allRated = mates.every((v) => v.ratingKVA);
-      const share = mates.length === 1
-        ? 1
-        : allRated
-          ? u.ratingKVA! / mates.reduce((acc, v) => acc + v.ratingKVA!, 0)
-          : 1 / mates.length;
-      const kva = s.kva * share;
-      const ratingKVA = u.ratingKVA;
-      const summary: LoadSummary = {
-        targetId: u.id, targetType: 'element', knownKW: s.kw * share, knownKVA: kva, known: s.k, total: s.t,
-        ...(ratingKVA ? { ratingKVA, loadingPct: (kva / ratingKVA) * 100 } : {}),
-        ...(mates.length > 1 ? { parallelWith: mates.filter((v) => v.id !== u.id).map((v) => v.id) } : {}),
-      };
+    /** One transformer or UPS, and what is to be said about its load. */
+    const report = (summary: LoadSummary) => {
+      const { targetId, knownKVA: kva, ratingKVA } = summary;
       loads.push(summary);
       // Unknown loads can only add to the total, so a known sum over the
       // rating stays over it whatever the rest turn out to be. But the sum is
@@ -1024,10 +943,10 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
       if (ratingKVA && kva > ratingKVA) {
         const ratioLoad = kva / ratingKVA;
         issues.push({
-          id: `overload:${u.id}`,
+          id: `overload:${targetId}`,
           code: 'overload',
           severity: ratioLoad > 1.25 ? 'warning' : 'info',
-          targets: [u.id],
+          targets: [targetId],
           data: {
             load: Math.round(kva),
             rating: Math.round(ratingKVA),
@@ -1035,11 +954,46 @@ export function checkHealth(diagram: DiagramFile, m: InternalModel): HealthRepor
           },
         });
       }
+    };
+    const told = new Set<string>();
+    if (traced) {
+      for (const id of m.elements.keys()) {
+        if (!RATED_KINDS[kindOf(id)] || !reachedDev.has(id)) continue;
+        const s = traced.unit(id);
+        // Several supplies in a way nobody can tell: by the parts below.
+        if (s === 'unknown') continue;
+        told.add(id);
+        if (s) report({ targetId: id, targetType: 'element', ...s });
+      }
+    }
+    for (const u of units) {
+      if (told.has(u.id)) continue;
+      // Close the group transitively (A shares with B, B with C).
+      const ids = new Set<string>([u.id]);
+      const stack = [u.id];
+      while (stack.length) for (const v of group.get(stack.pop()!) ?? []) if (!ids.has(v)) { ids.add(v); stack.push(v); }
+      const mates = units.filter((v) => ids.has(v.id));
+      const shared = new Set<string>();
+      for (const v of mates) for (const d of v.down) shared.add(d);
+      const s = sum(shared, traced?.weights(u.id, shared));
+      const allRated = mates.every((v) => v.ratingKVA);
+      const share = mates.length === 1
+        ? 1
+        : allRated
+          ? u.ratingKVA! / mates.reduce((acc, v) => acc + v.ratingKVA!, 0)
+          : 1 / mates.length;
+      const kva = s.kva * share;
+      const ratingKVA = u.ratingKVA;
+      report({
+        targetId: u.id, targetType: 'element', knownKW: s.kw * share, knownKVA: kva, known: s.k, total: s.t,
+        ...(ratingKVA ? { ratingKVA, loadingPct: (kva / ratingKVA) * 100 } : {}),
+        ...(mates.length > 1 ? { parallelWith: mates.filter((v) => v.id !== u.id).map((v) => v.id) } : {}),
+      });
     }
   }
 
   // 8. Circuit diagrams: contacts and coils meet by device tag.
-  if (circuit) issues.push(...tagIssues(m));
+  if (circuit) issues.push(...tagIssues(m), ...contactIssues(m));
 
   const kept = circuit ? issues.filter((i) => !SINGLE_LINE_ONLY.has(i.code)) : issues;
   const dismissed = new Set(diagram.meta?.healthDismissed ?? []);
@@ -1061,13 +1015,18 @@ function tagIssues(m: InternalModel): HealthIssue[] {
   const out: HealthIssue[] = [];
   const coils = new Map<string, string[]>();
   const protection = new Set<string>();
+  /** Breakers, drives, monitoring relays: their contacts are their own. */
+  const carriers = new Set<string>();
   const coilOperated = new Set<string>();
   const contacts: { id: string; tag: string }[] = [];
+  /** "-KM1 seal-in" is a contact of -KM1. */
+  const tagsOf = (id: string, tag: string) => [tag, leadingTag(m.elements.get(id)!.element.name)];
   for (const [id, re] of m.elements) {
     const tag = normalizeTag(re.element.name);
     if (!tag) continue;
     const kind = re.element.kind;
     const family = OPERATOR_KINDS[kind];
+    if (carriesContacts(kind, re.libraryDef?.category)) carriers.add(tag);
     if (family === 'coil') coils.set(tag, [...(coils.get(tag) ?? []), id]);
     else if (family === 'protection') protection.add(tag);
     const owners = OPERATED_KINDS[kind];
@@ -1075,13 +1034,16 @@ function tagIssues(m: InternalModel): HealthIssue[] {
     if (owners && !kind.startsWith('contactor') && isActuatedTag(tag)) continue;
     if (owners) {
       contacts.push({ id, tag });
-      if (owners.includes('coil')) coilOperated.add(tag);
+      if (owners.includes('coil')) for (const x of tagsOf(id, tag)) coilOperated.add(x);
     }
   }
+  /** "KM1 coil" works what is called KM1. */
+  const coilTags = new Set([...coils].flatMap(([tag, ids]) => tagsOf(ids[0], tag)));
   const display = (id: string) => (m.elements.get(id)?.element.name ?? '').split(/\r\n|\r|\n/)[0].trim();
   for (const { id, tag } of contacts) {
     const owners = OPERATED_KINDS[m.elements.get(id)!.element.kind];
-    const owned = (owners.includes('coil') && coils.has(tag)) || (owners.includes('protection') && protection.has(tag));
+    const owned = tagsOf(id, tag).some((x) => (owners.includes('coil') && coilTags.has(x)) || (owners.includes('protection') && protection.has(x)) ||
+      (!owners.every((f) => f === 'protection') && !m.elements.get(id)!.element.kind.startsWith('contactor') && carriers.has(x)));
     if (!owned) {
       out.push({
         id: `contact-without-operator:${id}`,
@@ -1103,7 +1065,7 @@ function tagIssues(m: InternalModel): HealthIssue[] {
         data: { tag: display(sorted[0]), count: sorted.length },
       });
     }
-    if (!coilOperated.has(tag)) {
+    if (!tagsOf(ids[0], tag).some((x) => coilOperated.has(x))) {
       for (const id of sorted) {
         out.push({
           id: `operator-without-contacts:${id}`,
@@ -1116,4 +1078,32 @@ function tagIssues(m: InternalModel): HealthIssue[] {
     }
   }
   return out;
+}
+
+/** What the tags cannot settle, and contacts the device does not have. */
+function contactIssues(m: InternalModel): HealthIssue[] {
+  return devicesOf(m).flatMap((d): HealthIssue[] => {
+    if (d.clash) {
+      const coils = d.operators.filter((id) => OPERATOR_KINDS[m.elements.get(id)!.element.kind] === 'coil');
+      // Two coils: said above.
+      if (coils.length > 1) return [];
+      const targets = [...d.clash].sort();
+      return [{ id: `name-shared:${targets[0]}`, code: 'name-shared', severity: 'warning', targets, data: { tag: d.tag } }];
+    }
+    const twice: HealthIssue[] = d.doubled.length
+      ? [{ id: `name-shared:${[...d.doubled].sort()[0]}`, code: 'name-shared', severity: 'warning', targets: [...d.doubled].sort(), data: { tag: d.tag } }]
+      : [];
+    if (!d.over || !d.has) return twice;
+    const extra = d.contacts.filter((x) => x.form !== 'main').map((x) => x.id);
+    return [
+      ...twice,
+      {
+        id: `contact-overuse:${d.operators[0]}`,
+        code: 'contact-overuse',
+        severity: 'warning',
+        targets: [d.operators[0], ...extra],
+        data: { tag: d.tag, has: countText(d.has), drawn: countText(d.drawn) },
+      },
+    ];
+  });
 }

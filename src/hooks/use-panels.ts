@@ -1,7 +1,6 @@
 /**
  * Tiny Zustand store for cross-component panel open/closed state.
  *
- * The outline panel toggle lives at bottom-left and persists across reloads.
  * The library popover is no longer tracked here — it follows the editor's
  * active tool (`activeTool === 'place'`) so the toolbar button behaves like
  * any other mutually-exclusive tool.
@@ -12,15 +11,13 @@ import { create } from 'zustand';
 const STORAGE_KEY = 'ole-panel-open';
 
 interface Persisted {
-  outline: boolean;
   /** Health-check markers on the canvas. Absent = on (the default). */
   health?: boolean;
 }
 
+export type ChecksPage = 'problems' | 'outline';
+
 interface PanelState {
-  outlineOpen: boolean;
-  setOutlineOpen: (open: boolean) => void;
-  toggleOutline: () => void;
   /** Show health-check markers and load figures on the canvas. Default on:
    *  the check is the point of the feature, and it can be switched off. */
   healthMarkers: boolean;
@@ -31,9 +28,9 @@ interface PanelState {
   /** Checks panel open, and the issue it should scroll to (a marker click). */
   healthOpen: boolean;
   healthFocus: string | null;
-  /** The drawing settings (type, symbols, labels, crossings). */
-  settingsOpen: boolean;
-  setSettingsOpen: (open: boolean) => void;
+  /** Its page: what is wrong, or every device in a list. */
+  checksPage: ChecksPage;
+  setChecksPage: (page: ChecksPage) => void;
   setHealthOpen: (open: boolean, focus?: string | null) => void;
   /** Height of the checks panel while it stands in the end column, px. The
    *  properties above it end where it begins. */
@@ -46,6 +43,12 @@ interface PanelState {
   /** What the window shows: the drawing, or its circuits in a table. */
   mainView: 'drawing' | 'table';
   setMainView: (view: 'drawing' | 'table') => void;
+  /** What the table is asked to show: the row it belongs to is marked. `key`:
+   *  another one each time. */
+  tableGoal: { id: string; key: number } | null;
+  /** Height of the card at the top end while there is one, px. */
+  cardHeight: number;
+  cardWidth: number;
   /** Phone: the card of what is selected stands where the toolbar is. */
   cardCoversBar: boolean;
 }
@@ -54,8 +57,8 @@ interface PanelState {
  *  checks panel, which always has them. `true` puts them there for everyone. */
 const FIGURES_BY_DEFAULT = false;
 
-function readInitial(): Pick<PanelState, 'outlineOpen' | 'healthMarkers' | 'healthFigures'> {
-  const fallback = { outlineOpen: false, healthMarkers: true, healthFigures: FIGURES_BY_DEFAULT };
+function readInitial(): Pick<PanelState, 'healthMarkers' | 'healthFigures'> {
+  const fallback = { healthMarkers: true, healthFigures: FIGURES_BY_DEFAULT };
   if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -63,15 +66,15 @@ function readInitial(): Pick<PanelState, 'outlineOpen' | 'healthMarkers' | 'heal
     const obj = JSON.parse(raw) as unknown;
     if (typeof obj !== 'object' || obj === null) return fallback;
     const o = obj as Record<string, unknown>;
-    return { outlineOpen: o.outline === true, healthMarkers: o.health !== false, healthFigures: typeof o.figures === 'boolean' ? o.figures : FIGURES_BY_DEFAULT };
+    return { healthMarkers: o.health !== false, healthFigures: typeof o.figures === 'boolean' ? o.figures : FIGURES_BY_DEFAULT };
   } catch {
     return fallback;
   }
 }
 
-function persist(s: { outlineOpen: boolean; healthMarkers: boolean; healthFigures: boolean }): void {
+function persist(s: { healthMarkers: boolean; healthFigures: boolean }): void {
   try {
-    const data: Persisted = { outline: s.outlineOpen, ...(s.healthMarkers ? {} : { health: false }),
+    const data: Persisted = { ...(s.healthMarkers ? {} : { health: false }),
       ...(s.healthFigures === FIGURES_BY_DEFAULT ? {} : { figures: s.healthFigures }) };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
@@ -81,14 +84,6 @@ function persist(s: { outlineOpen: boolean; healthMarkers: boolean; healthFigure
 
 export const usePanels = create<PanelState>((set, get) => ({
   ...readInitial(),
-  setOutlineOpen: (outlineOpen) => {
-    set({ outlineOpen });
-    persist(get());
-  },
-  toggleOutline: () => {
-    set((s) => ({ outlineOpen: !s.outlineOpen }));
-    persist(get());
-  },
   setHealthMarkers: (healthMarkers) => {
     set({ healthMarkers });
     persist(get());
@@ -99,15 +94,18 @@ export const usePanels = create<PanelState>((set, get) => ({
   },
   healthOpen: false,
   healthFocus: null,
-  settingsOpen: false,
-  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  checksPage: 'problems',
+  setChecksPage: (checksPage) => set({ checksPage }),
   setHealthOpen: (healthOpen, focus = null) =>
-    set({ healthOpen, healthFocus: focus, ...(healthOpen ? { settingsOpen: false } : {}) }),
+    set({ healthOpen, healthFocus: focus, ...(healthOpen ? { checksPage: 'problems' } : {}) }),
   healthHeight: 0,
   setHealthHeight: (healthHeight) => set({ healthHeight }),
   inspectorOpen: false,
   setInspectorOpen: (inspectorOpen) => set({ inspectorOpen }),
   mainView: 'drawing',
-  setMainView: (mainView) => set({ mainView }),
+  setMainView: (mainView) => set({ mainView, tableGoal: null }),
+  tableGoal: null,
+  cardHeight: 0,
+  cardWidth: 0,
   cardCoversBar: false,
 }));

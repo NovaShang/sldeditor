@@ -18,6 +18,7 @@
  * Storage can be blocked, full or corrupt at any time: nothing here throws.
  */
 
+import { isBlankPage } from '../lib/blank-page';
 import type { DiagramFile } from '../model';
 
 export const DRAFT_KEY = 'ole-editor';
@@ -59,7 +60,8 @@ export interface DraftPayload<S extends { diagram: DiagramFile } = { diagram: Di
   untouched?: boolean;
 }
 
-/** True when the document holds anything a user would miss. */
+/** True when there is anything to export or print, an empty sheet included.
+ *  What a user would miss: `isBlankPage`. */
 export function hasDiagramContent(d: DiagramFile): boolean {
   return [d.elements, d.buses, d.junctions, d.wires, d.annotations, d.sheets].some(
     (list) => (list?.length ?? 0) > 0,
@@ -271,11 +273,11 @@ function saveShared(diagram: DiagramFile, raw: string): boolean {
     const other = parsePayload(current);
     if (
       other &&
-      hasDiagramContent(other.state.diagram) &&
+      !isBlankPage(other.state.diagram) &&
       JSON.stringify(other.state.diagram) !== JSON.stringify(diagram)
     ) {
       // An empty canvas has nothing worth another tab's place.
-      if (!hasDiagramContent(diagram)) return false;
+      if (isBlankPage(diagram)) return false;
       // A template as it came opens again from where it came from.
       if (!other.untouched) pushBackup(other.state.diagram, other.draftId);
     }

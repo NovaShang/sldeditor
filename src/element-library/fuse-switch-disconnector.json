@@ -52,6 +52,12 @@
       "showOnCanvas": "listed",
       "format": "Class {}",
       "standard": "ansi"
+    },
+    {
+      "name": "phase",
+      "label": "相",
+      "type": "string",
+      "showOnCanvas": "listed"
     }
   ],
   "source": {
