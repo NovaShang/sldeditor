@@ -73,7 +73,7 @@ import {
   type InsertPlan,
 } from '../insert-on-wire';
 import { dropMoved, planMoved, previewJoins } from '../join-feedback';
-import { isShiftHeld, travel } from '../gesture';
+import { capture, isShiftHeld, travel } from '../gesture';
 import { guidedOffset, guideScene, guidesAt, publishGuides, type Guide, type GuideScene } from '../align-guides';
 import { previewDrop, previewNewWire, type Drop } from '../live-routes';
 import type { InternalModel } from '../../compiler';
@@ -570,7 +570,7 @@ export const SelectTool: Tool = {
         baseSelection: e.shiftKey ? store.selection.slice() : [],
         baseAnnotations: e.shiftKey ? store.selectedAnnotations.slice() : [],
       };
-      ctx.hostEl.setPointerCapture(e.pointerId);
+      capture(ctx.hostEl, e.pointerId);
       e.preventDefault();
       return;
     }
@@ -638,9 +638,7 @@ export const SelectTool: Tool = {
       const [dx, dy] = offsetOf(labelDrag.startSvg, cur).raw.map(snap);
       if (!labelDrag.moved && (dx !== 0 || dy !== 0)) {
         labelDrag.moved = true;
-        if (!ctx.hostEl.hasPointerCapture(e.pointerId)) {
-          ctx.hostEl.setPointerCapture(e.pointerId);
-        }
+        capture(ctx.hostEl, e.pointerId);
       }
       // The block already carries a `translate(world)`, so the preview has to
       // compose with it rather than replace it — hence the second transform
@@ -655,9 +653,7 @@ export const SelectTool: Tool = {
       const [dx, dy] = offsetOf(annDrag.startSvg, cur).raw.map(snap);
       if (!annDrag.moved && (dx !== 0 || dy !== 0)) {
         annDrag.moved = true;
-        if (!ctx.hostEl.hasPointerCapture(e.pointerId)) {
-          ctx.hostEl.setPointerCapture(e.pointerId);
-        }
+        capture(ctx.hostEl, e.pointerId);
       }
       previewDrop(ctx.hostEl, { deltas: new Map(), annotations: new Map([[annDrag.id, [dx, dy]]]) });
       return;
@@ -701,9 +697,7 @@ export const SelectTool: Tool = {
       if (!drag.moved && (dx !== 0 || dy !== 0)) {
         drag.moved = true;
         if (drag.sheetId && drag.cell) useEditorStore.getState().setSelectedSheet(drag.sheetId);
-        if (!ctx.hostEl.hasPointerCapture(e.pointerId)) {
-          ctx.hostEl.setPointerCapture(e.pointerId);
-        }
+        capture(ctx.hostEl, e.pointerId);
       }
 
       // A loose device over a wire: light up the conductor(s) it would cut.

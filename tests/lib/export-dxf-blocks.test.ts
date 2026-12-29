@@ -127,6 +127,19 @@ describe('DXF blocks', () => {
     expect(get(inserts[1], 62)).toBeUndefined();
   });
 
+  it('writes names and ratings in the colour of their layer, clear on black and on white', () => {
+    const lines = buildExportDxf(compile({ version: '1', elements: [{ id: 'QF1', kind: 'breaker', name: 'Main', params: { In: 63 } }] }), { blocks: true }).split(/\r?\n/);
+    const pairs = lines.flatMap((l, i) => (i % 2 ? [] : [[l.trim(), lines[i + 1]] as const]));
+    const layer = pairs.findIndex(([c, v], i) => c === '2' && v === 'LABELS' && pairs[i - 1][1] === 'LAYER');
+    expect(pairs.slice(layer, layer + 4).find(([c]) => c === '62')?.[1].trim()).toBe('7');
+    const texts = pairs.flatMap(([c, v], i) => (c === '0' && /^(ATTRIB|ATTDEF)$/.test(v) ? [i] : []));
+    expect(texts.length).toBeGreaterThan(1);
+    for (const i of texts) {
+      const own = pairs.slice(i + 1, i + 1 + pairs.slice(i + 1).findIndex(([c]) => c === '0'));
+      expect(own.some(([c]) => c === '62')).toBe(false);
+    }
+  });
+
   it('gives long and foreign kind names a valid, unique block name', () => {
     const svg = '<line x1="0" y1="0" x2="0" y2="20"/>';
     const kind = (id: string) => ({ id, name: id, svg, viewBox: '-5 0 10 20', width: 10, height: 20, terminals: [{ id: 't1', x: 0, y: 0, orientation: 'n' }] });

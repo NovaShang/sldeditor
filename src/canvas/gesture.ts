@@ -163,7 +163,8 @@ export function trackGesture(down: PointerEvent, host: Element, handlers: Gestur
   };
   const onLostCapture = (e: PointerEvent) => {
     // Also fires when capture passes from the pressed shape to the canvas.
-    if (mine(e) && gesture.dragging && !hasCapture(gesture)) cancelGesture();
+    // A finger goes on without it: only its lifting or a cancel ends the drag.
+    if (mine(e) && !gesture.touch && gesture.dragging && !hasCapture(gesture)) cancelGesture();
   };
   const onBlur = () => cancelGesture();
   const onKeyDown = (e: KeyboardEvent) => {
@@ -255,6 +256,16 @@ function follow(g: ActiveGesture, e: PointerEvent, capture = true): void {
     }
   }
   for (const l of listeners) l(true);
+}
+
+/** Keeps a drag that leaves the canvas. Without it the drag goes on all the
+ *  same, so a pointer the browser no longer knows is no reason to stop. */
+export function capture(host: Element, pointerId: number): void {
+  try {
+    if (!host.hasPointerCapture(pointerId)) host.setPointerCapture(pointerId);
+  } catch {
+    /* lifted already, or a scripted event */
+  }
 }
 
 function hasCapture(g: ActiveGesture): boolean {

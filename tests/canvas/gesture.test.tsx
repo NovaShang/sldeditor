@@ -143,3 +143,32 @@ describe('releasing', () => {
     expect(S().diagram.buses![0].layout!.span).toBeGreaterThan(300);
   });
 });
+
+describe('a drag without the pointer capture', () => {
+  const drag = async (pointerType: string, between: () => void = () => {}) => {
+    const part = box.querySelector('[data-element-id="QF1"]')!;
+    const at = async (target: EventTarget, type: string, x: number) =>
+      act(async () => void target.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType, bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 0 })));
+    await at(part, 'pointerdown', 0);
+    await at(part, 'pointermove', 60);
+    await act(async () => between());
+    await at(canvas(), 'pointermove', 200);
+    await at(canvas(), 'pointerup', 200);
+    return S().diagram.layout!.QF1.at![0];
+  };
+  const real = Element.prototype.setPointerCapture;
+  afterEach(() => { Element.prototype.setPointerCapture = real; });
+
+  it('moves the part all the same when the browser refuses it', async () => {
+    Element.prototype.setPointerCapture = () => { throw new DOMException('gone', 'NotFoundError'); };
+    expect(await drag('mouse')).not.toBe(0);
+  });
+
+  it('ends for a mouse that lost it, goes on for a finger', async () => {
+    const lost = () => void canvas().dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: 7, bubbles: true }));
+    expect(await drag('mouse', lost)).toBe(0);
+    // Selected first: a finger moves only what is.
+    await act(async () => S().setSelection(['QF1']));
+    expect(await drag('touch', lost)).not.toBe(0);
+  });
+});
