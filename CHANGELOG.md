@@ -1,5 +1,87 @@
 # sldeditor
 
+## 0.55.0
+
+### Minor Changes
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - A circuit is added from the plus at a busbar: picked from a list or typed in one line ("EV charger 11 kW 25 m"), shown before it is made, sized, on the least loaded phase. The main switch is checked with it. Loads have a demand factor (`demand`) that counts for what is added up above their circuit, and residual current devices a type (`rcdType`).
+
+  A click on a part of a circuit shows the card of the circuit, a second one that of the part; what is selected, dragged and deleted stays the part. `useCircuitInHand` and `circuitInHand` tell a host. A full sheet offers the next paper size or a new sheet that carries the busbar on, for one circuit as for a pasted list. New breakers always get a name.
+
+  Changed for existing drawings: `demand` of a busbar is now called "Simultaneity factor". In the current of a switch a vehicle charger without a power factor counts with 1 instead of 0.9.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - Before an export, a card says what is wrong, what is not filled in and how the drawing comes out on paper, numbered on the card and on the drawing (`openBeforeExport`, `hasNewBeforeExport`, and `prepareBeforeExport` for large drawings). It opens only with something that was not shown before, and the ways to export stay at its foot. The material list (`openMaterialList`, `materialList`) is counted from the drawing: devices drawn in several places once, cables by type with their entered lengths, and how many have none. A line lights up what it counts; the list is copied as a table or saved for a spreadsheet.
+
+  The length of a circuit is that of the longest way from the busbar to a load. Lengths of its pieces add up; a length entered again behind a switching device, a bend or an arrow to another sheet is the same cable and counts once. The list says where it had to decide: a length on both sides of a device, a length without a size, wires side by side whose size does not say how many cores the cable has. So it is in the material list, the sizing and the voltage drop. While a piece has no length, the known part stands as "3 + ?" and no voltage drop is given (`lengthOpen`), unless the known part alone is over the limit (`atLeast`); no cable size changes with it. The card before an export also names the cables without a core count.
+
+  The drawing check follows the supply through a chain of sockets, and a contact named "-KM1 seal-in" belongs to -KM1: some drawings lose a false warning about their supply or a contact.
+
+  `downloadPng` makes a drawing that is too large for one picture smaller instead of failing, and answers with the scale it got.
+
+  A feeder that is too small is one line with one number before an export; currents are written the same way there, on the card, in the table and in "fed from". A load that stands for a board on the drawing is no longer said to lack a power; a board without any load is named. `downloadPng` takes `onSave`, called when the picture is made: throw in it, and nothing is saved.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - An empty sheet is a blank page. A drawing with nothing on it but one new sheet no longer takes a place among the previous drawings, and New and Open replace it without a question. Whatever was typed into its title block, a logo or fields of one's own are work and are kept. For hosts: `hasContent` (is anything drawn) and `isBlankPage` (would anybody miss it). `hasDiagramContent` still counts sheets: it says whether there is something to export or print.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - Breakers and cables can be worked out from the load, the length and the drawing standard, and are kept up to date (`autoParams`): IEC 60364 or NEC, several motors on one breaker each by its own rule, vehicle chargers, fuses. An estimate by the reference tables, with what was taken for granted. The way of the supply can be followed across sheets, over off-page arrows and `fedFrom` links, with currents, voltage drop and what stops when a device is opened. `sldeditor/load-calc` is the load calculation on its own.
+
+  Changed for existing drawings: a feeder that goes to another board over off-page arrows of one name is now in the circuit list. It was taken for a section switch between the two busbars and left out. In the drawing check, transformers one above the other are no longer taken as parallel, each carries the whole load behind it, so one that is too small is now reported.
+
+  With demand or simultaneity factors, or boards linked by `fedFrom`, the load sums of the drawing check follow the supply trace: factors, links and the switches as drawn. Drawings without them keep their figures. A main switch is compared with the current it would be chosen for: 125 % of continuous loads (NEC), motors with their losses.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - The table of circuits can be edited. Cells are written over in place with the keys of a spreadsheet (arrows, Tab, Enter, F2, Escape, Delete), in the drawing's own data and undo. Several circuits are marked and changed at once. A list copied from Excel, Google Sheets, Numbers or a CSV file is pasted as new circuits with breakers and cables worked out, or over marked cells; what is not understood is shown and asked about. New columns: load current, ampacity, voltage drop and its limit. A copied table can be pasted back.
+
+  Residual current devices have an optional type, `rcdType` (AC, A, F, B), and the RCBO an optional `poles`.
+
+  A pasted list is read by its columns: watts, kVA, thousands and decimal marks, phases, poles, American panel schedules with both halves, headers over two lines. What stays uncertain is asked first, with the reason, and can be put right there; afterwards everything that was changed, left open or not used is listed. Delete on marked circuits takes them off the drawing. The check names and marks figures that do not go together, by the same rules as the look through the drawing before an export, and says what it could not check.
+
+  In the table one press now marks a cell; the arrow beside the circuit, or Ctrl+Enter, goes to it on the drawing. A viewer's table is as before.
+
+  A list from elsewhere is always shown first, already filled in, and Enter takes it; only rows copied from the table itself go in at once. It says how many circuits come, their kilowatts and the largest, and when the list has another total. Lines over a section or over their parts are left out and marked, figures that cannot be right are decided first, and what is open is counted, with a way to the next one, and the button says how many cells stay open. The curve of a breaker, the number of cores and the load on each line have columns of their own, `WP1~WP3` is three circuits, and British (2.5/1.5) and Japanese (VVF2.0-3C, 50AF/20AT) cables and breakers are read. A column that names boards sends its rows to the busbars of these names, on any sheet, in one step; for the others a busbar is chosen or they are left out.
+
+  A residual current in a list gives the circuit an RCBO, and what a new circuit took from the one beside it is said. Ctrl+Enter writes what was typed into all marked cells. A breaker or a cable that carries the load and lacks only the reserve is called that, with the current it needs, in the table and in the look before an export.
+
+  Cables side by side are read as they are written (`2xNYY-J 4x70`, `2 runs 4x70`, `4x35 x2`, `双拼YJV-4×70`) and count in the ampacity. `B16/3` has three poles, a cable with five cores makes the circuit three-phase and says so, and a residual current in the breaker cell (`C16/2P/0.03A`) goes to the circuit. What is left over in a breaker, cable or RCD cell is marked on that cell.
+
+  The residual current of a circuit is chosen on its card, in the table and by Ctrl+Enter: a plain breaker becomes an RCBO and back, in one step, with its wires, name and values. On IEC drawings at 230/400 V a new circuit with sockets starts with 30 mA type A and one with a charger with 30 mA type B, as automatic values with the reason beside them, unless a device before it already trips at 30 mA or less. The look before an export sums up in one quiet line which sockets and chargers say nothing about it; "none" counts as an answer. Drawings that are opened stay as they are.
+
+  The check column names the first fault in a few words with the breaker or cable that puts it right, one press and one step, and counts the rest. When a list leaves the phases open they are worked out from the breaker and the cable both ways, and said. "2.2" beside "500 W" is read as kilowatts without a question.
+
+  The type of a residual current device is written on IEC drawings behind its current, `30mA A`; `30mA` alone means that no type was given, and the look before an export counts those in one quiet line. A type that a file already carries is not printed until somebody chooses it. Library params can say `follows`.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - Circuit diagrams: a coil, its contacts and its main contacts are one device. Its card lists where every contact is and what it is for, what is still free, and renames all of them at once. New circuit drawings number their current paths and print the contact index under each coil (`meta.contactIndex`), on the canvas and in SVG, PNG, PDF and DXF. A wire let go in the open asks which part goes there; a holding contact is wired at both ends. The toolbar has cells for contacts and coils; rails and junctions are in the menu of the wire cell. The check says when more contacts are drawn than a device has, and when two devices share a name or two contacts their numbers. The bar beside a selection is out of sight while a pan would carry it over a panel.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - Single-line diagrams: the card of a circuit, load, switch, transformer or busbar says where it is fed from and what it feeds. The way to the supply lights up over all sheets, each level with its current and rating; what is too small is marked, with the change that puts it right. With two supplies it says which one feeds now. "Feeds" lists what opening something affects by the drawing: first, in amber, what may stay on, then what goes off, apart where another supply is drawn; the list can be exported. A board whose feeder the drawing does not name asks once and keeps the answer (`Element.fedFrom`). Seen from far, every sheet has its number over it. In the read-only view the tabs are there to read.
+
+  A source symbol that is named after something on the drawing ("From F6") is offered to be linked to that circuit. A board on another sheet that is drawn with an unnamed source of its own is mentioned as not counted. Vehicle chargers count with a power factor of 1 everywhere, also in the load of transformers in the drawing check.
+
+  The list is for reading the drawing. It always carries the warning that it is no switching order and no proof that anything is dead, and names nothing to operate. Whatever is not certain (automatic changeovers, UPSs, inverters, a second supply, contactors without a position) counts as what may stay on. A copied board does not keep the feeder of the original.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - Finding one's way: the sheets stand in a column at the side as small pictures, with their problems as a red dot, a menu to rename, move, export or delete each, and one more below them. The views are in the middle of the top row, the settings at its end, the checks in the bottom corner with the outline as their second page; the menu behind the eye is gone. The sheet that fills most of the view is the one the table and "add a circuit" go by. The toolbar stays in the middle of the editor.
+
+  For hosts: `useOpenProblems()` and `openChecks()`, and `--ole-nav-full` on the document element, the natural width of the bar with the views.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - The checks, the table of circuits and the check before an export go by one list of what is wrong. A breaker too small for its load, a cable too small for its breaker and a main switch below its load are now in the checks with the change that puts them right, count in the number on the button and in `useOpenProblems()`, and have their dot on the sheet and their mark on the drawing. What is not filled in and what is wrong on paper stands below, not counted.
+
+  Also: after a sheet is deleted the view goes to the one that is marked; a new sheet stands beside its card; one row for the label size; "lies on the title block" is told from "runs past the frame"; on a phone the settings and the checks open over the lower half of the screen.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - Settings in one card at the right: how the drawing is drawn, its sheet, the title block and the display. `openDrawingSettings()` opens it, and so does pressing a frame or a title block, in place of the sheet's own panel. The sheet menu adds a sheet with its paper and orientation chosen beforehand. Explanations in small print are gone from the parts list, the table, the device card and the supply tab.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - A new sheet has no title of its own any more: it is shown by its place among the sheets, "Sheet 3", which follows when they are put in another order, and the title in its title block stays empty until somebody writes one. The first sheet still takes the name of the drawing. Titles that are in a file already stay.
+
+  A wire drawn through a symbol is among what to put right before an export too. A breaker, a cable or a main switch that is too small and was left so is named there. `closeChecks()` puts the checks away; the export menu and the card before an export do it by themselves.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - What a picture did not say for certain stands on top of the checks and counts there, sheet by sheet, when the host has a card for it: `useUnsureCard`, `unsureOnSheet()`. The toolbar of a narrow editor stays beside a side window of the host.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - The mouse wheel zooms on every mouse, also one whose driver scrolls smoothly. Two fingers on a trackpad move the drawing once a trackpad has shown itself by a pinch or a slide that is not dead straight; dragging with the middle button switches back to the mouse. Both are remembered in the browser.
+
+### Patch Changes
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - The parts list says of a device in how many places it is drawn.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - One word for a sheet in every language.
+
+- [#131](https://github.com/NovaShang/sldeditor/pull/131) [`2d5a0b9`](https://github.com/NovaShang/sldeditor/commit/2d5a0b9cd5024b812ce176999f312176bbe54755) Thanks [@NovaShang](https://github.com/NovaShang)! - A tap on the drawing no longer presses a button of the card that comes up under the finger. It could delete what was just selected.
+
 ## 0.54.1
 
 ### Patch Changes
