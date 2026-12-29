@@ -6,7 +6,8 @@
 
 import type { InternalModel } from '../compiler/internal-model';
 import type { HealthIssue } from '../health/check';
-import { SERIES_PINS, VOLTAGE_BOUNDARY_KINDS } from '../health/roles';
+import { ratingOfLoad } from '../health/graph';
+import { LOAD_KINDS, SERIES_PINS, VOLTAGE_BOUNDARY_KINDS } from '../health/roles';
 import type { DiagramFile, Element, LibraryParamField, ParamValue, Wire } from '../model';
 import { sheetIndexAt } from '../model/sheet';
 import { wireParams } from '../model/wire-params';
@@ -166,6 +167,15 @@ function ends(m: InternalModel, elements: readonly Element[]): Element[] {
     })
     .slice(0, 1);
 }
+
+/** A load whose power belongs on the drawing. */
+export const takesPower = (m: InternalModel, id: string): boolean =>
+  LOAD_KINDS.has(m.elements.get(id)?.element.kind ?? '') && !!m.elements.get(id)!.libraryDef?.params?.some((f) => f.name === 'P');
+
+/** Whether nobody has entered it. What its name says is not counted with, so
+ *  it is not taken for entered. For the table and for the check: both give the
+ *  same number. */
+export const lacksPower = (m: InternalModel, id: string): boolean => takesPower(m, id) && !ratingOfLoad(m.elements.get(id)!.element);
 
 /** Rated power of a load in kW, read the way the drawing check reads it. */
 function kwOf(m: InternalModel, e: Element): { kw: number; text: string } | undefined {

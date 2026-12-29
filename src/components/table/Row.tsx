@@ -64,8 +64,9 @@ function DrawnRow({ row, columns, issues, goal, marked, fresh, last, at, first, 
   const fix = useRowFix(row, check.fixable && !readOnly);
   const titleOf = (c: Column): string | undefined => {
     const lack = row.lacks[c];
-    if (c === 'check') return check.text;
-    if (lack) return t(`tbl.lacks.${lack}` as LocaleKey);
+    if (c === 'check') return check.text || undefined;
+    if (lack === 'noUse') return undefined;
+    if (lack) return t(lack === 'noLoad' ? 'trace.noLoad' : (`tbl.lacks.${lack}` as LocaleKey));
     if (row.auto.has(c)) return t('feed.auto');
     if (c === 'current' || c === 'ampacity' || c === 'drop' || c === 'limit') return row.standard && t('feed.estimate', { standard: row.standard });
     return undefined;

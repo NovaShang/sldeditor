@@ -16,7 +16,7 @@ import { autoParamsOf, setAutoParams } from '../../lib/auto-params';
 import { sizingOf } from '../../lib/auto-size';
 import { isAutoWord, isBlank, isNone, isUnclear, readBreaker, readCable, readLength, readPhase, readPower, readRcd, readShare } from '../../lib/cell-text';
 import { lengthsFor } from '../../lib/cable-runs';
-import { circuitLength, shownName, type Circuit } from '../../lib/circuit-list';
+import { circuitLength, lacksPower, shownName, takesPower, type Circuit } from '../../lib/circuit-list';
 import type { Trouble } from '../../lib/circuit-trouble';
 import { givenParam } from '../../lib/param-labels';
 import { lineOf } from '../../lib/phases';
@@ -37,8 +37,9 @@ export const COMPUTED: ReadonlySet<Column> = new Set<Column>(['current', 'ampaci
 export const FIRST_TO_GO: readonly Column[] = ['limit', 'ampacity', 'drop', 'demand'];
 
 /** Why a figure is not there. `part`: one piece of the cable has no length;
- *  `atLeast`: neither, and yet what is known is over the limit. */
-export type Lack = 'power' | 'voltage' | 'phases' | 'length' | 'breaker' | 'cable' | 'cableUnread' | 'tooBig' | 'notHere' | 'part' | 'atLeast';
+ *  `atLeast`: neither, and yet what is known is over the limit. `noLoad`:
+ *  nothing is drawn at its end; `noUse`: what is there takes no power. */
+export type Lack = 'power' | 'voltage' | 'phases' | 'length' | 'breaker' | 'cable' | 'cableUnread' | 'tooBig' | 'notHere' | 'part' | 'atLeast' | 'noLoad' | 'noUse';
 
 export interface PhaseWords {
   three: string;
@@ -71,8 +72,8 @@ export interface TableRow {
   unchecked?: Lack;
   standard?: string;
   kw?: number;
-  /** Feeds a board that is on the drawing: its power is the sum there. */
-  board?: true;
+  /** How many of its loads have no power (`lacksPower`, as the check counts). */
+  bare: number;
   /** It has sockets or a charger. */
   touched: boolean;
 }
@@ -132,7 +133,10 @@ export function tableRows(d: DiagramFile, m: InternalModel, circuits: readonly C
     const line = given(device, 'phase').trim();
     const twoLines = d.meta?.symbolStandard === 'ansi' && /^\s*2/.test(given(device, 'poles'));
     const residual = rcd && [given(rcd, 'IDn') && `${given(rcd, 'IDn')} mA`, given(rcd, 'rcdType')].filter(Boolean).join(' ');
-    const figures = figuresOf(sized, c, !!size);
+    // One that stands for a board on the drawing has the sum of what is there.
+    const using = c.loadIds.filter((id) => takesPower(m, id));
+    const bare = using.filter((id) => lacksPower(m, id) && !boardBehind(supplyIndex(d, m), id));
+    const figures = figuresOf(sized, c, !!size, using.length > 0);
     const problem = circuitProblem(d, m, device?.id ?? c.ids[0]);
     const trouble = problem?.trouble ?? [];
     const factor = readFactor(load?.params?.demand);
@@ -179,19 +183,24 @@ export function tableRows(d: DiagramFile, m: InternalModel, circuits: readonly C
       accepted: !!problem?.dismissed,
       ...(unchecked ? { unchecked } : {}),
       ...(sized?.status === 'sized' ? { standard: sized.assumptions.standard } : {}),
-      ...(c.power ? { kw: c.power.kw } : c.loadIds.length && c.loadIds.every((id) => boardBehind(supplyIndex(d, m), id)?.loads) ? { board: true as const } : {}),
+      ...(c.power ? { kw: c.power.kw } : {}),
+      bare: bare.length,
       touched: !!touchedIn(m, c),
     };
   });
 }
 
-function figuresOf(sized: SizingResult | null, c: Circuit, cable: boolean) {
+function figuresOf(sized: SizingResult | null, c: Circuit, cable: boolean, loaded: boolean) {
   const lacks: TableRow['lacks'] = {};
   const all = (why: Lack | undefined) => {
     if (why) for (const col of ['current', 'ampacity', 'drop', 'limit'] as const) lacks[col] = why;
   };
   const cells = { current: c.current ? decimalText(c.current.amps.toFixed(1)) : '', ampacity: '', drop: '', limit: '' };
-  if (!sized && !c.loadIds.length) all('power');
+  // An arrester, a capacitor, a voltage transformer or the next busbar takes no
+  // power that anyone could enter.
+  // Nor is there anywhere to enter the phases of a way to the next busbar that
+  // has no device to switch it, a UPS alone.
+  if (!loaded && (!sized || (sized.status === 'missing' && (sized.missing.includes('power') || !c.device)))) all(c.load ? 'noUse' : 'noLoad');
   else if (!sized || sized.status === 'notSized') all('notHere');
   else if (sized.status === 'missing') all((['power', 'voltage', 'phases'] as const).find((x) => sized.missing.includes(x)) ?? 'power');
   else {

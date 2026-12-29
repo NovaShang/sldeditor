@@ -312,6 +312,13 @@
 .ole-tbar.phone .ole-ic {
   width: 34px;
 }
+/* 320 px wide, the narrowest there is. */
+.ole-tbar.phone.tight .ole-tc > button:first-child {
+  width: 42px;
+}
+.ole-tbar.phone.tight hr {
+  margin: 0 1px;
+}
 /* Beside a host's window it can have less than a phone has: narrower cells,
    then a second row. */
 .ole-tbar.rows {
@@ -1631,10 +1638,6 @@ select.ole-fi {
 .ole-table[data-phone] {
   padding: calc(66px + var(--ole-safe-top, 0px)) 0 calc(70px + var(--ole-safe-bottom, 0px));
 }
-/* At its end it can be scrolled out from under the numbers of the sheets. */
-.ole-table[data-phone] .grid-box table {
-  margin-inline-end: calc(var(--ole-card-end, 0px) + var(--ole-edge-end));
-}
 .ole-table[data-phone] > .over {
   padding: 6px 14px 10px;
   max-height: 62%;
@@ -2127,6 +2130,39 @@ select.ole-fi {
 }
 .ole-sheets.phone:not(.none) :is(.no, .add) {
   height: 38px;
+}
+/* Over a table it would hide a column: in one line with undo, under the rows. */
+[data-ole-view='table'] .ole-sheets.phone {
+  top: auto;
+  bottom: calc(16px + var(--ole-bottom-inset, 0px) + var(--ole-safe-bottom, 0px));
+  flex-direction: row;
+  width: auto;
+  max-width: calc(50% - 60px);
+}
+[data-ole-view='table'] .ole-sheets.phone ul {
+  display: flex;
+  min-width: 0;
+  overflow: auto hidden;
+}
+[data-ole-view='table'] .ole-sheets.phone li {
+  flex: none;
+  width: 36px;
+}
+[data-ole-view='table'] .ole-sheets.phone li + li {
+  margin: 0;
+  margin-inline-start: 2px;
+}
+[data-ole-view='table'] .ole-sheets.phone:not(.none) .add {
+  flex: none;
+  width: 36px;
+}
+@media (max-width: 340px) {
+  [data-ole-view='table'] .ole-sheets.phone:not(.none) :is(li, .add) {
+    width: 30px;
+  }
+  [data-ole-view='table'] .ole-sheets.phone {
+    max-width: calc(50% - 56px);
+  }
 }
 .ole-rename {
   width: 230px;

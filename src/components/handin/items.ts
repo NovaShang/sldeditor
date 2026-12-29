@@ -22,7 +22,7 @@ import { boardSupply } from '../../lib/add-circuits';
 import { sizingOf, workOut } from '../../lib/auto-size';
 import { onHost, withManual } from '../../lib/auto-params';
 import { isFeedingBus } from '../../lib/circuit-branches';
-import { shownName, type Circuit } from '../../lib/circuit-list';
+import { lacksPower, shownName, takesPower, type Circuit } from '../../lib/circuit-list';
 import type { Fix } from '../../lib/fix';
 import { cableRuns } from '../../lib/cable-list';
 import { cableNames, isExisting, mainRatingOf, ratingOf, ratioOf } from '../../lib/material-list';
@@ -374,7 +374,7 @@ function* missing(d: DiagramFile, m: InternalModel, t: T, libT: LibT): Steps<Dra
   const families: ((e: Element) => boolean)[] = [(e) => RATED.has(e.kind), (e) => UNITS.has(e.kind), (e) => LOAD_KINDS.has(e.kind)];
   for (const inFamily of families) {
     const all = elements.filter(({ e, fields }) => inFamily(e) && mainRatingOf(fields));
-    const bare = all.filter(({ e, fields }) => !boards.has(e.id) && ratingOf(e, fields) === undefined && !/\d\s*[-–~]\s*\d+\s*(k|M)?(A|W)\b/.test(e.name ?? ''));
+    const bare = all.filter(({ e, fields }) => !boards.has(e.id) && (takesPower(m, e.id) ? lacksPower(m, e.id) : ratingOf(e, fields) === undefined && !/\d\s*[-–~]\s*\d+\s*(k|M)?(A|W)\b/.test(e.name ?? '')));
     const some = bare.length < all.length;
     const byKind = new Map<string, typeof bare>();
     for (const x of bare) byKind.set(x.e.kind, [...(byKind.get(x.e.kind) ?? []), x]);

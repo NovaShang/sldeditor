@@ -59,9 +59,10 @@ export function SheetColumn() {
     const box = list.current;
     const el = box?.querySelector<HTMLElement>('[aria-current]')?.closest('li');
     if (!box || !el) return;
-    const [top, bottom] = [el.offsetTop - box.offsetTop, el.offsetTop - box.offsetTop + el.offsetHeight];
-    if (top < box.scrollTop) box.scrollTop = top;
-    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
+    const [a, b] = [el.getBoundingClientRect(), box.getBoundingClientRect()];
+    // In a row over a table on a phone, else in a column.
+    box.scrollTop += a.top < b.top ? a.top - b.top : Math.max(0, a.bottom - b.bottom);
+    box.scrollLeft += a.left < b.left ? a.left - b.left : Math.max(0, a.right - b.right);
   }, [current, sheets.length, numbers]);
 
   if (!there) return null;

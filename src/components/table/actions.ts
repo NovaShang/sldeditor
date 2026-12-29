@@ -122,7 +122,9 @@ export function checkOf(tr: ReturnType<typeof useT>, row: TableRow, issues: RowI
   }
   if (row.red.has('demand')) return one(tr('feed.factorUnread'), true);
   const lack = row.unchecked;
-  return one(!lack ? tr('tbl.fine') : lack === 'power' ? tr('feed.noPowerShort') : lack === 'length' ? tr('tbl.part.length') : tr(`tbl.lacks.${lack}`), false);
+  // Nothing to say of it.
+  if (lack === 'noUse') return one('', false);
+  return one(!lack ? tr('tbl.fine') : lack === 'power' ? tr('feed.noPowerShort') : lack === 'length' ? tr('tbl.part.length') : lack === 'noLoad' ? tr('trace.noLoad') : tr(`tbl.lacks.${lack}`), false);
 }
 
 /** Write cells: one undo step for all of them. What was refused comes back. */
