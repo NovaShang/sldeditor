@@ -144,4 +144,24 @@ describe('loads without a power', () => {
     expect(rows.map((r) => [r.id, r.unchecked])).toEqual([['Q1', 'power'], ['Q2', expect.anything()], ['Q3', 'noUse'], ['Q4', 'noLoad']]);
     expect(rows.find((r) => r.id === 'Q2')!.unchecked).not.toBe('power');
   });
+  it('nor is one to the next busbar that has only a UPS in it asked for its phases', () => {
+    const two: DiagramFile = {
+      version: '1',
+      elements: [
+        { id: 'G', kind: 'grid-source' },
+        { id: 'U', kind: 'ups', name: 'UPS' },
+        { id: 'Q', kind: 'breaker', name: 'Q', params: { In: 63, poles: 3 } },
+        { id: 'L', kind: 'load', name: 'Servers', params: { P: 0.02 } },
+      ],
+      buses: [{ id: 'A', layout: { at: [300, 200], span: 400, rot: 0 }, params: { Un: 0.4 } }, { id: 'C', layout: { at: [300, 500], span: 400, rot: 0 }, params: { Un: 0.4 } }],
+      wires: [['G.t_bottom', 'A'], ['A', 'U.t_in'], ['U.t_out', 'C'], ['C', 'Q.t1'], ['Q.t2', 'L.t_top']].map((ends, i) => ({ id: `w${i}`, ends })) as DiagramFile['wires'],
+      layout: { G: at(300, 60), U: at(300, 350), Q: at(300, 600), L: at(300, 720) },
+    };
+    const mm = compile(two);
+    expect(mm.diagnostics).toEqual([]);
+    const told = tableRows(two, mm, listCircuits(two, mm), words).map((r) => [r.id, r.unchecked]);
+    expect(told[0]).toEqual(['U', 'noUse']);
+    expect(told[1][0]).toBe('Q');
+    expect(told[1][1]).not.toBe('noUse');
+  });
 });

@@ -198,7 +198,9 @@ function figuresOf(sized: SizingResult | null, c: Circuit, cable: boolean, loade
   const cells = { current: c.current ? decimalText(c.current.amps.toFixed(1)) : '', ampacity: '', drop: '', limit: '' };
   // An arrester, a capacitor, a voltage transformer or the next busbar takes no
   // power that anyone could enter.
-  if (!loaded && (!sized || (sized.status === 'missing' && sized.missing.includes('power')))) all(c.load ? 'noUse' : 'noLoad');
+  // Nor is there anywhere to enter the phases of a way to the next busbar that
+  // has no device to switch it, a UPS alone.
+  if (!loaded && (!sized || (sized.status === 'missing' && (sized.missing.includes('power') || !c.device)))) all(c.load ? 'noUse' : 'noLoad');
   else if (!sized || sized.status === 'notSized') all('notHere');
   else if (sized.status === 'missing') all((['power', 'voltage', 'phases'] as const).find((x) => sized.missing.includes(x)) ?? 'power');
   else {
