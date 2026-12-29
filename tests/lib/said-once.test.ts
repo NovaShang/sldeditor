@@ -82,7 +82,7 @@ describe('a load that stands for a board on the drawing', () => {
     const d = asLoad(supply.threeLevels('fedFrom'));
     expect(missing(d)).toEqual([]);
     const m = compile(d);
-    expect(tableRows(d, m, listCircuits(d, m), words).find((r) => r.id === 'P7')!.board).toBe(true);
+    expect(tableRows(d, m, listCircuits(d, m), words).find((r) => r.id === 'P7')!.bare).toBe(0);
   });
   it('what is missing is missing there', () => {
     expect(missing(edit(asLoad(supply.threeLevels('fedFrom')), 'L-W1', { P: undefined }))).toEqual([['missing:load:P', 'L-W1']]);
@@ -100,5 +100,48 @@ describe('a load that stands for a board on the drawing', () => {
   it('one that is linked to nothing still lacks it', () => {
     const d = asLoad(supply.threeLevels('fedFrom'));
     expect(missing({ ...d, elements: d.elements.map(({ fedFrom: _, ...e }) => e) })).toEqual([['missing:load:P', 'L-P7']]);
+  });
+});
+
+describe('loads without a power', () => {
+  const at = (x: number, y: number) => ({ at: [x, y] as [number, number] });
+  const d: DiagramFile = {
+    version: '1',
+    elements: [
+      { id: 'G', kind: 'grid-source' },
+      { id: 'Q0', kind: 'breaker', params: { In: 100 } },
+      { id: 'Q1', kind: 'breaker', name: 'Q1', params: { In: 40 } },
+      { id: 'E1', kind: 'ev-charger', name: 'AC 22 kW' },
+      { id: 'Q2', kind: 'breaker', name: 'Q2', params: { In: 40 } },
+      { id: 'E2', kind: 'ev-charger', name: 'East', params: { P: 22 } },
+      { id: 'Q3', kind: 'breaker', name: 'Q3', params: { In: 32 } },
+      { id: 'S', kind: 'arrester', name: 'SPD' },
+      { id: 'Q4', kind: 'breaker', name: 'Q4', params: { In: 16 } },
+    ],
+    buses: [{ id: 'B', name: 'Bus', params: { Un: 0.4 }, layout: { at: [300, 200], span: 600, rot: 0 } }],
+    wires: [
+      { id: 'a', ends: ['G.t_bottom', 'Q0.t1'] },
+      { id: 'b', ends: ['Q0.t2', 'B'] },
+      ...[['Q1', 'E1.t'], ['Q2', 'E2.t'], ['Q3', 'S.t'], ['Q4', '']].flatMap(([q, x]) => [
+        { id: `${q}u`, ends: ['B', `${q}.t1`] },
+        ...(x ? [{ id: `${q}d`, ends: [`${q}.t2`, x] }] : []),
+      ]),
+    ] as DiagramFile['wires'],
+    layout: { G: at(300, 20), Q0: at(300, 110), Q1: at(80, 300), E1: at(80, 400), Q2: at(220, 300), E2: at(220, 400), Q3: at(360, 300), S: at(360, 400), Q4: at(500, 300) },
+  };
+  const pin = (kind: string) => compile({ version: '1', elements: [{ id: 'x', kind }] }).elements.get('x')!.libraryDef!.terminals[0].id;
+  const fixed = { ...d, wires: d.wires!.map((w) => ({ ...w, ends: w.ends.map((e) => (e.endsWith('.t') ? `${e.slice(0, -1)}${pin(e[0] === 'E' ? 'ev-charger' : 'arrester')}` : e)) as never })) };
+  const m = compile(fixed);
+  const rows = tableRows(fixed, m, listCircuits(fixed, m), words);
+
+  it('are as many in the table as in the check, whatever their names say', () => {
+    expect(m.diagnostics).toEqual([]);
+    const told = look(fixed).filter((i) => /^missing:.*:P$/.test(i.id)).flatMap((i) => i.ones.map((o) => o.ids[0]));
+    expect(told).toEqual(['E1']);
+    expect(rows.filter((r) => r.bare).map((r) => r.id)).toEqual(['Q1']);
+  });
+  it('a circuit that has none is not said to lack a power', () => {
+    expect(rows.map((r) => [r.id, r.unchecked])).toEqual([['Q1', 'power'], ['Q2', expect.anything()], ['Q3', 'noUse'], ['Q4', 'noLoad']]);
+    expect(rows.find((r) => r.id === 'Q2')!.unchecked).not.toBe('power');
   });
 });

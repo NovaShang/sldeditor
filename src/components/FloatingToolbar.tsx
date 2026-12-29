@@ -38,6 +38,7 @@ const CARET = 15;
 const CELL = 60;
 const SIDE = 5;
 const PHONE_CELL = 48;
+const PHONE_CELL_TIGHT = 42;
 /** Kept free on either side of the bar, px. */
 const BESIDE = 8;
 
@@ -342,7 +343,7 @@ function useBarFit(
     const bar = barRef.current;
     if (!dock || !bar) return;
     const fit = () => {
-      bar.classList.remove('ico', 'rows');
+      bar.classList.remove('ico', 'rows', 'tight');
       bar.style.maxWidth = '';
       let long = false;
       for (const cell of bar.querySelectorAll<HTMLElement>('.ole-tc')) {
@@ -367,6 +368,11 @@ function useBarFit(
       // No room for it: close together rather than out of the screen.
       if (phone && bar.offsetWidth > room - 2 * SIDE) {
         for (const cell of bar.querySelectorAll<HTMLElement>('.ole-tc')) cell.style.removeProperty('--cell');
+        if (bar.offsetWidth > room - 2 * SIDE) {
+          bar.classList.add('tight');
+          // Longer than the cell now is, a name would run into the next.
+          if ([...bar.querySelectorAll<HTMLElement>('.nm')].some((nm) => nm.offsetWidth > PHONE_CELL_TIGHT)) bar.classList.add('ico');
+        }
         if (start > 0 && bar.offsetWidth > room - 2 * BESIDE) bar.classList.add('ico');
         if (start > 0 && bar.offsetWidth > room - 2 * BESIDE) {
           bar.classList.add('rows');

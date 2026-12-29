@@ -1,8 +1,8 @@
 /**
  * What is selected stays in sight. A selection opens the properties, which may
  * come up right over it; the view then slides just far enough for it to stand
- * clear. Once per selection and per panel: from there on the view is the
- * user's.
+ * clear. Once per selection and per panel, and when the canvas gets lower and
+ * the panel comes up with it: from there on the view is the user's.
  */
 
 import { useEffect } from 'react';
@@ -152,8 +152,18 @@ export function useKeepSelectionClear(panel: string | null): void {
       if (typingInPanel()) go(0);
     };
     vv?.addEventListener('resize', onKeyboard);
+    // What the host shows under the canvas grew, and pushed the panel up.
+    const canvas = document.querySelector('.ole-canvas-root');
+    let height = canvas?.clientHeight ?? 0;
+    const sized = canvas && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => {
+      const now = canvas.clientHeight;
+      if (now < height && !arePointersDown()) go(0);
+      height = now;
+    }) : null;
+    if (canvas) sized?.observe(canvas);
     return () => {
       onDown();
+      sized?.disconnect();
       vv?.removeEventListener('resize', onKeyboard);
       window.removeEventListener('pointerup', onUp, true);
       window.removeEventListener('pointerdown', onDown, true);

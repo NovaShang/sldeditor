@@ -568,7 +568,7 @@ function CircuitTable() {
     );
   }
   const kw = rows.reduce((n, r) => n + (r.kw ?? 0), 0);
-  const without = rows.filter((r) => r.kw === undefined && !r.board).length;
+  const without = rows.reduce((n, r) => n + r.bare, 0);
   const markedSet = new Set(marks);
   const options = editing?.mode === 'edit' ? optionsHere() : [];
   return (
