@@ -1,5 +1,15 @@
 # sldeditor
 
+## 0.56.0
+
+### Minor Changes
+
+- [#134](https://github.com/NovaShang/sldeditor/pull/134) [`bff1368`](https://github.com/NovaShang/sldeditor/commit/bff136832b0ca8551024acc7d3265fbedda3be1f) Thanks [@NovaShang](https://github.com/NovaShang)! - The circuit table and the check before an export count loads without a power by one rule: what has no power of its own (an arrester, a capacitor, a feeder to the next busbar) is no longer said to lack one, and a rating that stands only in a name is not taken for entered. On a phone: the selected device stays clear of its card when the canvas gets lower, the toolbar fits a screen 320 px wide, and the sheet numbers no longer lie over a column of the table.
+
+### Patch Changes
+
+- [#133](https://github.com/NovaShang/sldeditor/pull/133) [`4eff21f`](https://github.com/NovaShang/sldeditor/commit/4eff21fa9e7240aeb2dcb9db7be478ceacfbb350) Thanks [@NovaShang](https://github.com/NovaShang)! - A drag goes on when the browser does not keep the pointer for the canvas. In a DXF file the names and ratings are on a layer in colour 7 (was 8), clear on a dark and on a light background.
+
 ## 0.55.0
 
 ### Minor Changes
