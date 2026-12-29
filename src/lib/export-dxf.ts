@@ -173,7 +173,7 @@ export function buildExportDxf(
     ...(opts.blocks ? [{ name: LAYER_0, color: 7 }] : []),
     { name: LAYER_WIRES, color: 7 },
     { name: LAYER_ELEMENTS, color: 7 },
-    { name: LAYER_LABELS, color: 8 },
+    { name: LAYER_LABELS, color: 7 },
     { name: LAYER_ANNOTATIONS, color: 3 },
     ...(sheets.length > 0 ? [{ name: LAYER_SHEETS, color: 7 }] : []),
     ...((opts.annotations ?? []).some((a) => a.type === 'enclosure')
