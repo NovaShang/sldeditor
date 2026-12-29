@@ -77,7 +77,7 @@ export type {
 } from './binding';
 
 export { normalizePath } from './wire-path';
-export { wireParams } from './wire-params';
+export { withSizeUnit, wireParams } from './wire-params';
 export { allTerminals, roleOfPin, terminalRole } from './library';
 
 export type {
@@ -146,6 +146,8 @@ export {
 } from './sheet';
 export { sheetPrimitives } from './sheet-render';
 export { pruneStaleLayout } from './stale-layout';
+export { RATING, RATING_PARAMS, readRating, settleUnsure, unsureSpots, unsureValue, withUnsureAttached, withUnsureKept, withUnsureValue } from './unsure';
+export type { UnsureReading, UnsureSpot } from './unsure';
 export { DIAGRAM_TYPES, diagramTypeOf, isCircuitDiagram, hasContent, entryFitsDiagramType, pinLabelOf } from './diagram-type';
 export { numberWiresByPotential, isWireNumber, isMainCircuitEntry } from './wire-numbers';
 export type { WireNumbering } from './wire-numbers';

@@ -90,6 +90,12 @@
       "ansi": {
         "format": "{}F"
       }
+    },
+    {
+      "name": "phase",
+      "label": "相",
+      "type": "string",
+      "showOnCanvas": "listed"
     }
   ],
   "label": {

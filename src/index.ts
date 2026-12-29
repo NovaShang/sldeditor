@@ -1,5 +1,4 @@
 import './styles.css';
-import { usePanels } from './hooks/use-panels';
 
 export { OneLineEditor } from './OneLineEditor';
 export type { OneLineEditorProps } from './OneLineEditor';
@@ -82,6 +81,13 @@ export type {
 
 export { annotationKind, isTextAnnotation } from './model';
 
+// Places of a picture that could not be read for certain (`meta.unsure`). For a
+// host that reads pictures: which there are, deciding them, and the field to
+// type what it is.
+export { RATING, readRating, unsureSpots, unsureValue, withUnsureAttached, withUnsureKept, withUnsureValue } from './model';
+export type { UnsureReading, UnsureSpot } from './model';
+export { UnsureField, useUnsureTitle } from './components/UnsureField';
+
 // Drawing sheets (paper frames + title block). Geometry and the shared
 // title-block layout, so a host can lay out pages (PDF) exactly as drawn.
 export type {
@@ -146,6 +152,7 @@ export {
   sheetPrimitives,
   DIAGRAM_TYPES,
   diagramTypeOf,
+  hasContent,
   isCircuitDiagram,
   entryFitsDiagramType,
   pinLabelOf,
@@ -163,13 +170,19 @@ export {
 // of hard-coding hex values that would drift from the editor's.
 export { COLOR_ORDER, NAMED_COLORS, dxfColor, exportInk, inkClass } from './lib/colors';
 export { useHostActions } from './hooks/use-host-actions';
+/** How many problems the checks button shows, and the card behind it. */
+export { closeChecks, openChecks, useOpenProblems } from './health/open';
+/** Places a picture did not say for certain: those of one sheet (null: a drawing
+ *  without sheets), and the host's card for them, which the checks lead to. */
+export { unsureOnSheet } from './health/unsure';
+export { useUnsureCard } from './store/unsure-card';
 export { showHealthNow } from './health/pace';
 /** 'mod+shift+S' as the user's keyboard and the editor's language write it:
  *  "⌘⇧S", "Strg+Umschalt+S". For the shortcuts in a host's own menus. */
 export { shortcut as shortcutLabel } from './i18n';
-/** Open the drawing settings (type, symbol standard, labels, wire crossings),
- *  for an entry in the host's own menu. */
-export const openDrawingSettings = (): void => usePanels.getState().setSettingsOpen(true);
+/** Open the settings card (the drawing, its sheet and title block, how it is
+ *  shown), for an entry in the host's own menu. */
+export { openSettings as openDrawingSettings } from './components/settings/open';
 // What an assistant's answer changed, framed on the drawing with a word to each
 // (a circuit is one frame) until something is selected or marked again.
 export { markChanges, clearMarks } from './canvas/marks';
@@ -178,10 +191,37 @@ export type { Mark } from './canvas/marks';
  *  is selected. For the line that says what a message is about. */
 export { useSelectionTitle } from './components/shell/selection-title';
 // The whole circuit that is selected, if one is.
-export { useSelectedCircuit } from './components/shell/CircuitCard';
+export { useSelectedCircuit } from './components/shell/circuit-in-hand';
+// The same, also when only one part of it is selected (`part`): what the card
+// and `useSelectionTitle` are about, and an answer has to be about.
+export { circuitInHand, useCircuitInHand } from './components/shell/circuit-in-hand';
+export type { CircuitInHand } from './components/shell/circuit-in-hand';
 // The parts the bars and menus of the shell are made of, for a host's own bar
 // beside them. Outside the editor they need the class `ole-shell` around them.
 export { MenuItem, MenuSeg, MenuSwitch, ShellMenu } from './components/shell/ShellMenu';
+// The window beside the drawing, for a host's own content (an original picture,
+// a list): `useSideWindow.getState().open({ id, title, content })`.
+// Go to things on the drawing, close enough to read them.
+export { showOnDrawing } from './canvas/reveal';
+export { useSideWindow } from './store/side-window';
+export type { SideView } from './store/side-window';
+// A card of the host's own in the place of the selection's.
+export { useCardOverride } from './store/card-override';
+export type { OwnCard } from './store/card-override';
+// Before a drawing leaves the editor: what is wrong, missing or hard to read on
+// paper, in a card with the host's ways to export at its foot; and the material
+// list, counted from the drawing, in the window beside it.
+export { closeBeforeExport, hasNewBeforeExport, openBeforeExport, prepareBeforeExport } from './components/handin/HandinCard';
+export type { BeforeExportCard, BeforeExportOptions, ExportWay } from './components/handin/HandinCard';
+export { openMaterialList } from './components/handin/MaterialList';
+export { materialList } from './lib/material-list';
+export type { MaterialGroup, MaterialRow } from './lib/material-list';
+// Lit on the drawing until its owner takes it away; never exported or printed.
+export { useHighlight } from './store/highlight';
+export type { Highlight, HighlightTag } from './store/highlight';
+// A change that is offered with its outcome, and the ways to offer it.
+export { applyFix, FixBar, FixHint, FixLine } from './components/FixBar';
+export type { Fix } from './lib/fix';
 export { fitToSheetSoon, goToSheet, useSheetInView } from './canvas/sheet-nav';
 export { useOnboarding } from './hooks/use-onboarding';
 export type { HostActions, HostMenuItem } from './hooks/use-host-actions';
@@ -253,6 +293,7 @@ export {
   withBackupRoom,
 } from './store';
 export type { DraftBackup } from './store';
+export { isBlankPage } from './lib/blank-page';
 
 // ID allocator — for embedding apps (e.g. AI agents) that build elements
 // programmatically and need to mint stable ids without colliding with the
@@ -327,7 +368,7 @@ export {
 // Params: what a device, busbar or wire prints for them, and the params a wire
 // takes (a device's are in its `LIBRARY` entry, a busbar's in `busbar`).
 export { paramLines } from './lib/param-labels';
-export { wireParams } from './model';
+export { withSizeUnit, wireParams } from './model';
 
 // Drawing health check — the same report the canvas markers and checks panel
 // show, for hosts that want it elsewhere (an AI agent reading the drawing,
@@ -352,3 +393,31 @@ export type { MisreadWire } from './compiler/wire-clearance';
 export { advisePrint, checkPrint } from './lib/print-check';
 export type { PrintCheck, PrintPlan } from './lib/print-check';
 export { sheetExportRegion, sheetMinStroke, sheetExportOptions } from './lib/export-sheets';
+
+// Sizing and tracing on the same numbers as the drawing check. All pure: the
+// document and its compiled model in, a result or a new document out, to be
+// put in place with one `dispatch`. The load calculator's own arithmetic is
+// `sldeditor/load-calc`, which loads without the editor.
+export { sizeCircuit } from './lib/sizing';
+export type { SizedCable, SizingAssumptions, SizingInput, SizingInputName, SizingResult, SizingWarning, VoltageDrop } from './lib/sizing';
+export { resizeAuto, sizingOf, withAuto } from './lib/auto-size';
+export { withManual } from './lib/auto-params';
+export { readLoadText } from './lib/load-text';
+export type { LoadText } from './lib/load-text';
+// Several circuits from data (a pasted table, a photo): placed, numbered, wired
+// and sized in one document. `watchBoard` has the main switch looked at after.
+export { addCircuits, rowOfText } from './lib/add-circuits';
+export type { AddedCircuit, AddedCircuits, CircuitRow, NotAdded } from './lib/add-circuits';
+export { watchBoard } from './store/circuit-draft';
+export { fixesFor, mainSwitchCheck, overloadAbove, suppliedBy, supplyPath, upstreamCandidates, withFedFrom } from './lib/supply';
+export type {
+  MainSwitchProblem,
+  MayStay,
+  OtherSupply,
+  SuppliedBy,
+  SuppliedItem,
+  SupplyLevel,
+  SupplyPath,
+  SupplyRoute,
+  UpstreamCandidate,
+} from './lib/supply';

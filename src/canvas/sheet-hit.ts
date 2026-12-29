@@ -19,6 +19,7 @@ import type {
   EnclosureAnnotation,
 } from '../model';
 import { sheetRect, type Sheet, type TitleBlockCell } from '../model/sheet';
+import { useSettingsGoal } from '../store/settings-goal';
 
 /** The sheet whose border / title-block hit area is under the pointer. */
 export function hitSheet(target: EventTarget | null): string | null {
@@ -29,6 +30,13 @@ export function hitSheet(target: EventTarget | null): string | null {
   // into pointer events must not turn the paper into a click target.
   if (!target.closest('.ole-sheet-hit, .ole-sheet-title-hit')) return null;
   return target.closest('[data-sheet-id]')?.getAttribute('data-sheet-id') ?? null;
+}
+
+/** The settings open at the part for what was pressed: the frame, or the title
+ *  block. Before the sheet is selected. */
+export function aimSettings(target: EventTarget | null): void {
+  const title = target instanceof Element && target.closest('.ole-sheet-title-hit') !== null;
+  useSettingsGoal.getState().ask(title ? 'title' : 'sheet');
 }
 
 /** The value of the title block under the pointer. */

@@ -63,11 +63,14 @@ export default defineConfig({
     sourcemap: true,
     cssCodeSplit: false,
     lib: {
-      entry: path.resolve(__dirname, 'src/index.ts'),
+      entry: {
+        sldeditor: path.resolve(__dirname, 'src/index.ts'),
+        // Plain arithmetic, for pages that must not load the editor.
+        'load-calc': path.resolve(__dirname, 'src/lib/load-calc.ts'),
+      },
       name: 'OneLineEditor',
       formats: ['es', 'cjs'],
-      fileName: (format) =>
-        format === 'es' ? 'sldeditor.js' : 'sldeditor.cjs',
+      fileName: (format, name) => `${name}.${format === 'es' ? 'js' : 'cjs'}`,
     },
     rollupOptions: {
       external: ['react', 'react-dom', 'react/jsx-runtime'],

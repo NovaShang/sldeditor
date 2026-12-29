@@ -10,6 +10,7 @@ import { SERIES_PINS, VOLTAGE_BOUNDARY_KINDS } from '../health/roles';
 import type { DiagramFile, Element, LibraryParamField, ParamValue, Wire } from '../model';
 import { sheetIndexAt } from '../model/sheet';
 import { wireParams } from '../model/wire-params';
+import { lengthOfCircuit } from './cable-runs';
 import { branchesOf, isConsumer, type Branch } from './circuit-branches';
 import { givenParam, paramLines } from './param-labels';
 import { convertPower } from './power-units';
@@ -35,8 +36,10 @@ export interface Circuit {
    *  it can be. */
   current?: { amps: number; computed: boolean };
   cable?: string;
-  /** In m. The document has no field for it yet. */
+  /** In m, to the load at the far end (`cable-runs.ts`). */
   length?: number;
+  /** `length` is only the part that is known: a piece has none. */
+  lengthOpen?: true;
   phases?: 1 | 3;
   /** Page it is on, from 0. */
   sheetIndex?: number;
@@ -44,6 +47,10 @@ export interface Circuit {
   /** Open errors and warnings of the drawing check about its members. */
   issueIds: string[];
 }
+
+/** Its length as text, without the unit: "3 + ?" where a piece has none. */
+export const circuitLength = (c: Pick<Circuit, 'length' | 'lengthOpen'>, text: (metres: number) => string): string =>
+  c.length === undefined ? '' : c.lengthOpen ? `${text(c.length)} + ?` : text(c.length);
 
 /** Protective devices, the ones with the rating of the circuit first. */
 const PROTECTION: readonly string[][] = [
@@ -74,7 +81,20 @@ const number = (v: ParamValue | undefined): number | undefined => {
 
 /** Every circuit of every busbar: bus by bus from the top left, and along each
  *  bus. None on a circuit diagram. */
-export function listCircuits(d: DiagramFile, m: InternalModel, issues: readonly HealthIssue[] = []): Circuit[] {
+export function listCircuits(d: DiagramFile, m: InternalModel, issues: readonly HealthIssue[] = NO_ISSUES): Circuit[] {
+  const was = listed.get(issues)?.get(d);
+  if (was?.m === m) return was.list;
+  const list = findCircuits(d, m, issues);
+  if (!listed.has(issues)) listed.set(issues, new WeakMap());
+  listed.get(issues)!.set(d, { m, list });
+  return list;
+}
+const NO_ISSUES: readonly HealthIssue[] = [];
+/** By the problems they were listed with: several parts of the page ask for the
+ *  same. */
+const listed = new WeakMap<readonly HealthIssue[], WeakMap<DiagramFile, { m: InternalModel; list: Circuit[] }>>();
+
+function findCircuits(d: DiagramFile, m: InternalModel, issues: readonly HealthIssue[]): Circuit[] {
   const open = issues.filter((i) => !i.dismissed && i.severity !== 'info');
   const wires = new Map((d.wires ?? []).map((w) => [w.id, w]));
   const used = new Set<string>();
@@ -104,7 +124,7 @@ function describe(d: DiagramFile, m: InternalModel, b: Branch, wireById: Map<str
   const rating = device && paramLines(fieldsOf(m, device), device).join(' ');
   const cable = cableOf(d, wires);
   const lengthField = wireParams(d.meta?.symbolStandard).find((f) => f.name === 'length');
-  const length = lengthField && wires.map((w) => number(w.params?.length)).find((v) => v !== undefined);
+  const length = lengthField && lengthOfCircuit(d, m, { busId: b.busId, wires });
   const sheet = elements.length ? sheetIndexAt(d.sheets, m.layout.get(elements[0].id)?.at ?? [NaN, NaN]) : -1;
   const names = [
     ...(loads.length ? loads : b.feeds.length ? [] : ends(m, elements)).map(shownName),
@@ -124,7 +144,7 @@ function describe(d: DiagramFile, m: InternalModel, b: Branch, wireById: Map<str
     ...(power && !b.feeds.length ? { power } : {}),
     ...(current ? { current } : {}),
     ...(cable ? { cable } : {}),
-    ...(length ? { length } : {}),
+    ...(length?.meters ? { length: length.meters, ...(length.open ? { lengthOpen: true as const } : {}) } : {}),
     // Two poles are a phase and its neutral, or two phases.
     ...(poles === 1 ? { phases: 1 as const } : poles === 3 || poles === 4 ? { phases: 3 as const } : {}),
     ...(sheet >= 0 ? { sheetIndex: sheet } : {}),
@@ -183,9 +203,18 @@ function currentOf(m: InternalModel, b: Branch, load: Element, kw: number | unde
   return { amps: Number((kw / (Math.sqrt(3) * kv)).toPrecision(3)), computed: true };
 }
 
+/** Every circuit of a busbar asks for the same one. */
+const voltages = new WeakMap<InternalModel, Map<string, number>>();
+function voltageAt(m: InternalModel, busId: string): number {
+  const known = voltages.get(m) ?? new Map<string, number>();
+  voltages.set(m, known);
+  if (!known.has(busId)) known.set(busId, findVoltage(m, busId));
+  return known.get(busId)!;
+}
+
 /** Highest voltage given for the part of the drawing a bus is in, in kV; 0
  *  when there is none. */
-function voltageAt(m: InternalModel, busId: string): number {
+function findVoltage(m: InternalModel, busId: string): number {
   const start = m.terminalToNode.get(busId);
   const nodes = new Set(start ? [start] : []);
   let kv = 0;

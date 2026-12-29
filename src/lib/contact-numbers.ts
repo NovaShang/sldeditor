@@ -22,6 +22,7 @@
  */
 
 import { libraryById } from '../element-library';
+import { normalizeTag, OPERATOR_KINDS as PROTECTION_KINDS } from '../health/roles';
 import { pinLabelOf } from '../model/diagram-type';
 import type { LibraryEntry } from '../model/library';
 import type { DiagramFile, Element, ElementId } from '../model/types';
@@ -37,8 +38,15 @@ export const AUX_CONTACT_KINDS: ReadonlySet<string> = new Set([
   'changeover-contact',
 ]);
 
+/** Trip contacts of an overload relay. Their numbers are the same on every one:
+ *  95-96 and 97-98 (EN 50005). */
+export const TRIP_CONTACT_KINDS: ReadonlySet<string> = new Set(['overload-contact-break', 'overload-contact-make']);
+
+const isProtection = (kind: string): boolean => PROTECTION_KINDS[kind] === 'protection';
+
 /** Operators — the coil end of a device — and its main contacts. */
 const OPERATOR_KINDS: ReadonlySet<string> = new Set([
+  ...Object.keys(PROTECTION_KINDS).filter(isProtection),
   'relay-coil',
   'time-relay',
   'contactor',
@@ -74,10 +82,10 @@ const TIMER_OPTIONS: ContactOption[] = [
   { kind: 'off-delay-break-contact', labelKey: 'contacts.offDelayNc' },
 ];
 
-/** A tag as compared: no leading "-", no surrounding space, upper case. */
-export function normalizeTag(name: string | undefined): string {
-  return (name ?? '').trim().replace(/^-/, '').toUpperCase();
-}
+const TRIP_OPTIONS: ContactOption[] = [
+  { kind: 'overload-contact-break', labelKey: 'contacts.nc' },
+  { kind: 'overload-contact-make', labelKey: 'contacts.no' },
+];
 
 /** Every element carrying `tag` — the pieces of one device. */
 export function deviceMembers(diagram: DiagramFile, tag: string): Element[] {
@@ -88,11 +96,12 @@ export function deviceMembers(diagram: DiagramFile, tag: string): Element[] {
 
 /**
  * The device `el` is part of, when it is a piece of a device contacts can be
- * added to: an operator (coil, timer, contactor) or a contact of one, with a
+ * added to: an operator (coil, timer, contactor, overload relay, motor
+ * breaker) or a contact of one, with a
  * tag. Null otherwise — an unnamed contact belongs to nothing yet.
  */
 export function contactDeviceOf(diagram: DiagramFile, el: Element): { tag: string; members: Element[] } | null {
-  if (!OPERATOR_KINDS.has(el.kind) && !AUX_CONTACT_KINDS.has(el.kind)) return null;
+  if (!OPERATOR_KINDS.has(el.kind) && !AUX_CONTACT_KINDS.has(el.kind) && !TRIP_CONTACT_KINDS.has(el.kind)) return null;
   const tag = (el.name ?? '').trim();
   if (!normalizeTag(tag)) return null;
   const members = deviceMembers(diagram, tag);
@@ -107,11 +116,19 @@ export function contactDeviceOf(diagram: DiagramFile, el: Element): { tag: strin
  * The contacts `add contact` offers for a device: make / break for every
  * relay and contactor, the delayed ones as well when the device is a timer,
  * and the 3-pole main contacts for a contactor (-KM) that has none drawn yet.
+ * An overload relay has its two trip contacts, a motor breaker a make and a
+ * break on its side.
  */
 export function contactOptions(members: readonly Element[], tag: string): ContactOption[] {
+  if (!members.some((m) => OPERATOR_KINDS.has(m.kind) && !isProtection(m.kind))) {
+    if (members.some((m) => m.kind.startsWith('motor-breaker'))) return RELAY_OPTIONS.slice(0, 2);
+    if (members.some((m) => isProtection(m.kind))) {
+      return TRIP_OPTIONS.filter((o) => !members.some((m) => m.kind === o.kind));
+    }
+  }
   const timer = members.some((m) => m.kind === 'time-relay' || m.kind.includes('delay-'));
   const out = [...RELAY_OPTIONS, ...(timer ? TIMER_OPTIONS : [])];
-  const contactor = /^KM\d/.test(normalizeTag(tag)) || members.some((m) => m.kind === 'contactor');
+  const contactor = /^km\d/.test(normalizeTag(tag)) || members.some((m) => m.kind === 'contactor');
   if (contactor && !members.some((m) => m.kind === 'contactor-3p' || m.kind === 'contactor-2p')) {
     out.push({ kind: 'contactor-3p', labelKey: 'contacts.main' });
   }
@@ -171,6 +188,7 @@ export function nextContactPins(
 ): Record<string, string> | null {
   const terms = numberedTerminals(entryOf(kind, library));
   if (terms.length === 0) return null;
+  if (TRIP_CONTACT_KINDS.has(kind)) return Object.fromEntries(terms.map((t) => [t.id, `${t.seq}${t.fn}`]));
   const used = usedSequences(diagram, tag, exclude, library);
   let seq = terms[0].seq;
   if (used.has(seq)) {

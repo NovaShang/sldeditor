@@ -8,17 +8,20 @@ import type { InternalModel } from '../compiler/internal-model';
 import { transformPoint } from '../compiler';
 import type { LocaleKey } from '../i18n';
 import { libText } from '../i18n/library';
+import { decimalText } from '../i18n/number';
 import type { HealthIssue } from './check';
 
 type T = (key: LocaleKey, params?: Record<string, string | number>) => string;
+
+export const plainKindName = (kind: string, fallback = kind): string =>
+  libText(`${kind}.name`, fallback).replace(/\s*[(（][^()（）]*[)）]\s*$/, '');
 
 /** The kind's display name in the current locale, without the trailing
  *  designation some carry ("断路器 (QF)" → "断路器"). */
 function kindName(internal: InternalModel, id: string): string | null {
   const re = internal.elements.get(id);
   if (!re) return null;
-  const k = re.element.kind;
-  return libText(`${k}.name`, re.libraryDef?.name ?? k).replace(/\s*[(（][^()（）]*[)）]\s*$/, '');
+  return plainKindName(re.element.kind, re.libraryDef?.name);
 }
 
 function ownName(internal: InternalModel, id: string): string | null {
@@ -57,12 +60,12 @@ function nameList(internal: InternalModel, ids: string[], t: T): string {
 }
 
 const fmt = (v: string | number | undefined) =>
-  typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : (v ?? '');
+  typeof v === 'number' ? decimalText(String(Math.round(v * 1000) / 1000)) : (v ?? '');
 
 /** A load figure: one decimal below 10, where rounding 5.5 kW to 6 changes
  *  what the drawing says, whole numbers above. */
 export function formatLoad(v: number): string {
-  return String(v < 10 ? Math.round(v * 10) / 10 : Math.round(v));
+  return decimalText(String(v < 10 ? Math.round(v * 10) / 10 : Math.round(v)));
 }
 
 export function issueText(t: T, internal: InternalModel, issue: HealthIssue): string {
@@ -82,6 +85,8 @@ export function issueText(t: T, internal: InternalModel, issue: HealthIssue): st
     load: fmt(d.load),
     rating: fmt(d.rating),
     tag: fmt(d.tag),
+    has: fmt(d.has),
+    drawn: fmt(d.drawn),
   };
   const key =
     issue.code === 'unwired' && d.touching

@@ -1,47 +1,13 @@
-/** The outline: every device in a list, opened from the eye menu. */
+/** Every device in a list; a press goes to it. */
 
 import { revealSoon } from '../canvas/reveal';
-import { usePanels } from '../hooks/use-panels';
-import { usePhoneShell } from '../hooks/use-phone';
 import { useT } from '../i18n';
 import type { Element } from '../model';
 import { useEditorStore } from '../store';
-import { BottomSheet } from './BottomSheet';
-import { Sm } from './shell/icons';
 import { SymbolThumb } from './SymbolThumb';
 
-export function LeftPanel() {
-  const t = useT();
-  const open = usePanels((s) => s.outlineOpen);
-  const setOpen = usePanels((s) => s.setOutlineOpen);
-  const count = useEditorStore((s) => s.diagram.elements.length);
-  const phone = usePhoneShell();
-  if (!open) return null;
-  const close = () => setOpen(false);
-  if (phone) {
-    return (
-      <BottomSheet title={t('outline.title')} className="z-50" onDismiss={close} onClose={close}>
-        <Rows onPick={close} />
-      </BottomSheet>
-    );
-  }
-  return (
-    <aside data-ole-occludes="" aria-label={t('outline.title')} className="ole-glass ole-f ole-card ole-outline">
-      <header>
-        <h2>
-          {t('outline.title')} <small>{count}</small>
-        </h2>
-        <button type="button" className="x" onClick={close} aria-label={t('outline.collapseAria')} title={t('outline.collapse')}>
-          <Sm name="close" />
-        </button>
-      </header>
-      <Rows />
-    </aside>
-  );
-}
-
 /** `onPick`: on a phone the list lies over the drawing and makes way. */
-function Rows({ onPick }: { onPick?: () => void }) {
+export function Outline({ onPick }: { onPick?: () => void }) {
   const t = useT();
   const elements = useEditorStore((s) => s.diagram.elements);
   if (elements.length === 0) return <p className="none">{t('outline.empty')}</p>;

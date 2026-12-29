@@ -64,6 +64,14 @@ export interface ClipboardData {
   /** Symbols of the drawing's own that the devices use: it may be pasted into
    *  another drawing. */
   kinds?: LibraryEntry[];
+  /** What the devices named by a `fedFrom` are: in another drawing the same id
+   *  is another device. */
+  feeders?: Record<ElementId, FeederMark>;
+}
+
+export interface FeederMark {
+  kind: string;
+  name?: string;
 }
 
 export interface Copied {
@@ -77,6 +85,12 @@ export interface Copied {
 function withKinds(d: DiagramFile, clip: ClipboardData): DiagramFile {
   const more = (clip.kinds ?? []).filter((k) => !d.customKinds?.some((o) => o.id === k.id));
   return more.length ? { ...d, customKinds: [...(d.customKinds ?? []), ...more] } : d;
+}
+
+/** Whether the circuit a copied board hung on is on this drawing. */
+function isThere(d: DiagramFile, clip: ClipboardData, id: ElementId): boolean {
+  const [was, is] = [clip.feeders?.[id], d.elements.find((e) => e.id === id)];
+  return !!was && !!is && was.kind === is.kind && was.name === is.name;
 }
 
 /** `d` with a copy of `clip` moved by `by`, and `taps`, wires from it to what
@@ -139,7 +153,12 @@ export function withCopies(d: DiagramFile, clip: ClipboardData, by: Pt, taps: re
         ...d.elements,
         ...clip.elements.map((e) => {
           const name = names.get(e.id);
-          return { ...structuredClone(e), id: ids.get(e.id)!, ...(name !== undefined ? { name } : {}) };
+          const { fedFrom, ...copy } = structuredClone(e);
+          // Two boards on one circuit is not what a copy means; a board that was
+          // cut out and put in again keeps its feeder.
+          const taken = fedFrom !== undefined && d.elements.some((x) => x.fedFrom === fedFrom);
+          const feeder = fedFrom && (ids.get(fedFrom) ?? (!taken && isThere(d, clip, fedFrom) ? fedFrom : undefined));
+          return { ...copy, ...(feeder ? { fedFrom: feeder } : {}), id: ids.get(e.id)!, ...(name !== undefined ? { name } : {}) };
         }),
       ],
       buses: list(d.buses, clip.buses.map((b) => {

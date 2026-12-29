@@ -24,6 +24,7 @@ export function DemoTopBar() {
   return (
     <div
       className="absolute z-20"
+      data-ole-top-chrome=""
       style={{
         top: 'calc(0.75rem + var(--ole-top-inset, 0px) + var(--ole-safe-top, 0px))',
         insetInlineStart: 'calc(0.75rem + var(--ole-edge-start))',
@@ -32,41 +33,44 @@ export function DemoTopBar() {
       <div className="ole-glass flex items-center gap-0.5 rounded-2xl border border-border p-1.5 shadow-sm">
         <FileMenu />
         <ExportMenu />
-        <div aria-hidden className="mx-1 h-4 w-px bg-border" />
-        <Tooltip content="Runtime viewer demo (read-only, live tags)">
-          <Button variant="ghost" size="icon" aria-label="Viewer demo" asChild>
-            <a href="#viewer">
-              <Activity />
-            </a>
-          </Button>
-        </Tooltip>
-        <LocaleToggle />
-        <Tooltip
-          content={
-            <div className="space-y-0.5">
-              <div className="font-medium">
-                {isDark ? t('topbar.theme.toLight') : t('topbar.theme.toDark')}
+        {/* On a phone the end of the row is the editor's. */}
+        <div className="hidden items-center gap-0.5 sm:flex">
+          <div aria-hidden className="mx-1 h-4 w-px bg-border" />
+          <Tooltip content="Runtime viewer demo (read-only, live tags)">
+            <Button variant="ghost" size="icon" aria-label="Viewer demo" asChild>
+              <a href="#viewer">
+                <Activity />
+              </a>
+            </Button>
+          </Tooltip>
+          <LocaleToggle />
+          <Tooltip
+            content={
+              <div className="space-y-0.5">
+                <div className="font-medium">
+                  {isDark ? t('topbar.theme.toLight') : t('topbar.theme.toDark')}
+                </div>
+                <div className="text-muted-foreground">
+                  {isDark
+                    ? t('topbar.theme.currentDark')
+                    : t('topbar.theme.currentLight')}
+                </div>
               </div>
-              <div className="text-muted-foreground">
-                {isDark
-                  ? t('topbar.theme.currentDark')
-                  : t('topbar.theme.currentLight')}
-              </div>
-            </div>
-          }
-        >
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={
-              isDark ? t('topbar.theme.toLight') : t('topbar.theme.toDark')
             }
-            aria-pressed={isDark}
-            onClick={toggle}
           >
-            {isDark ? <Sun /> : <Moon />}
-          </Button>
-        </Tooltip>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={
+                isDark ? t('topbar.theme.toLight') : t('topbar.theme.toDark')
+              }
+              aria-pressed={isDark}
+              onClick={toggle}
+            >
+              {isDark ? <Sun /> : <Moon />}
+            </Button>
+          </Tooltip>
+        </div>
       </div>
     </div>
   );

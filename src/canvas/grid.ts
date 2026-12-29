@@ -1,6 +1,6 @@
 /**
  * The grid: seeing it and snapping to it are two switches, kept in the browser.
- * `G` and `Shift+G` work them from the keyboard (see `ViewToolbar`).
+ * `G` and `Shift+G` work them from the keyboard (see `nav/grid-state`).
  */
 
 import { create } from 'zustand';

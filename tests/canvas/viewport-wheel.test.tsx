@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CanvasSvg } from '../../src/canvas/CanvasSvg';
 import { FULL_SIZE } from '../../src/canvas/full-size';
 import { getViewportApi } from '../../src/canvas/viewport-bus';
+import { useWheelDevice } from '../../src/canvas/wheel-device';
 import { FINE_NOTCH_ZOOM, NOTCH_ZOOM } from '../../src/canvas/wheel-input';
 import { ContextMenuHost } from '../../src/components/ContextMenu';
 
@@ -32,7 +33,10 @@ function mount() {
     host.remove();
   };
 }
-beforeEach(mount);
+beforeEach(() => {
+  useWheelDevice.setState({ trackpad: false, choice: 'auto' });
+  mount();
+});
 afterEach(() => unmount());
 
 function wheel(deltaY: number, init: WheelEventInit = {}, ticks = -1.2 * deltaY) {
@@ -71,9 +75,26 @@ describe('wheel on the canvas', () => {
     expect(view().scale).toBeCloseTo(FULL_SIZE * NOTCH_ZOOM, 6);
     unmount();
     mount();
+    useWheelDevice.getState().setTrackpad(true);
     const before = view();
     for (const dy of [2, 9, 24, 12, 3]) wheel(dy, {}, -3 * dy);
     expect(view()).toEqual({ ...before, ty: before.ty - 50 });
+  });
+
+  it('a drag with the middle button says mouse, a click with it does not', () => {
+    const at = (type: string, x: number) =>
+      canvas.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, button: 1, clientX: x, clientY: 9 }), { pointerId: 1 }));
+    canvas.setPointerCapture = canvas.releasePointerCapture = () => {};
+    useWheelDevice.getState().setTrackpad(true);
+    at('pointerdown', 10);
+    at('pointerup', 10);
+    expect(useWheelDevice.getState().trackpad).toBe(true);
+    at('pointerdown', 10);
+    at('pointermove', 60);
+    at('pointerup', 60);
+    expect(useWheelDevice.getState().trackpad).toBe(false);
+    for (const dy of [-2, -9, -24]) wheel(dy, {}, -3 * dy);
+    expect(view().scale).toBeGreaterThan(FULL_SIZE);
   });
 
   it('follows a Safari trackpad pinch', () => {
@@ -97,7 +118,7 @@ describe('wheel on the canvas', () => {
 
 describe('the zoom readout', () => {
   it('says 100% when the editor opens on an empty canvas', async () => {
-    const { ViewToolbar } = await import('../../src/components/ViewToolbar');
+    const { SettingsCard } = await import('../../src/components/settings/SettingsCard');
     unmount();
     const host = document.body.appendChild(document.createElement('div'));
     const root = createRoot(host);
@@ -108,11 +129,10 @@ describe('the zoom readout', () => {
       root.render(
         <ContextMenuHost>
           <CanvasSvg />
-          <ViewToolbar />
+          <SettingsCard />
         </ContextMenuHost>,
       ),
     );
-    act(() => host.querySelector<HTMLElement>('[data-view-menu]')!.click());
     expect(host.textContent).toContain('100%');
     unmount = () => {
       act(() => root.unmount());

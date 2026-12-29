@@ -76,8 +76,16 @@ function deterministicNodeId(members: WireEnd[]): NodeId {
 
 const DEFAULT_BUS_SPAN = 320;
 
+const sources = new WeakMap<InternalModel, DiagramFile>();
+/** `m` where it is the model of exactly this document, else a new one. For
+ *  code that reads values off the model: one compiled before the last edit has
+ *  the old ones. */
+export const modelOf = (d: DiagramFile, m?: InternalModel): InternalModel =>
+  m && sources.get(m) === d ? m : compile(d);
+
 export function compile(diagram: DiagramFile): InternalModel {
   const m = emptyInternalModel();
+  sources.set(m, diagram);
   // Resolve kinds against the built-ins AND whatever this document defines.
   // Computed once and published on the model so no consumer has to redo it.
   const library = applySymbolStandard(
@@ -536,6 +544,9 @@ function drawWires(validWires: Wire[], m: InternalModel, diagram: DiagramFile, s
   m.wireNodes = new Map(validWires.map((w) => [w.id, m.terminalToNode.get(w.ends[0])!]));
   if (diagram.meta?.wireHops === true) m.hops = true;
   else delete m.hops;
+  if (diagram.meta?.contactIndex === true && isCircuitDiagram(diagram)) {
+    m.contactIndex = { sheets: diagram.sheets, annotations: diagram.annotations };
+  } else delete m.contactIndex;
   // One pass in document order: it is the drawing order.
   for (const w of validWires) {
     const kept = still?.get(w.id);

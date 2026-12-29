@@ -55,7 +55,7 @@ function changedBoxes(was: DiagramFile, now: DiagramFile): AnnBBox[] {
 }
 
 /** Something drawn is on screen, however little of it. */
-function anythingInView(root: Element): boolean {
+export function anythingInView(root: Element): boolean {
   const view = root.getBoundingClientRect();
   const { covers } = scanCanvasCover(root, document.querySelector('.ole-selection-toolbar'));
   for (const node of root.querySelectorAll(FIT_CONTENT_SELECTOR)) {

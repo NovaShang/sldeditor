@@ -4,6 +4,7 @@ import { fitToContentSoon } from '../../canvas/fit-to-content';
 import { revealSoon } from '../../canvas/reveal';
 import { useNotice } from '../../hooks/use-notice';
 import { useT } from '../../i18n';
+import { isCircuitDiagram } from '../../model';
 import { useEditorStore } from '../../store';
 import { MenuItem } from './ShellMenu';
 
@@ -36,18 +37,29 @@ export function TidyItems({ done }: { done: () => void }) {
   const elements = useEditorStore((s) => s.diagram.elements);
   const layout = useEditorStore((s) => s.diagram.layout) ?? {};
   const selection = useEditorStore((s) => s.selection);
+  const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
+  const number = useNumberWires();
   const run = (action: () => void) => () => {
     done();
     action();
   };
   return (
     <>
-      <MenuItem icon="tidy" disabled={elements.length === 0} onClick={run(layoutAll)}>
-        {t('layout.allAuto')}
-      </MenuItem>
-      <MenuItem icon="tidy" disabled={selection.length === 0} onClick={run(layoutSelection)}>
-        {t('layout.selAuto')}
-      </MenuItem>
+      {/* A circuit diagram keeps the places it was drawn in. */}
+      {circuit ? (
+        <MenuItem icon="number" disabled={number.disabled} onClick={run(number.run)}>
+          {t('circuit.numberWires')}
+        </MenuItem>
+      ) : (
+        <>
+          <MenuItem icon="tidy" disabled={elements.length === 0} onClick={run(layoutAll)}>
+            {t('layout.allAuto')}
+          </MenuItem>
+          <MenuItem icon="tidy" disabled={selection.length === 0} onClick={run(layoutSelection)}>
+            {t('layout.selAuto')}
+          </MenuItem>
+        </>
+      )}
       <hr />
       <MenuItem
         icon="fill"

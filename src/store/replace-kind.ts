@@ -29,6 +29,7 @@ import {
   type Wire,
   type WireEnd,
 } from '../model';
+import { autoParamsOf } from '../lib/auto-params';
 import { givenParam, isParamPrinted } from '../lib/param-labels';
 import { splitUnit } from '../lib/number-entry';
 import { convertPower, formatParamValueAuto, readPowerInput, sameQuantity } from '../lib/power-units';
@@ -242,7 +243,9 @@ export function withKind(d: DiagramFile, m: InternalModel, id: ElementId, kind: 
   const dropped: string[] = [];
   const elements = doc.elements.map((e): Element => {
     if (e.id !== id) return e;
-    const { state, params, labelParams: _listed, pinLabels, ...rest } = e;
+    const { state, params, labelParams: _listed, autoParams: _auto, pinLabels, ...rest } = e;
+    // Still worked out, where the new type has the param.
+    const auto = autoParamsOf(e).filter((name) => next.params?.some((p) => p.name === name));
     const keptParams: [string, ParamValue][] = [];
     const listed: string[] = [];
     let unlisted = false;
@@ -279,6 +282,7 @@ export function withKind(d: DiagramFile, m: InternalModel, id: ElementId, kind: 
       ...rest,
       kind,
       ...(keptParams.length ? { params: Object.fromEntries(keptParams) } : {}),
+      ...(auto.length ? { autoParams: auto } : {}),
       ...(listed.length || unlisted ? { labelParams: listed } : {}),
       ...(keptState.length ? { state: Object.fromEntries(keptState) } : {}),
       ...(labels.length ? { pinLabels: Object.fromEntries(labels) } : {}),

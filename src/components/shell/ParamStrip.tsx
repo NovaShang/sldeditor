@@ -4,21 +4,16 @@
  * another; on a phone, without an Esc, the strip has the button that ends it.
  */
 
-import { useState } from 'react';
 import { finishDrawingOnPhone } from '../../canvas/touch';
-import { libraryById } from '../../element-library';
 import { useCoarsePointer } from '../../hooks/use-media-query';
 import { useNotice } from '../../hooks/use-notice';
 import { useT, type LocaleKey } from '../../i18n';
 import { termKey } from '../../i18n/circuit-terms';
 import { useLibT } from '../../i18n/library';
 import { touchKey, withoutKeys } from '../../i18n/touch-terms';
-import { CIRCUIT_LOADS, takesPower } from '../../lib/circuits';
 import { cn } from '../../lib/utils';
 import { isCircuitDiagram } from '../../model';
 import { useEditorStore, type ToolId } from '../../store';
-import { useCircuitDraft } from '../../store/circuit-draft';
-import { addCircuitNow } from './add-circuit';
 import { toolFor } from './tools';
 
 const NOTE_USE: Partial<Record<ToolId, LocaleKey>> = {
@@ -71,7 +66,7 @@ export function ParamStrip({ phone }: { phone: boolean }) {
   const t = useT();
   const libT = useLibT();
   const coarse = useCoarsePointer();
-  const notice = useNotice((s) => s.text);
+  const { text: notice, acts, done } = useNotice();
   const tool = useEditorStore((s) => s.activeTool);
   const entry = useEditorStore((s) => (s.placeKind ? s.internal.library.get(s.placeKind) : undefined));
   const circuit = useEditorStore((s) => isCircuitDiagram(s.diagram));
@@ -83,7 +78,20 @@ export function ParamStrip({ phone }: { phone: boolean }) {
   if (notice) {
     return (
       <div role="status" className="ole-glass ole-f ole-params">
-        {notice}
+        {acts.length ? <span className="says">{notice}</span> : notice}
+        {acts.map((a) => (
+          <button
+            key={a.label}
+            type="button"
+            className="ole-b"
+            onClick={() => {
+              done(notice);
+              a.run();
+            }}
+          >
+            {a.label}
+          </button>
+        ))}
       </div>
     );
   }
@@ -95,7 +103,8 @@ export function ParamStrip({ phone }: { phone: boolean }) {
       </div>
     );
   }
-  if (tool === 'select' || tool === 'pan' || (tool === 'place' && !entry)) return null;
+  // The circuit tool asks beside the drawing.
+  if (tool === 'select' || tool === 'pan' || tool === 'circuit' || (tool === 'place' && !entry)) return null;
 
   const def = toolFor(tool, circuit);
   return (
@@ -106,7 +115,7 @@ export function ParamStrip({ phone }: { phone: boolean }) {
       aria-label={t(def.name)}
     >
       <b>{tool === 'place' && entry ? libT(`${entry.id}.name`, entry.name) : t(def.name)}</b>
-      {tool === 'circuit' ? <CircuitFields /> : <span className="sub">{use}</span>}
+      <span className="sub">{use}</span>
       {phone || coarse ? (
         <button
           type="button"
@@ -119,65 +128,5 @@ export function ParamStrip({ phone }: { phone: boolean }) {
         <em>{t('bar.esc')}</em>
       )}
     </div>
-  );
-}
-
-function CircuitFields() {
-  const t = useT();
-  const libT = useLibT();
-  const { load, powerKw, lengthM } = useCircuitDraft();
-  return (
-    <>
-      <label>
-        {t('circ.load')}
-        <select
-          className="ole-fi wide"
-          value={load}
-          onChange={(e) => useCircuitDraft.setState({ load: e.target.value })}
-        >
-          {CIRCUIT_LOADS.map((l) => (
-            <option key={l} value={l}>
-              {libT(`${l}.name`, libraryById[l]?.name ?? l)}
-            </option>
-          ))}
-        </select>
-      </label>
-      {takesPower(load) && (
-        <NumberField label={`${t('circ.power')} kW`} value={powerKw} max={10000} onChange={(powerKw) => useCircuitDraft.setState({ powerKw })} />
-      )}
-      <NumberField label={`${t('circ.length')} m`} value={lengthM} max={10000} onChange={(lengthM) => useCircuitDraft.setState({ lengthM })} />
-      <button type="button" className="ole-b p" onClick={() => addCircuitNow(t, libT)}>
-        {t('circ.add')}
-      </button>
-    </>
-  );
-}
-
-function NumberField({ label, value, max, onChange }: { label: string; value: number; max: number; onChange: (v: number) => void }) {
-  const t = useT();
-  const libT = useLibT();
-  const [text, setText] = useState<string | null>(null);
-  return (
-    <label>
-      {label}
-      <input
-        className="ole-fi"
-        inputMode="decimal"
-        value={text ?? String(value)}
-        onFocus={(e) => e.target.select()}
-        onChange={(e) => {
-          setText(e.target.value);
-          const n = parseFloat(e.target.value.replace(',', '.'));
-          if (n > 0 && n <= max) onChange(n);
-        }}
-        onBlur={() => setText(null)}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' && e.key !== 'Escape') return;
-          e.stopPropagation();
-          e.currentTarget.blur();
-          if (e.key === 'Enter') addCircuitNow(t, libT);
-        }}
-      />
-    </label>
   );
 }

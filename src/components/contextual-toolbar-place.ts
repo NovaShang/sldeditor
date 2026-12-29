@@ -1,8 +1,7 @@
 /**
- * Where the selection toolbar goes: next to the selection, on whichever side
- * covers the least. A single-line diagram runs top to bottom, so above and
- * below a device are its pins and wires; the bar then stands upright beside it
- * between two feeders.
+ * Where the selection toolbar goes: above the selection, else below, else the
+ * nearest free place. It always lies flat, and never on the selection, under
+ * the pointer or under a panel; over other things only if it must.
  *
  * Pure geometry in screen px. The scene comes from `contextual-toolbar-scene`.
  */
@@ -24,15 +23,20 @@ export interface Obstacle extends ScreenBox {
 export const WEIGHT = {
   /** Panels and bars over the canvas: under one, a button is lost. */
   chrome: 1000,
+  /** The pointer: the second press of a double click would land on a button. */
+  pointer: 500,
   /** The selection itself. */
   selection: 200,
-  /** Pins of the selection and the way a wire leaves them. */
+  /** The printed name of the selection. */
+  ownLabel: 20,
+  /** Pins of the selection, where wires are drawn from. */
   ownPin: 8,
-  /** Wires attached to the selection. */
+  /** The wire that is selected. */
   ownWire: 6,
   symbol: 4,
   label: 3,
-  wire: 2,
+  /** Above or below a device there is always one. */
+  wire: 1,
 } as const;
 
 export type ToolbarSide = 'top' | 'right' | 'left' | 'bottom';
@@ -46,26 +50,32 @@ export interface ToolbarSpot {
   along: number;
 }
 
-/** The bar lying down; upright it is `short` wide and `long` tall. */
 export interface ToolbarSize {
-  long: number;
-  short: number;
+  width: number;
+  height: number;
 }
 
-export const isUpright = (side: ToolbarSide): boolean => side === 'left' || side === 'right';
+/** Covering the selection, the pointer or a panel costs at least this. */
+const NEVER = WEIGHT.selection * 10;
 
-const SIDES: { side: ToolbarSide; cost: number }[] = [
-  { side: 'top', cost: 0 },
-  { side: 'right', cost: 2 },
-  { side: 'left', cost: 3 },
-  { side: 'bottom', cost: 6 },
-];
+const SIDES: readonly ToolbarSide[] = ['top', 'bottom', 'right', 'left'];
+const BELOW = 25;
+const BESIDE = 90;
+/** By where the bar really is: at the edge of the view "above" can end up
+ *  beside the selection. */
+const sideCost = (r: ScreenBox, box: ScreenBox) =>
+  r.bottom <= box.top ? 0 : r.top >= box.bottom ? BELOW : BESIDE;
 export const TOOLBAR_GAP_PX = 14;
-const GAPS = [TOOLBAR_GAP_PX, 26, 42, 64, 90];
+/** The far ones clear the busbar over a device that hangs low. */
+const GAPS = [TOOLBAR_GAP_PX, 26, 42, 64, 76, 90, 104, 118, 132];
 /** Fine steps too: a bus is wide, and has gaps between its feeders. */
 const ALONG = [0, -0.12, 0.12, -0.25, 0.25, -0.5, 0.5, -0.75, 0.75, -1, 1];
 /** Screen px from the middle of the selection that cost 1. */
 const PX_PER_COST = 10;
+/** Air to the selection beyond which it no longer reads as belonging to it:
+ *  from there on each px costs this. */
+const NEAR_PX = 90;
+const FAR_COST = 2;
 /** The current spot stays unless another is better by this much. */
 const STAY = 40;
 const EDGE_PX = 8;
@@ -79,14 +89,12 @@ export function spotRect(
   size: ToolbarSize,
   area: ScreenBox,
 ): ScreenBox {
-  const upright = isUpright(spot.side);
-  const w = upright ? size.short : size.long;
-  const h = upright ? size.long : size.short;
+  const { width: w, height: h } = size;
   const cx = (box.left + box.right) / 2;
   const cy = (box.top + box.bottom) / 2;
   let x: number;
   let y: number;
-  if (upright) {
+  if (spot.side === 'left' || spot.side === 'right') {
     x = spot.side === 'right' ? box.right + spot.gap : box.left - spot.gap - w;
     y = cy - h / 2 + spot.along * ((box.bottom - box.top + h) / 2);
   } else {
@@ -105,7 +113,9 @@ function overlap(a: ScreenBox, b: ScreenBox): number {
 }
 
 function cost(rect: ScreenBox, box: ScreenBox, obstacles: readonly Obstacle[]): number {
-  let c = overlap(rect, box) > 0 ? WEIGHT.selection * 10 : 0;
+  // A selection that fills the view cannot be kept clear: then at its edge.
+  const deep = Math.min(rect.bottom - box.top, box.bottom - rect.top);
+  let c = overlap(rect, box) > 0 ? NEVER + deep : 0;
   for (const o of obstacles) {
     const area = overlap(rect, o);
     if (area > 0) c += o.weight * (10 + Math.sqrt(area));
@@ -115,26 +125,16 @@ function cost(rect: ScreenBox, box: ScreenBox, obstacles: readonly Obstacle[]): 
 
 const SCAN_PX = 12;
 
-/** Every place in `area`, both ways up, as spots relative to `box`. */
+/** Every place in `area`, as spots relative to `box`. */
 function* everySpot(box: ScreenBox, size: ToolbarSize, area: ScreenBox): Generator<ToolbarSpot> {
-  for (const side of ['top', 'right'] as const) {
-    const w = isUpright(side) ? size.short : size.long;
-    const h = isUpright(side) ? size.long : size.short;
-    for (let y = area.top + EDGE_PX; y + h <= area.bottom - EDGE_PX; y += SCAN_PX) {
-      for (let x = area.left + EDGE_PX; x + w <= area.right - EDGE_PX; x += SCAN_PX) {
-        // `spotRect` the other way round.
-        yield side === 'top'
-          ? {
-              side,
-              gap: box.top - h - y,
-              along: (x + w / 2 - (box.left + box.right) / 2) / ((box.right - box.left + w) / 2),
-            }
-          : {
-              side,
-              gap: x - box.right,
-              along: (y + h / 2 - (box.top + box.bottom) / 2) / ((box.bottom - box.top + h) / 2),
-            };
-      }
+  const { width: w, height: h } = size;
+  for (let y = area.top + EDGE_PX; y + h <= area.bottom - EDGE_PX; y += SCAN_PX) {
+    for (let x = area.left + EDGE_PX; x + w <= area.right - EDGE_PX; x += SCAN_PX) {
+      // `spotRect` the other way round.
+      const along = (x + w / 2 - (box.left + box.right) / 2) / ((box.right - box.left + w) / 2);
+      yield y + h / 2 < (box.top + box.bottom) / 2
+        ? { side: 'top', gap: box.top - h - y, along }
+        : { side: 'bottom', gap: y - box.bottom, along };
     }
   }
 }
@@ -148,19 +148,24 @@ export function placeContextualToolbar(
 ): ToolbarSpot {
   const cx = (box.left + box.right) / 2;
   const cy = (box.top + box.bottom) / 2;
-  const total = (spot: ToolbarSpot, sideCost: number) => {
+  const total = (spot: ToolbarSpot) => {
     const r = spotRect(spot, box, size, area);
     const away = Math.hypot((r.left + r.right) / 2 - cx, (r.top + r.bottom) / 2 - cy);
-    return cost(r, box, obstacles) + sideCost + away / PX_PER_COST;
+    const air = Math.hypot(
+      Math.max(0, box.left - r.right, r.left - box.right),
+      Math.max(0, box.top - r.bottom, r.top - box.bottom),
+    );
+    const far = Math.max(0, air - NEAR_PX) * FAR_COST;
+    return cost(r, box, obstacles) + sideCost(r, box) + away / PX_PER_COST + far;
   };
 
   let best: ToolbarSpot = { side: 'top', gap: TOOLBAR_GAP_PX, along: 0 };
   let bestCost = Infinity;
-  for (const { side, cost: sideCost } of SIDES) {
+  for (const side of SIDES) {
     for (const gap of GAPS) {
       for (const along of ALONG) {
         const spot = { side, gap, along };
-        const c = total(spot, sideCost);
+        const c = total(spot);
         if (c < bestCost) {
           best = spot;
           bestCost = c;
@@ -168,19 +173,16 @@ export function placeContextualToolbar(
       }
     }
   }
-  // Boxed in by panels on every side of the selection: look everywhere.
-  if (bestCost >= WEIGHT.chrome) {
+  // Boxed in on every side of the selection: look everywhere.
+  if (bestCost >= NEVER) {
     for (const spot of everySpot(box, size, area)) {
-      const c = total(spot, 0);
+      const c = total(spot);
       if (c < bestCost) {
         best = spot;
         bestCost = c;
       }
     }
   }
-  if (current) {
-    const sideCost = SIDES.find((s) => s.side === current.side)!.cost;
-    if (total(current, sideCost) <= bestCost + STAY) return current;
-  }
+  if (current && total(current) <= bestCost + STAY) return current;
   return best;
 }

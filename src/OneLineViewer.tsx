@@ -30,16 +30,10 @@ import {
   type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from 'react';
-import { AnnotationLayer } from './canvas/AnnotationLayer';
-import { BusLayer } from './canvas/BusLayer';
-import { SheetLayer } from './canvas/SheetLayer';
-import { ElementLayer } from './canvas/ElementLayer';
-import { FreeAnnotationLayer } from './canvas/FreeAnnotationLayer';
-import { JunctionLayer } from './canvas/JunctionLayer';
-import { BusNameLayer, PinLabelLayer, SolderDotLayer } from './canvas/CircuitMarksLayer';
+import { DrawnLayers } from './canvas/DrawnLayers';
+import { HighlightTags } from './canvas/HighlightLayer';
 import { RuntimeOverlayLayer } from './canvas/RuntimeOverlayLayer';
 import { SelectionOverlay } from './canvas/SelectionOverlay';
-import { WireLayer } from './canvas/WireLayer';
 import { fitToContentWith } from './canvas/fit-to-content';
 import { hitElement, hitElementLabel } from './canvas/hit-test';
 import { useViewport, type ViewportApi } from './canvas/useViewport';
@@ -337,20 +331,12 @@ function ViewerCanvas({
     >
       <svg className="ole-canvas-svg block h-full w-full" xmlns="http://www.w3.org/2000/svg">
         <g ref={groupRef} className="ole-viewport">
-          <SheetLayer />
-          <BusLayer />
-          <WireLayer />
-          <JunctionLayer />
-          <SolderDotLayer />
-          <ElementLayer />
-          <AnnotationLayer />
-          <PinLabelLayer />
-          <BusNameLayer />
-          <FreeAnnotationLayer />
+          <DrawnLayers />
           <SelectionOverlay />
           <RuntimeOverlayLayer />
         </g>
       </svg>
+      <HighlightTags viewport={viewport} />
     </div>
   );
 }

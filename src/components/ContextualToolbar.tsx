@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { deleteSelected } from '../canvas/delete-selection';
+import { deleteSelected, deleteSelectedWire } from '../canvas/delete-selection';
 import { duplicateHere } from '../canvas/duplicate';
 import { useHostActions } from '../hooks/use-host-actions';
 import { usePanels } from '../hooks/use-panels';
@@ -20,10 +20,12 @@ import { DELETE_CLOSES_WIRE } from '../store/series';
 import { ColorMenu } from './ColorMenu';
 import { addContactItems, addContactSource } from './contact-actions';
 import { useContextMenu, type ContextMenuEntry } from './ContextMenu';
-import { useSelectedCircuit } from './shell/CircuitCard';
+import { useSelectedCircuit } from './shell/circuit-in-hand';
+import { useActedOn } from './shell/selection-title';
 import { Sm, SmDots } from './shell/icons';
 import { useMoreMenu } from './shell/more-menu';
 import { Tooltip } from './ui/tooltip';
+import { useStrayPress } from './stray-press';
 import { useToolbarPlacement } from './use-toolbar-placement';
 
 function Tip({ name, keys, text }: { name: string; keys?: string; text?: string }) {
@@ -87,12 +89,13 @@ export function ContextualToolbar() {
   const activeTool = useEditorStore((s) => s.activeTool);
   const rotate = useEditorStore((s) => s.rotateSelection);
   const delNode = useEditorStore((s) => s.deleteSelectedNode);
-  const delWire = useEditorStore((s) => s.deleteSelectedWire);
   const resetWirePath = useEditorStore((s) => s.resetWirePath);
   const wireRenders = useEditorStore((s) => s.internal.wireRenders);
   const wireIsManual = selectedWire != null && wireRenders.get(selectedWire)?.userEdited === true;
   const whole = useSelectedCircuit();
   const more = useMoreMenu();
+  /** "circuit breaker F4": every button says what it will act on. */
+  const what = useActedOn();
 
   const [asking, setAsking] = useState(false);
   const about = `${selection.join()}|${selectedWire}|${selectedNode}`;
@@ -102,6 +105,7 @@ export function ContextualToolbar() {
     setAsking(false);
   }
 
+  useStrayPress();
   const ref = useRef<HTMLDivElement>(null);
   const contextMenu = useContextMenu();
   // Re-evaluated on every document change: renaming a coil makes it (or
@@ -204,8 +208,8 @@ export function ContextualToolbar() {
         </Tooltip>
       )}
       {!isNodeMode && !isWireMode && !onlyJoints && (
-        <Tooltip content={<Tip name={t('menu.duplicate')} keys={shortcut('mod+D')} text={t('ctx.duplicateHint')} />}>
-          <button type="button" onClick={duplicateHere} aria-label={t('menu.duplicate')}>
+        <Tooltip content={<Tip name={t('ctx.duplicateIt', { what })} keys={shortcut('mod+D')} text={t('ctx.duplicateHint')} />}>
+          <button type="button" onClick={duplicateHere} aria-label={t('ctx.duplicateIt', { what })}>
             <Sm name="copy" />
           </button>
         </Tooltip>
@@ -225,8 +229,8 @@ export function ContextualToolbar() {
         </>
       ) : (
         turns && (
-          <Tooltip content={<Tip name={t('ctx.rotate')} keys="R" text={t('ctx.rotateHint')} />}>
-            <button type="button" onClick={() => rotate(90)} aria-label={t('ctx.rotate')}>
+          <Tooltip content={<Tip name={t('ctx.rotateIt', { what })} keys="R" text={t('ctx.rotateHint')} />}>
+            <button type="button" onClick={() => rotate(90)} aria-label={t('ctx.rotateIt', { what })}>
               <Sm name="rotate" />
             </button>
           </Tooltip>
@@ -236,7 +240,7 @@ export function ContextualToolbar() {
       <Tooltip
         content={
           <Tip
-            name={t('ctx.delete')}
+            name={t('ctx.deleteIt', { what })}
             keys={shortcut('del')}
             text={t(
               isWireMode
@@ -252,8 +256,8 @@ export function ContextualToolbar() {
       >
         <button
           type="button"
-          onClick={() => (isWireMode ? delWire() : isNodeMode ? delNode() : deleteSelected())}
-          aria-label={t('ctx.delete')}
+          onClick={() => (isWireMode ? deleteSelectedWire() : isNodeMode ? delNode() : deleteSelected())}
+          aria-label={t('ctx.deleteIt', { what })}
         >
           <Sm name="bin" />
         </button>

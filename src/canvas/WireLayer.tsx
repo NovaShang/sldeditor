@@ -23,6 +23,7 @@
 import { memo, useMemo } from 'react';
 import { useCanvasStore } from '../store';
 import { useLiveModel } from './live-routes';
+import { useLit, type Lit } from './lit';
 import { clearOf, passedDots, wireLines } from '../lib/connection-dots';
 import { findWireCrossings } from '../lib/wire-hops';
 import type { WireRender } from '../compiler';
@@ -112,6 +113,7 @@ export function WireLayer() {
   const selectedNode = useCanvasStore((s) => s.selectedNode);
   const hops = useCanvasStore((s) => s.diagram.meta?.wireHops === true);
   const runtime = useRuntime().props;
+  const lit = useLit();
 
   // Build a quick wireId → nodeId lookup so each rendered polyline knows
   // its containing electrical node. In the same pass, a wire inherits the
@@ -177,6 +179,7 @@ export function WireLayer() {
             selected={selectedWire === r.wireId || isNodeSelected}
             alarm={wireAlarm.get(r.wireId)}
             color={r.color}
+            lit={lit(r.wireId)}
           />
         );
       })}
@@ -205,6 +208,7 @@ const WireShape = memo(function WireShape({
   selected,
   alarm,
   color,
+  lit,
 }: {
   wireId: string;
   nodeId: string | undefined;
@@ -215,6 +219,7 @@ const WireShape = memo(function WireShape({
   selected: boolean;
   alarm: AlarmLevel | undefined;
   color: WireRender['color'];
+  lit: Lit;
 }) {
   const parts = visible.split('|');
   const isSelected = selected ? 'true' : undefined;
@@ -229,6 +234,7 @@ const WireShape = memo(function WireShape({
           data-manual={manual ? 'true' : undefined}
           data-selected={isSelected}
           data-alarm={alarm}
+          data-lit={lit}
           className={inkClass(color) ? `ole-wire ${inkClass(color)}` : 'ole-wire'}
           points={seg}
         />
@@ -238,6 +244,7 @@ const WireShape = memo(function WireShape({
           <polyline
             key={`pe-${idx}`}
             data-selected={isSelected}
+            data-lit={lit}
             className="ole-pe-stripe"
             strokeDasharray={PE_STRIPE_DASHARRAY}
             points={seg}

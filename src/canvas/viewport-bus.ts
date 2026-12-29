@@ -1,6 +1,6 @@
 /**
  * Module-level singleton for the active viewport API. `CanvasSvg` registers
- * itself on mount; chrome (e.g. `ViewToolbar`) reads via `getViewportApi()`
+ * itself on mount; chrome (e.g. `Stepper`) reads via `getViewportApi()`
  * and calls imperatively. Pairs with `zoom-bus` (which carries reactive
  * scale notifications) — this one is for command dispatch, not subscription.
  */

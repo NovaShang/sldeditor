@@ -141,7 +141,7 @@ export function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="ole-field flex items-center gap-2">
       {/* Wraps rather than truncates: "Active po…" told the user nothing. */}
       <label title={label} className="w-20 shrink-0 break-words text-[11px] leading-tight text-muted-foreground">
         {label}
@@ -734,7 +734,7 @@ export function PowerRow({
           aria-label={unitLabel}
           value={unit}
           onChange={(e) => setPicked(e.target.value)}
-          className="h-7 w-16 shrink-0 rounded-md border border-border/60 bg-transparent px-1 text-[11px]"
+          className="ole-unit h-7 w-16 shrink-0 rounded-md border border-border/60 bg-transparent px-1 text-[11px]"
         >
           {choices.map((u) => (
             <option key={u} value={u}>

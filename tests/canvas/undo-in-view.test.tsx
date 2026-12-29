@@ -10,6 +10,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { throughGrip } from '../../src/canvas/hit-test';
+import { sheetInView } from '../../src/canvas/sheet-nav';
 import { getViewportApi } from '../../src/canvas/viewport-bus';
 import { RightPanel } from '../../src/components/RightPanel';
 import { ContextMenuHost } from '../../src/components/ContextMenu';
@@ -17,7 +18,9 @@ import { TierContext } from '../../src/hooks/editor-tier';
 import { useLocale } from '../../src/i18n';
 import type { DiagramFile } from '../../src/model';
 import { OneLineEditor } from '../../src/OneLineEditor';
+import { startAdding } from '../../src/components/shell/add-circuit';
 import { useEditorStore } from '../../src/store';
+import { full } from '../lib/full-sheet';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -134,6 +137,38 @@ describe('undo and redo', () => {
     const menu = [...document.querySelectorAll('[role=menuitem]')].map((m) => m.textContent);
     expect(menu.join()).toContain('Cut');
     expect(menu.join()).not.toContain('Select all');
+  });
+});
+
+describe('a circuit that went on on a new sheet', () => {
+  const start = async () => {
+    await act(async () => S().setDiagram(full()));
+    await act(async () => root.render(<OneLineEditor />));
+    await settle();
+    await act(async () => getViewportApi()!.setViewport({ scale: 0.6, tx: 40, ty: 60 }));
+    const was = view();
+    await act(async () => startAdding('B1'));
+    await settle();
+    await act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Continue on a new sheet')!.click());
+    await settle();
+    return was;
+  };
+  it('undone, the view is where it was asked for', async () => {
+    const was = await start();
+    expect(sheetInView()).toBe(2);
+    await act(async () => S().undo());
+    await settle();
+    expect(S().diagram.sheets).toHaveLength(2);
+    expect(view()).toEqual(was);
+    expect(sheetInView()).toBe(0);
+  });
+  it('gone elsewhere since, it stays there', async () => {
+    await start();
+    await act(async () => getViewportApi()!.setViewport({ scale: 0.8, tx: 100, ty: 100 }));
+    const now = view();
+    await act(async () => S().undo());
+    await settle();
+    expect(view()).toEqual(now);
   });
 });
 

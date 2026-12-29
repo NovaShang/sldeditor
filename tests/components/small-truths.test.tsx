@@ -83,7 +83,7 @@ describe('contacts of a relay', () => {
         <PropertyPanel />
       </ContextMenuHost>,
     );
-    expect(el.textContent).toContain('sheet 2/2');
+    expect(el.textContent).toContain('sheet 2');
   });
 });
 

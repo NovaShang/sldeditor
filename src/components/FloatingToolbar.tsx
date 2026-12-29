@@ -1,6 +1,5 @@
 /**
- * The main toolbar, at the bottom in the middle of what the host's side window
- * leaves free: select | the drawing tools | library and notes | tidy | undo.
+ * The main toolbar, at the bottom in the middle of the editor: select | the drawing tools | library and notes | tidy | undo.
  * Every cell is as wide as the next, icon over name, its key in the corner.
  * Tools of a kind share a cell; its caret opens the others and the cell keeps
  * the one used last.
@@ -8,32 +7,52 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { finishDrawingOnPhone } from '../canvas/touch';
+import { useCircuitDraft } from '../store/circuit-draft';
 import { usePhoneShell } from '../hooks/use-phone';
 import { usePanels } from '../hooks/use-panels';
 import { useCoarsePointer } from '../hooks/use-media-query';
 import { shortcut, useT } from '../i18n';
 import { useLibT } from '../i18n/library';
+import { libraryById } from '../element-library';
 import { cn } from '../lib/utils';
 import { isCircuitDiagram } from '../model';
 import { useEditorStore, type ToolId } from '../store';
+import { takeContact } from './contact-actions';
 import { Ti, UpCaret } from './shell/icons';
+import { defaultSpot, startAdding, stopAdding } from './shell/add-circuit';
+import { BackToDrawing } from './nav/BackToDrawing';
+import { useRoom } from './nav/room';
 import { ParamStrip } from './shell/ParamStrip';
 import { MenuItem, ShellMenu } from './shell/ShellMenu';
-import { TidyItems, useNumberWires } from './shell/tidy';
+import { TidyItems } from './shell/tidy';
 import { isNoteTool, NOTE_TOOLS, toolFor, type NoteTool, type ToolDef } from './shell/tools';
 import { SymbolThumb } from './SymbolThumb';
 import { Tooltip } from './ui/tooltip';
 
 /** Widest name a 60 px cell takes, alone and with a caret behind it, px. */
 const NAME_MAX = 57;
-const NAME_MAX_CARET = 43;
-/** The caret and its gap, half the cell less its edge, px. */
+const NAME_MAX_CARET = 45;
+/** The caret with its gap, the cell, and what a name keeps free of its sides,
+ *  px: two names side by side must not read as one. */
 const CARET = 15;
-const HALF = 29;
-/** Kept free beside the bar, both sides together, px. */
-const SIDES = 28;
+const CELL = 60;
+const SIDE = 5;
+const PHONE_CELL = 48;
+/** Kept free on either side of the bar, px. */
+const BESIDE = 8;
 
-type Group = 'select' | 'notes' | 'tidy';
+type Group = 'select' | 'notes' | 'tidy' | 'wire' | 'contact';
+
+/** Contacts the contact cell of a circuit diagram gives. */
+const CONTACTS = [
+  'make-contact',
+  'break-contact',
+  'changeover-contact',
+  'on-delay-make-contact',
+  'on-delay-break-contact',
+  'off-delay-make-contact',
+  'off-delay-break-contact',
+] as const;
 
 export function FloatingToolbar() {
   const t = useT();
@@ -55,11 +74,16 @@ export function FloatingToolbar() {
   const [open, setOpen] = useState<Group | null>(null);
   const [lastNote, setLastNote] = useState<NoteTool>('text');
   if (isNoteTool(active) && active !== lastNote) setLastNote(active);
+  const [lastContact, setLastContact] = useState<string>(CONTACTS[0]);
+  const inHand = held?.id;
+  if (circuit && inHand !== lastContact && (CONTACTS as readonly (string | undefined)[]).includes(inHand)) setLastContact(inHand!);
 
   const dockRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const cornerRef = useRef<HTMLSpanElement>(null);
-  const hidden = table || (phone && covered);
+  // The question what to connect takes its place.
+  const asking = useCircuitDraft((s) => s.spot !== null) && active === 'circuit';
+  const hidden = table || (phone && (covered || asking));
   useBarFit(dockRef, barRef, cornerRef, phone, hidden, [t, circuit, held]);
 
   if (hidden) return null;
@@ -73,6 +97,8 @@ export function FloatingToolbar() {
       return;
     }
     if (phone && coarse && id === 'select') return finishDrawingOnPhone();
+    // A second press puts the question away.
+    if (id === 'circuit') return active === 'circuit' ? stopAdding() : startAdding(defaultSpot());
     setTool(id);
   };
   const cell = (def: ToolDef, more: Partial<CellProps> = {}) => (
@@ -113,11 +139,47 @@ export function FloatingToolbar() {
   const sel = !phone && active === 'pan' ? def('pan') : def('select');
   const holdsNote = isNoteTool(active);
   const note = def(holdsNote ? active : lastNote);
-  const drawing: ToolId[] = circuit ? ['wire', 'busbar'] : phone ? ['circuit', 'wire'] : ['circuit', 'wire', 'busbar'];
+  const drawing: ToolId[] = phone ? ['circuit', 'wire'] : ['circuit', 'wire', 'busbar'];
+  // On a circuit diagram what is placed all the time has a cell of its own.
+  const ownCell = circuit && (inHand === lastContact || inHand === 'relay-coil');
+  const line = active === 'busbar' || active === 'junction' ? def(active) : def('wire');
+  const take = (action: () => void) => () => {
+    setOpen(null);
+    action();
+  };
+  const drop = () => setTool(coarse && phone ? 'pan' : 'select');
+  const circuitCells = () => (
+    <>
+      {cell(line, {
+        ...group('wire', items(['wire', 'busbar', 'junction'])),
+        // A finger has no caret to hit: the cell itself opens the group.
+        ...(phone && { onClick: () => setOpen(open === 'wire' ? null : 'wire') }),
+      })}
+      {cell(CONTACT, {
+        on: ownCell && inHand === lastContact,
+        onClick: phone
+          ? () => setOpen(open === 'contact' ? null : 'contact')
+          : take(() => (ownCell && inHand === lastContact ? drop() : takeContact(lastContact))),
+        ...group(
+          'contact',
+          CONTACTS.map((kind) => (
+            <MenuItem key={kind} on={ownCell && inHand === kind} onClick={take(() => takeContact(kind))}>
+              {libT(`${kind}.name`, libraryById[kind]?.name ?? kind)}
+            </MenuItem>
+          )),
+        ),
+      })}
+      {cell(COIL, {
+        on: ownCell && inHand === 'relay-coil',
+        onClick: take(() => (inHand === 'relay-coil' ? drop() : setTool('place', { placeKind: 'relay-coil' }))),
+      })}
+    </>
+  );
 
   return (
     <div ref={dockRef} className={cn('ole-dock', phone && 'phone')} data-ole-unified-bar={phone ? '' : undefined}>
       <span ref={cornerRef} aria-hidden className="ole-corner" />
+      <BackToDrawing />
       <ParamStrip phone={phone} />
       <div ref={barRef} role="toolbar" data-ole-bottom-chrome="bar" className={cn('ole-glass ole-f ole-tbar', phone && 'phone')}>
         {cell(sel, {
@@ -126,11 +188,11 @@ export function FloatingToolbar() {
           ...(phone ? {} : group('select', items(['select', 'pan']))),
         })}
         <hr />
-        {drawing.map((id) => cell(def(id)))}
+        {circuit ? circuitCells() : drawing.map((id) => cell(def(id)))}
         <hr />
         {cell(def('place'), {
-          on: active === 'place',
-          ...(held && {
+          on: active === 'place' && !ownCell,
+          ...(held && !ownCell && {
             icon: (
               <span className="held">
                 <SymbolThumb entry={held} width={28} height={20} />
@@ -151,7 +213,7 @@ export function FloatingToolbar() {
           ...(phone && { onClick: () => setOpen(open === 'notes' ? null : 'notes') }),
         })}
         <hr />
-        {!phone && (circuit ? <NumberCell /> : cell(TIDY, tidyCell(t, group('tidy', <TidyItems done={() => setOpen(null)} />))))}
+        {!phone && cell(TIDY, tidyCell(t, group('tidy', <TidyItems done={() => setOpen(null)} />)))}
         {!phone && <hr />}
         <End icon="undo" name={t('tool.undo')} keys={shortcut('mod+Z')} use={t('tool.undoHint')} disabled={!canUndo} onClick={undo} />
         <End icon="redo" name={t('tool.redo')} keys={shortcut('mod+shift+Z')} use={t('tool.redoHint')} disabled={!canRedo} onClick={redo} />
@@ -160,6 +222,8 @@ export function FloatingToolbar() {
   );
 }
 
+const CONTACT: ToolDef = { tool: 'place', icon: 'contact', short: 'bar.contact', name: 'tool.contact', key: 'C', use: 'tool.contactHint' };
+const COIL: ToolDef = { tool: 'place', icon: 'coil', short: 'tool.coil', name: 'tool.coil', use: 'tool.coilHint' };
 const TIDY: ToolDef = { tool: 'select', icon: 'tidy', short: 'bar.tidy', name: 'bar.tidy', use: 'layout.hint' };
 
 const tidyCell = (_t: unknown, g: Pick<CellProps, 'open' | 'onCaret' | 'menu'>): Partial<CellProps> => ({
@@ -167,22 +231,6 @@ const tidyCell = (_t: unknown, g: Pick<CellProps, 'open' | 'onCaret' | 'menu'>):
   on: false,
   onClick: g.onCaret!,
 });
-
-function NumberCell() {
-  const t = useT();
-  const { run, disabled } = useNumberWires();
-  return (
-    <Cell
-      icon={<Ti name="number" />}
-      name={t('bar.number')}
-      title={t('circuit.numberWires')}
-      use={t('circuit.numberWiresHint')}
-      on={false}
-      disabled={disabled}
-      onClick={run}
-    />
-  );
-}
 
 interface CellProps {
   icon: ReactNode;
@@ -275,8 +323,9 @@ function End({ icon, name, keys, use, disabled, onClick }: { icon: string; name:
 
 /**
  * Icons only once the names do not fit, a name in its cell or the bar in its
- * room; and out of the way of what the host keeps in the bottom corner
- * (`--ole-start-corner`): the bar moves aside for it, or where it cannot, the
+ * room; and out of the way of a host's side window and of what it keeps in the
+ * bottom corner (`--ole-start-corner`): the bar moves aside, or where it cannot
+ * for the corner, the
  * dock says so (`data-ole-corner-raised`) and the host lifts its own.
  */
 function useBarFit(
@@ -287,12 +336,14 @@ function useBarFit(
   hidden: boolean,
   deps: unknown[],
 ): void {
+  const { width, start, end } = useRoom();
   useLayoutEffect(() => {
     const dock = dockRef.current;
     const bar = barRef.current;
     if (!dock || !bar) return;
     const fit = () => {
-      bar.classList.remove('ico');
+      bar.classList.remove('ico', 'rows');
+      bar.style.maxWidth = '';
       let long = false;
       for (const cell of bar.querySelectorAll<HTMLElement>('.ole-tc')) {
         const nm = cell.querySelector<HTMLElement>('.nm');
@@ -303,19 +354,36 @@ function useBarFit(
         if (full > max && nm.dataset.held === undefined) long = true;
         const w = Math.min(full, max);
         // Behind a longer name there is no room for the caret: both move over.
-        const shift = caret ? Math.max(0, w / 2 + CARET - HALF) : 0;
+        const room = w + (caret ? CARET : 0);
+        const wide = phone ? Math.max(PHONE_CELL, w + SIDE) : Math.max(CELL, room + 2 * SIDE);
+        const shift = caret ? Math.max(0, w / 2 + CARET - (wide / 2 - SIDE)) : 0;
+        cell.style.setProperty('--cell', `${wide}px`);
         cell.style.setProperty('--nm', `${w}px`);
         cell.style.setProperty('--nm-max', `${max}px`);
         cell.style.setProperty('--nm-shift', `${shift}px`);
       }
-      const room = dock.clientWidth;
-      if (!phone && (long || bar.offsetWidth > room - SIDES)) bar.classList.add('ico');
+      const { width, start, end } = useRoom.getState();
+      const room = width ? width - start - end : dock.clientWidth;
+      // No room for it: close together rather than out of the screen.
+      if (phone && bar.offsetWidth > room - 2 * SIDE) {
+        for (const cell of bar.querySelectorAll<HTMLElement>('.ole-tc')) cell.style.removeProperty('--cell');
+        if (start > 0 && bar.offsetWidth > room - 2 * BESIDE) bar.classList.add('ico');
+        if (start > 0 && bar.offsetWidth > room - 2 * BESIDE) {
+          bar.classList.add('rows');
+          bar.style.maxWidth = `${room - 2 * BESIDE}px`;
+        }
+      }
+      if (!phone && (long || bar.offsetWidth > room - 2 * BESIDE)) bar.classList.add('ico');
       const corner = cornerRef.current?.offsetWidth ?? 0;
       const w = bar.offsetWidth;
-      const inTheWay = !phone && corner > 0 && (room - w) / 2 < corner;
-      const aside = inTheWay && room - corner - 14 >= w;
-      dock.style.setProperty('--aside', aside ? `${corner - 14}px` : '0px');
-      dock.toggleAttribute('data-ole-corner-raised', inTheWay && !aside);
+      // In the middle, unless what the host has at the start reaches that far:
+      // then as far as it takes to stay clear of it.
+      const all = width || dock.clientWidth;
+      const clear = (at: number) => Math.max(0, 2 * (at + BESIDE) + w - all);
+      const aside = !phone && corner > 0 && clear(start + corner) > 0 && all - end - corner - start - 2 * BESIDE >= w;
+      const raised = !phone && corner > 0 && clear(start + corner) > 0 && !aside;
+      dock.parentElement?.style.setProperty('--ole-aside', `${phone && start === 0 ? 0 : clear(start + (aside ? corner : 0))}px`);
+      dock.toggleAttribute('data-ole-corner-raised', raised);
     };
     fit();
     // Fonts come late and change every width.
@@ -326,5 +394,5 @@ function useBarFit(
     if (cornerRef.current) sizes.observe(cornerRef.current);
     return () => sizes.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phone, hidden, ...deps]);
+  }, [phone, hidden, width, start, end, ...deps]);
 }

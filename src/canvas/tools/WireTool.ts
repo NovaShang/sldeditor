@@ -10,6 +10,9 @@
  * a junction and wires to it. The whole gesture commits in one `connectWire`
  * dispatch = one undo entry. Releasing on the same landing point cancels.
  *
+ * On a circuit diagram a release in empty space asks what goes there
+ * (`../pull-part`); the wire alone is one of the answers.
+ *
  * The press→release resolution lives in `../wire-drag` and is shared with the
  * SelectTool's drag-a-wire-from-a-selected-terminal gesture.
  *
@@ -30,6 +33,7 @@ import {
   sameLanding,
   type DragTarget,
 } from '../wire-drag';
+import { askForPart } from '../pull-part';
 import { publishWireTarget } from '../wire-target-bus';
 import type { Tool } from './types';
 
@@ -106,6 +110,7 @@ export const WireTool: Tool = {
       create: !from.ref,
     };
     if (sameLanding(fromTarget, to)) return;
+    if (askForPart(from, to, e)) return;
     store.connectWire(from.spec, to.spec);
   },
 

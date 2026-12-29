@@ -12,6 +12,7 @@ import { pinName } from '../i18n/pin-names';
 import { nameLines } from '../lib/element-labels';
 import type { Orientation, TerminalRef } from '../model';
 import { useEditorStore } from '../store';
+import { showOwn } from '../store/own-card';
 
 const SIDE = { n: 'pin.top', s: 'pin.bottom', w: 'pin.left', e: 'pin.right' } as const satisfies Record<Orientation, string>;
 
@@ -65,7 +66,7 @@ export function WireEndRow({ end, pins }: { end: WireEndText; pins?: string }) {
         className="flex min-h-7 w-full items-center gap-2 rounded-md px-1.5 py-1 text-start pointer-coarse:min-h-11 hover:bg-accent"
         title={t('props.showEnd', { label: end.name })}
         onClick={() => {
-          useEditorStore.getState().setSelection([end.id]);
+          showOwn(end.id);
           revealSoon([end.id], { flash: true });
         }}
       >

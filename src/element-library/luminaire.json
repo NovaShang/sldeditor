@@ -32,6 +32,16 @@
       "type": "number",
       "unit": "kW",
       "showOnCanvas": true
+    },
+    {
+      "name": "demand",
+      "label": "需要系数",
+      "type": "number",
+      "showOnCanvas": "listed",
+      "format": "Kd={}",
+      "ansi": {
+        "format": "DF={}"
+      }
     }
   ],
   "source": {

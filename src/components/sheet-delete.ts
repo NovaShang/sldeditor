@@ -5,6 +5,7 @@
  */
 
 import { sheetContentIds } from '../canvas/sheet-hit';
+import { goToSheet, sheetInView } from '../canvas/sheet-nav';
 import { t } from '../i18n';
 import { useEditorStore } from '../store';
 import type { ContextMenuEntry } from './ContextMenu';
@@ -18,15 +19,23 @@ export function setSheetDeletePrompt(fn: Ask | null): void {
   ask = fn;
 }
 
+/** Where the view was on that sheet, it goes on to the one that is marked now. */
+function remove(id: string, contents?: 'delete'): void {
+  const st = useEditorStore.getState();
+  const here = st.diagram.sheets?.[sheetInView()]?.id === id;
+  st.removeSheet(id, contents);
+  if (here) goToSheet(sheetInView());
+}
+
 /** Delete the sheet, asking first when something is drawn on it. `at` is a
  *  client point next to what was pressed; default: the middle of the sheet. */
 export function requestSheetDelete(id: string, at?: { x: number; y: number }): void {
-  const { diagram, internal, removeSheet } = useEditorStore.getState();
+  const { diagram, internal } = useEditorStore.getState();
   const sheet = diagram.sheets?.find((s) => s.id === id);
   if (!sheet) return;
   const on = sheetContentIds(diagram, internal, sheet);
   if (!ask || on.elements.length + on.annotations.length === 0) {
-    removeSheet(id);
+    remove(id);
     return;
   }
   const p = at ?? sheetMiddle(id);
@@ -36,12 +45,12 @@ export function requestSheetDelete(id: string, at?: { x: number; y: number }): v
       label: t('sheet.deleteKeep'),
       // Pages are what an export prints, so off every page means left out.
       hint: diagram.sheets!.length > 1 ? t('sheet.deleteKeepHint') : undefined,
-      onSelect: () => useEditorStore.getState().removeSheet(id),
+      onSelect: () => remove(id),
     },
     {
       label: t('sheet.deleteAll'),
       destructive: true,
-      onSelect: () => useEditorStore.getState().removeSheet(id, 'delete'),
+      onSelect: () => remove(id, 'delete'),
     },
   ]);
 }

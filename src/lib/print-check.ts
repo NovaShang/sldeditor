@@ -25,7 +25,14 @@ import {
   MM_PER_UNIT,
   PRINT_TEXT_MIN_MM,
   printedMm,
+  sheetContentArea,
+  sheetMarginMm,
+  sheetPrimitives,
   sheetRect,
+  UNITS_PER_MM,
+  clampSheetScale,
+  TITLE_BLOCK_FIELDS,
+  type SheetFieldLabels,
   type DiagramFile,
   type PaperId,
   type Sheet,
@@ -34,12 +41,14 @@ import {
 } from '../model';
 import { annotationBBox } from './annotation-geom';
 import { busNameBox, pinLabelFontSize, placeBusNames, placePinLabels } from './circuit-marks';
+import { placeContactIndex } from './contact-index';
 import {
   elementLabelBoxes,
   LABEL_FONT_SIZE_MAX,
   labelBlockWidth,
   resolveLabelFontSize,
 } from './element-labels';
+import { isContinuation } from './kind-families';
 import { placeWireTexts, wireTextBox } from './wire-labels';
 
 /** Bounds of what a sheet holds (inside or overlapping it), for fitting;
@@ -132,6 +141,7 @@ export function sheetInkBox(
       const b = { minX: x0, minY: p.y - pinFs, maxX: x0 + w, maxY: p.y };
       if (overlaps(b)) add(b);
     }
+    for (const b of placeContactIndex(internal, fs).boxes) if (overlaps(b)) add(b);
     for (const n of placeBusNames(internal, fs)) {
       const { x0, x1, y0, y1 } = busNameBox(n, fs);
       const b = { minX: x0, minY: y0, maxX: x1, maxY: y1 };
@@ -175,6 +185,128 @@ export function planSheetFit(
     labelFontSize = next;
   }
   return fit && { ...fit, ...(labelFontSize !== undefined ? { labelFontSize } : {}) };
+}
+
+// ── what does not fit ────────────────────────────────────────────────────
+
+/**
+ * Slack (world units) before something counts as outside the content area.
+ * `fitSheet` rounds the frame's position to whole units, so a drawing it has
+ * just fitted can sit half a unit past the edge — the warning must not
+ * survive the button that is meant to clear it.
+ */
+const OVERFLOW_TOLERANCE = 1;
+
+/** Everything with a place of its own: devices, buses, junctions, annotations. */
+function* placedBoxes(d: DiagramFile, internal: InternalModel): Generator<[string, WorldBox]> {
+  for (const id of [...internal.elements.keys(), ...internal.buses.keys(), ...internal.junctions.keys()]) {
+    const b = targetBox(internal, id);
+    if (b) yield [id, b];
+  }
+  for (const a of d.annotations ?? []) yield [a.id, annotationBBox(a)];
+}
+
+/**
+ * Ids of the devices, buses, junctions and annotations that touch this sheet
+ * but are not wholly inside its content area (inside the inner border, above
+ * the title-block band) — what would print cut off or under the title block.
+ *
+ * "Touch" = the box overlaps the sheet's outer border, the same test
+ * `fitSheet` uses to decide what to fit, so pressing it clears this list.
+ * Things entirely outside the sheet belong to another sheet, or to none.
+ */
+export function sheetOverflowIds(d: DiagramFile, internal: InternalModel, sheet: Sheet): string[] {
+  const r = sheetRect(sheet);
+  const a = sheetContentArea(sheet);
+  const out: string[] = [];
+  for (const [id, b] of placedBoxes(d, internal)) {
+    if (!touches(b, r)) continue;
+    const within =
+      b.minX >= a.x - OVERFLOW_TOLERANCE &&
+      b.minY >= a.y - OVERFLOW_TOLERANCE &&
+      b.maxX <= a.x + a.w + OVERFLOW_TOLERANCE &&
+      b.maxY <= a.y + a.h + OVERFLOW_TOLERANCE;
+    if (!within) out.push(id);
+  }
+  return out;
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+const touches = (b: WorldBox, r: Rect) => b.maxX >= r.x && b.minX <= r.x + r.w && b.maxY >= r.y && b.minY <= r.y + r.h;
+
+/** Where the names of the devices are printed; the same for every sheet. */
+export const printedLabels = (d: DiagramFile, internal: InternalModel) =>
+  elementLabelBoxes(internal, { labelMode: d.meta?.labelMode, labelFontSize: d.meta?.labelFontSize, sheets: d.sheets });
+
+const NO_LABELS = Object.fromEntries(TITLE_BLOCK_FIELDS.map((f) => [f, ''])) as unknown as SheetFieldLabels;
+
+/**
+ * What comes out wrong on this sheet's paper: across the frame line, or behind
+ * the title block. Beside the title block there is room, which the band
+ * `sheetOverflowIds` keeps free does not count. An arrow to another sheet may
+ * stand on the frame line, but not over the edge of the paper.
+ */
+export function outsideFrame(d: DiagramFile, internal: InternalModel, sheet: Sheet, labels = printedLabels(d, internal)): string[] {
+  const { out, onTitle } = frameTrouble(d, internal, sheet, labels);
+  return [...out, ...onTitle];
+}
+
+/** The same, told apart: over the frame line, and inside it but behind the
+ *  title block. */
+export function frameTrouble(d: DiagramFile, internal: InternalModel, sheet: Sheet, labels = printedLabels(d, internal)): { out: string[]; onTitle: string[] } {
+  const r = sheetRect(sheet);
+  const k = UNITS_PER_MM * clampSheetScale(sheet.scale);
+  const m = sheetMarginMm(sheet.paper) * k;
+  const title = sheetPrimitives(sheet, d.meta?.titleBlock, NO_LABELS, '').titleBlock;
+  // Extents of text are estimated, and a symbol has some air in its box.
+  const slack = 1.5 * k;
+  const out: string[] = [];
+  const onTitle: string[] = [];
+  for (const [id, own] of placedBoxes(d, internal)) {
+    if (!touches(own, r)) continue;
+    const l = labels.get(id);
+    const b = l ? { minX: Math.min(own.minX, l.x1), minY: Math.min(own.minY, l.y1), maxX: Math.max(own.maxX, l.x2), maxY: Math.max(own.maxY, l.y2) } : own;
+    const inset = isContinuation(internal.elements.get(id)?.element.kind ?? '') ? 0 : m;
+    const inside =
+      b.minX >= r.x + inset - slack && b.minY >= r.y + inset - slack && b.maxX <= r.x + r.w - inset + slack && b.maxY <= r.y + r.h - inset + slack;
+    const under = title.w > 0 && b.maxX > title.x + slack && b.minX < title.x + title.w && b.maxY > title.y + slack && b.minY < title.y + title.h;
+    if (!inside) out.push(id);
+    else if (under) onTitle.push(id);
+  }
+  return { out, onTitle };
+}
+
+/** Devices and busbars that stand on no sheet of a drawing that has sheets:
+ *  they are in no PDF of it. */
+export function offSheetIds(d: DiagramFile, internal: InternalModel): string[] {
+  const sheets = (d.sheets ?? []).map(sheetRect);
+  if (!sheets.length) return [];
+  return [...internal.elements.keys(), ...internal.buses.keys()].filter((id) => {
+    const b = targetBox(internal, id);
+    return !!b && !sheets.some((r) => touches(b, r));
+  });
+}
+
+/** Devices whose printed names stand on each other so that neither is read.
+ *  Extents are estimated, so only what overlaps by a good part of a letter
+ *  both ways. */
+export function overlappingLabels(d: DiagramFile, internal: InternalModel): [string, string][] {
+  const fs = resolveLabelFontSize(d.meta?.labelFontSize);
+  const boxes = [...elementLabelBoxes(internal, { labelMode: d.meta?.labelMode, labelFontSize: fs, sheets: d.sheets })].sort((a, b) => a[1].x1 - b[1].x1);
+  const out: [string, string][] = [];
+  for (let i = 0; i < boxes.length; i++) {
+    const [id, a] = boxes[i];
+    for (let j = i + 1; j < boxes.length && boxes[j][1].x1 < a.x2 - fs; j++) {
+      const b = boxes[j][1];
+      if (Math.min(a.x2, b.x2) - b.x1 > fs && Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) > fs * 0.45) out.push([id, boxes[j][0]]);
+    }
+  }
+  return out;
 }
 
 // ── collisions ───────────────────────────────────────────────────────────
@@ -246,8 +378,12 @@ export function checkPrint(
   mmPerUnit: number,
   sheet: Sheet | null = null,
 ): PrintCheck {
-  const font = resolveLabelFontSize(d.meta?.labelFontSize);
-  const labelMm = font * mmPerUnit;
+  return { ...labelHeight(d, internal, mmPerUnit, sheet), overlaps: addedCollisions(d, internal, resolveLabelFontSize(d.meta?.labelFontSize), sheet) };
+}
+
+/** The first half of `checkPrint`, which costs next to nothing. */
+export function labelHeight(d: DiagramFile, internal: InternalModel, mmPerUnit: number, sheet: Sheet | null = null): Omit<PrintCheck, 'overlaps'> {
+  const labelMm = resolveLabelFontSize(d.meta?.labelFontSize) * mmPerUnit;
   // An empty sheet has nothing on it that could be too small.
   const r = sheet ? sheetRect(sheet) : null;
   const labelled =
@@ -256,11 +392,7 @@ export function checkPrint(
       const b = targetBox(internal, id);
       return !r || (!!b && b.maxX >= r.x && b.minX <= r.x + r.w && b.maxY >= r.y && b.minY <= r.y + r.h);
     });
-  return {
-    labelMm,
-    small: labelled && labelMm < PRINT_TEXT_MIN_MM - 1e-9,
-    overlaps: addedCollisions(d, internal, font, sheet),
-  };
+  return { labelMm, small: labelled && labelMm < PRINT_TEXT_MIN_MM - 1e-9 };
 }
 
 function addedCollisions(d: DiagramFile, internal: InternalModel, font: number, scope: Sheet | null): [string, string][] {

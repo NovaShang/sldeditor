@@ -30,12 +30,12 @@ import { addContactItems } from '../components/contact-actions';
 import type { ContextMenuEntry, ContextMenuItem } from '../components/ContextMenu';
 import { openChangeKind, openQuickInsert } from '../components/quick-insert-state';
 import { requestSheetDelete } from '../components/sheet-delete';
-import { usePanels } from '../hooks/use-panels';
+import { openSettings } from '../components/settings/open';
 import { shortcut, type LocaleKey } from '../i18n';
 import { hasContent } from '../model';
 import { arrangeable, useEditorStore, wiresOfNode } from '../store';
 import { DELETE_CLOSES_WIRE, healSeries } from '../store/series';
-import { cutSelected, deleteSelected } from './delete-selection';
+import { cutSelected, deleteSelected, deleteSelectedWire } from './delete-selection';
 import { duplicateHere } from './duplicate';
 import { fillsWindow } from './fills-window';
 import { fitToContent } from './fit-to-content';
@@ -96,7 +96,7 @@ export function menuItems(t: T, { x, y, target, empty, open }: MenuPlace): Conte
         s.past.length > 0 && { label: t('menu.undo'), shortcut: shortcut('mod+Z'), icon: Undo2, onSelect: () => store().undo() },
         s.future.length > 0 && { label: t('menu.redo'), shortcut: shortcut('mod+shift+Z'), icon: Redo2, onSelect: () => store().redo() },
       ],
-      [{ label: t('view.settings'), icon: SlidersHorizontal, onSelect: () => usePanels.getState().setSettingsOpen(true) }],
+      [{ label: t('view.settings'), icon: SlidersHorizontal, onSelect: () => openSettings() }],
     ]);
   }
 
@@ -122,7 +122,7 @@ export function menuItems(t: T, { x, y, target, empty, open }: MenuPlace): Conte
             destructive: true,
             onSelect: () => {
               store().setSelectedWire(wireId);
-              store().deleteSelectedWire();
+              deleteSelectedWire();
             },
           },
           joined > 1 && {

@@ -302,6 +302,25 @@ describe('load roll-up', () => {
     expect(codes(withTx(1, [1.35]), 'warning')).toEqual(['overload:T1']); // 150%
   });
 
+  it('transformers one above the other are not parallel, with a PV array on the lowest board either', () => {
+    const d = withTx(1, [0.27]);
+    d.elements.push(
+      { id: 'T9', kind: 'transformer-2w', params: { S: 0.1 } },
+      { id: 'L9', kind: 'load', params: { P: 0.045 } },
+      { id: 'PV', kind: 'pv' },
+    );
+    d.buses!.push({ id: 'LV2' });
+    d.wires!.push(
+      { id: 'a9', ends: ['LV', 'T9.t1'] }, { id: 'b9', ends: ['T9.t2', 'LV2'] },
+      { id: 'c9', ends: ['LV2', 'L9.t_top'] }, { id: 'p9', ends: ['PV.t_bottom', 'LV2'] },
+    );
+    const of = (id: string) => run(d).loads.find((l) => l.targetId === id)!;
+    expect(of('T1')).not.toHaveProperty('parallelWith');
+    expect(of('T9')).not.toHaveProperty('parallelWith');
+    expect(of('T1').knownKVA).toBeCloseTo(350);
+    expect(of('T9').loadingPct).toBeCloseTo(50);
+  });
+
   it('shares a board between parallel transformers by rating', () => {
     const d = withTx(1, [0.27, 0.27, 0.36]); // 900 kW → 1000 kVA
     d.elements.push({ id: 'T2', kind: 'transformer-2w', params: { S: 0.5 } });
@@ -436,5 +455,27 @@ describe('DC device on an AC side', () => {
 describe('formatLoad', () => {
   it('keeps the half kilowatt of a small load', () => {
     expect([5.5, 0.25, 9.96, 12.4, 0].map(formatLoad)).toEqual(['5.5', '0.3', '10', '12', '0']);
+  });
+});
+
+describe('a board fed from another sheet', () => {
+  const board = (fedFrom?: string): DiagramFile => ({
+    version: '1',
+    elements: [
+      { id: 'G', kind: 'grid-source' },
+      { id: 'F1', kind: 'breaker' },
+      { id: 'P1', kind: 'panelboard' },
+      { id: 'Q2', kind: 'breaker', ...(fedFrom ? { fedFrom } : {}) },
+      { id: 'F2', kind: 'breaker' },
+      { id: 'L2', kind: 'load' },
+    ],
+    buses: [{ id: 'B1' }, { id: 'B2' }],
+    wires: [['G.t_bottom', 'B1'], ['B1', 'F1.t1'], ['F1.t2', 'P1.t_in'], ['Q2.t2', 'B2'], ['B2', 'F2.t1'], ['F2.t2', 'L2.t_top']].map((ends, i) => ({ id: `w${i}`, ends: ends as [string, string] })),
+  });
+  it('is supplied once it is linked, and its open top is no loose end', () => {
+    expect(codes(board()).join()).toMatch(/unsupplied:|supply-disconnected:/);
+    const linked = codes(board('F1')).join();
+    expect(linked).not.toMatch(/unsupplied|supply-disconnected|feeder-end|open-side/);
+    expect(codes(board('gone')).join()).toMatch(/unsupplied:|supply-disconnected:/);
   });
 });

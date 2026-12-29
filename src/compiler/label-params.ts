@@ -12,6 +12,7 @@ import type { Bus, DiagramFile, Element, LibraryEntry, LibraryParamField, Wire }
 import { wireParams } from '../model/wire-params';
 import { withSizeUnit } from '../model/wire-params';
 import { givenParam, isParamPrinted, isPrintedAnew, unlistedParams, type ParamHost } from '../lib/param-labels';
+import { autoParamsOf } from '../lib/auto-params';
 import { libraryById } from '../element-library';
 
 type Host = ParamHost & { id: string; kind?: string };
@@ -80,7 +81,10 @@ export function settleLabelParams(before: DiagramFile, after: DiagramFile): Diag
       const text = size === undefined ? undefined : withSizeUnit(String(size), std);
       return text === undefined || text === size ? w : { ...w, params: { ...w.params, size: text } };
     };
-    if (prev === o || o.labelParams !== prev?.labelParams) return withUnit(o);
+    // A cable the editor sizes, drawn without text like those beside it, stays
+    // so when it is sized again.
+    const quiet = !!prev && o.kind === undefined && prev.labelParams?.length === 0 && autoParamsOf(prev as Wire).length > 0;
+    if (prev === o || quiet || o.labelParams !== prev?.labelParams) return withUnit(o);
     const listed = o.labelParams ?? [];
     const add = unlistedParams(fields, o).filter((f) => {
       if (!prev || givenParam(prev.params, f.name) !== o.params![f.name]) return true;

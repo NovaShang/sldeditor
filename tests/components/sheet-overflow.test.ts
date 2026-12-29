@@ -30,7 +30,7 @@ vi.hoisted(() => {
 });
 
 import { compile } from '../../src/compiler';
-import { sheetOverflowIds } from '../../src/components/SheetInspector';
+import { sheetOverflowIds } from '../../src/lib/print-check';
 import type { DiagramFile, Sheet } from '../../src/model';
 import { useEditorStore } from '../../src/store';
 

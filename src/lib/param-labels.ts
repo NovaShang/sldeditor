@@ -94,10 +94,13 @@ export function printedParams(fields: readonly LibraryParamField[], host: ParamH
     // Printed with the value it goes in front of: "C16", the way the device
     // itself is marked, rather than "16A" and a loose "C".
     if (p.prefixes && givenParam(params, p.prefixes) !== undefined) continue;
+    const ahead = p.follows && fields.find((q) => q.name === p.follows);
+    if (ahead && isParamPrinted(ahead, host) && givenParam(params, ahead.name) !== undefined) continue;
+    const behind = fields.filter((q) => q.follows === p.name && isParamPrinted(q, host)).flatMap((q) => givenParam(params, q.name) ?? []);
     const front = fields.find((q) => q.prefixes === p.name && q.showOnCanvas);
     const prefix = front && givenParam(params, front.name);
     const text = prefix !== undefined ? `${prefix}${v}` : paramText(p, v, p.showOnCanvas === true && !host.labelParams?.includes(p.name));
-    lines.push({ name: p.name, text });
+    lines.push({ name: p.name, text: [text, ...behind].join(' ') });
   }
   return lines;
 }

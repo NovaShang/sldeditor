@@ -11,7 +11,7 @@
 
 import type { InternalModel } from '../compiler/internal-model';
 import { UnionFind } from '../compiler/union-find';
-import { isEarthName } from '../health/check';
+import { isEarthName } from '../health/graph';
 import { LOAD_KINDS, OFF_SUPPLY_CATEGORIES, OFF_SUPPLY_KINDS, ORIGIN_KINDS, SERIES_PINS } from '../health/roles';
 import type { DiagramFile, TerminalRef, Wire, WireEnd } from '../model';
 import { isCircuitDiagram } from '../model/diagram-type';
@@ -81,6 +81,10 @@ interface Piece {
   wires: Wire[];
   taps: Map<string, { pos: number; id: string }[]>;
 }
+
+/** Two sections drawn as one busbar. */
+export const sameName = (m: InternalModel, a: string, b: string): boolean =>
+  (m.buses.get(a)?.bus.name ?? '').trim() === (m.buses.get(b)?.bus.name ?? '').trim();
 
 /** The pieces, and the buses joined by a bare wire. */
 function piecesOf(d: DiagramFile, m: InternalModel): { pieces: Piece[]; joined: [string, string][]; near: UnionFind<string> } {
@@ -178,6 +182,14 @@ function piecesOf(d: DiagramFile, m: InternalModel): { pieces: Piece[]; joined: 
     const piece = pieceAt(at(point(to)));
     piece.taps.set(bus, [...(piece.taps.get(bus) ?? []), { pos: tapOf(m, wire, bus), id: endOwner(to) }]);
   }
+  // A busbar that goes on on another sheet: arrows and nothing else between two
+  // of one name. Not a circuit of the first.
+  for (const [root, p] of pieces) {
+    const [a, b, ...more] = p.taps.keys();
+    if (!b || more.length || ![...p.ids].every((id) => isContinuation(kindOf(m, id))) || !sameName(m, a, b)) continue;
+    joined.push([a, b]);
+    pieces.delete(root);
+  }
   // What is reached over an earth wire is here as well.
   for (const [a, b] of loose) if (at(a) === at(b)) near.union(a, b);
   return { pieces: [...pieces.values()], joined, near };
@@ -199,27 +211,39 @@ function inOrder(piece: Piece, from: readonly string[]): string[] {
 }
 
 /** Two bars on one line with nothing but switchgear between them: sections of
- *  one board. A sub-board is drawn lower, or behind a transformer. */
-function isCoupler(m: InternalModel, piece: Piece, a: string, b: string): boolean {
+ *  one board. A sub-board is drawn lower, behind a transformer, or on another
+ *  sheet, where its height says nothing. */
+export function isCoupler(m: InternalModel, ids: Iterable<string>, a: string, b: string): boolean {
   const [p, q] = [m.buses.get(a)!.geometry, m.buses.get(b)!.geometry];
   const c = p.axis === 'x' ? 1 : 0;
   return (
     p.axis === q.axis &&
     Math.abs(p.at[c] - q.at[c]) <= 20 &&
-    ![...piece.ids].some((id) => isConsumer(m, id) || categoryOf(m, id) === 'transformer')
+    ![...ids].some((id) => isConsumer(m, id) || categoryOf(m, id) === 'transformer' || isContinuation(kindOf(m, id)))
   );
 }
 
 /** Supplies in the order they count: a generator or a PV system on a sub-board
  *  does not make that the main one. */
 const SUPPLIES: ((kind: string) => boolean)[] = [
-  (k) => k === 'grid-source',
+  (k) => k === 'grid-source' || k === 'supply-3ph',
   (k) => ORIGIN_KINDS.has(k) && k !== 'battery',
   (k) => k === 'battery',
 ];
 
-/** Every circuit of every busbar, by bus, in the order they leave it. */
-export function branchesOf(d: DiagramFile, m: InternalModel): Map<string, Branch[]> {
+const known = new WeakMap<DiagramFile, { m: InternalModel; all: ReadonlyMap<string, Branch[]> }>();
+
+/** Every circuit of every busbar, by bus, in the order they leave it. Worked
+ *  out once for a drawing: cards, marks and checks all ask. */
+export function branchesOf(d: DiagramFile, m: InternalModel): ReadonlyMap<string, Branch[]> {
+  const was = known.get(d);
+  if (was?.m === m) return was.all;
+  const all = findBranches(d, m);
+  known.set(d, { m, all });
+  return all;
+}
+
+function findBranches(d: DiagramFile, m: InternalModel): Map<string, Branch[]> {
   const out = new Map<string, Branch[]>();
   // The rails of a circuit diagram are single conductors, not busbars.
   if (isCircuitDiagram(d)) return out;
@@ -253,7 +277,7 @@ export function branchesOf(d: DiagramFile, m: InternalModel): Map<string, Branch
       for (const [x, y] of joined) if (x === b || y === b) reach(x === b ? y : x, true);
       const on = pieces.filter((p) => p.taps.has(b));
       for (const same of [true, false]) {
-        for (const p of on) for (const to of p.taps.keys()) if (isCoupler(m, p, b, to) === same) reach(to, same);
+        for (const p of on) for (const to of p.taps.keys()) if (isCoupler(m, p.ids, b, to) === same) reach(to, same);
       }
     }
   };

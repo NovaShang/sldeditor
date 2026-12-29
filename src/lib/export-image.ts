@@ -55,6 +55,7 @@ import {
   PE_STRIPE_DASHARRAY,
   busStrokeWidth,
 } from './circuit-marks';
+import { placeContactIndex } from './contact-index';
 import { sheetRect, type Sheet, type TitleBlockShared } from '../model/sheet';
 import { exportSheetPrimitives, type ExportRegion } from './export-sheets';
 import {
@@ -296,6 +297,20 @@ export function buildExportSvg(
       for (const p of pins) {
         out.push(
           `    <text x="${p.x}" y="${p.y}" text-anchor="${p.anchor}">${escapeXml(p.text)}</text>`,
+        );
+      }
+      out.push('  </g>');
+    }
+    // Path numbers and the contact index (`meta.contactIndex`).
+    const index = placeContactIndex(model, labelFs);
+    if (index.texts.length > 0) {
+      out.push(`  <g stroke="black" stroke-width="0.5">`);
+      for (const l of index.lines) out.push(`    <line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}"/>`);
+      out.push('  </g>');
+      out.push(`  <g fill="black" font-family="ui-sans-serif, system-ui, sans-serif" font-size="${index.fontSize}">`);
+      for (const n of index.texts) {
+        out.push(
+          `    <text x="${n.x}" y="${n.y}" text-anchor="${n.anchor}"${n.strong ? ' font-weight="600"' : ''}>${escapeXml(n.text)}</text>`,
         );
       }
       out.push('  </g>');
@@ -730,6 +745,10 @@ export function computeContentBbox(model: InternalModel, opts: ExportOptions): B
       update(x0, p.y - pinFs);
       update(x0 + w, p.y);
     }
+    for (const b of placeContactIndex(model, labelFs).boxes) {
+      update(b.minX, b.minY);
+      update(b.maxX, b.maxY);
+    }
     // Busbar and rail names.
     for (const n of placeBusNames(model, labelFs, labelMode)) {
       const b = busNameBox(n, labelFs);
@@ -796,35 +815,79 @@ export async function downloadSvg(
   );
 }
 
+/** What browsers take as one picture: the longest side and all pixels. Chrome
+ *  and Firefox, Safari on a computer, an older phone. */
+const PICTURE_LIMITS: readonly (readonly [side: number, pixels: number])[] = [
+  [32767, 200e6],
+  [16384, 67e6],
+  [8192, 16.7e6],
+];
+
+/** Pixels per unit within a limit, never more than asked for. */
+export const pngScale = (w: number, h: number, wanted: number, [side, pixels]: readonly [number, number]): number =>
+  Math.min(wanted, side / w, side / h, Math.sqrt(pixels / (w * h)));
+
+/**
+ * Saves the drawing as a PNG. `scale` is in pixels per unit, 2 by default. A
+ * drawing too large for one picture at that size comes out smaller: `scale`
+ * in the answer is what it got, `smaller` whether that is less than asked for.
+ * Fails with an error named `PictureTooLarge` when the browser makes no
+ * picture of it at any size. `onSave` is called when the picture is made; if it
+ * throws, nothing is saved.
+ */
 export async function downloadPng(
   model: InternalModel,
   filename = 'diagram.png',
-  opts?: ExportOptions & { scale?: number },
-): Promise<void> {
+  opts?: ExportOptions & { scale?: number; onSave?: () => void },
+): Promise<{ scale: number; smaller: boolean }> {
   const xml = buildExportSvg(model, opts);
-  const scale = opts?.scale ?? 2;
+  const wanted = opts?.scale ?? 2;
 
   const url = URL.createObjectURL(
     new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }),
   );
   try {
     const img = await loadImage(url);
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
+    let last = 0;
+    for (const limit of PICTURE_LIMITS) {
+      const scale = pngScale(img.naturalWidth, img.naturalHeight, wanted, limit);
+      if (scale === last) continue;
+      last = scale;
+      const blob = await pictureOf(img, scale, opts?.background);
+      if (!blob) continue;
+      opts?.onSave?.();
+      await saveFile(blob, filename, 'image/png');
+      return { scale, smaller: scale < wanted };
+    }
+    throw Object.assign(new Error('The drawing is too large for one picture.'), { name: 'PictureTooLarge' });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Null when it is more than this browser can draw. */
+async function pictureOf(img: HTMLImageElement, scale: number, background: string | undefined): Promise<Blob | null> {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  try {
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('canvas 2d context unavailable');
-    if (opts?.background && opts.background !== 'transparent') {
-      ctx.fillStyle = opts.background;
+    if (!ctx) return null;
+    // Safari gives an empty picture instead of an error.
+    ctx.fillRect(canvas.width - 1, canvas.height - 1, 1, 1);
+    if (!ctx.getImageData(canvas.width - 1, canvas.height - 1, 1, 1).data[3]) return null;
+    ctx.clearRect(canvas.width - 1, canvas.height - 1, 1, 1);
+    if (background && background !== 'transparent') {
+      ctx.fillStyle = background;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob: Blob = await new Promise((resolve, reject) => {
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png');
-    });
-    await saveFile(blob, filename, 'image/png');
+    return await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  } catch {
+    return null;
   } finally {
-    URL.revokeObjectURL(url);
+    // A phone has little room for such pictures: let go of it at once.
+    canvas.width = canvas.height = 0;
   }
 }
 

@@ -55,6 +55,16 @@
       "showOnCanvas": "listed",
       "format": "{} SCCR",
       "standard": "ansi"
+    },
+    {
+      "name": "demand",
+      "label": "同时系数",
+      "type": "number",
+      "showOnCanvas": "listed",
+      "format": "Ks={}",
+      "ansi": {
+        "format": "DF={}"
+      }
     }
   ],
   "label": {

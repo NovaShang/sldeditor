@@ -13,6 +13,7 @@ import type { LocaleKey } from './messages';
 
 const CIRCUIT_TERMS: Partial<Record<LocaleKey, LocaleKey>> = {
   'tool.bus': 'tool.rail',
+  'bar.bus': 'tool.rail',
   'tool.busHint': 'tool.railHint',
   'mode.busInit': 'mode.railInit',
   'mode.busDragging': 'mode.railDragging',
@@ -21,6 +22,7 @@ const CIRCUIT_TERMS: Partial<Record<LocaleKey, LocaleKey>> = {
   'onboard.step3.body': 'onboard.rail.body',
   'tool.wireHint': 'tool.wireHintCircuit',
   'mode.wireDragging': 'mode.wireDraggingCircuit',
+  'mode.wireInit': 'mode.wireInitCircuit',
   'tool.placeHint': 'tool.placeHintCircuit',
   'mode.placeNormal': 'mode.placeNormalCircuit',
   'cat.busbar': 'cat.busbarCircuit',

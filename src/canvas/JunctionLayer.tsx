@@ -17,6 +17,7 @@
 import { loneDots, showsDot } from '../lib/connection-dots';
 import { useMemo } from 'react';
 import { useCanvasStore } from '../store';
+import { useLit } from './lit';
 
 const DOT_R = 2.5;
 /** Wider invisible target for comfortable clicking, mirroring the bus hit-rect. */
@@ -38,6 +39,7 @@ export function JunctionLayer() {
   const nodes = useCanvasStore((s) => s.internal.nodes);
   const terminalToNode = useCanvasStore((s) => s.internal.terminalToNode);
   const selSet = new Set(selection);
+  const lit = useLit();
 
   const nodeRelated = new Set<string>();
   if (selectedNode) {
@@ -61,6 +63,7 @@ export function JunctionLayer() {
             data-solder={showsDot(degree) || lone.has(junction.id) ? 'true' : undefined}
             data-selected={selSet.has(junction.id) ? 'true' : undefined}
             data-node-related={nodeRelated.has(junction.id) ? 'true' : undefined}
+            data-lit={lit(junction.id)}
             className="ole-junction"
           >
             <circle cx={world[0]} cy={world[1]} r={HIT_R} fill="transparent" className="ole-junction-hit" />

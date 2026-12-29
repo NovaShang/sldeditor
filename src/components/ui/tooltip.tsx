@@ -98,15 +98,10 @@ export function Tooltip({
       top = t.bottom + margin;
     }
     let left = t.left + t.width / 2 - tip.width / 2;
-    // On an upright toolbar above and below are its other buttons: go to the
-    // side it stands on, away from the drawing.
-    const bar = triggerRef.current.closest<HTMLElement>(
-      '[role="toolbar"][data-side="left"], [role="toolbar"][data-side="right"]',
-    );
-    if (bar) {
-      const b = bar.getBoundingClientRect();
-      top = Math.max(4, t.top + t.height / 2 - tip.height / 2);
-      left = bar.dataset.side === 'left' ? b.left - margin - tip.width : b.right + margin;
+    // Above a toolbar that stands below the selection it would cover that.
+    if (triggerRef.current.closest('[role="toolbar"][data-side="bottom"]')) {
+      side = 'bottom';
+      top = t.bottom + margin;
     }
     left = Math.max(4, Math.min(left, window.innerWidth - tip.width - 4));
     setAnchor({ top, left, side });

@@ -34,6 +34,11 @@
       "import": "./dist/sldeditor.js",
       "require": "./dist/sldeditor.cjs"
     },
+    "./load-calc": {
+      "types": "./dist/lib/load-calc.d.ts",
+      "import": "./dist/load-calc.js",
+      "require": "./dist/load-calc.cjs"
+    },
     "./style.css": "./dist/style.css"
   },
   "files": [

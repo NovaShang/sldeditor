@@ -19,6 +19,7 @@ import {
   type TouchGestureBase,
 } from './touch-gesture';
 import { replayGesture } from './gesture';
+import { useWheelDevice } from './wheel-device';
 import { createWheelReader } from './wheel-input';
 import { PIN_DOT_MIN_SCALE } from './wire-drag';
 import { publishScale } from './zoom-bus';
@@ -116,6 +117,7 @@ export function useViewport(
 
     let panning = false;
     let panPointerId = -1;
+    let middlePan = false;
     let panStartX = 0;
     let panStartY = 0;
     let panStartTx = 0;
@@ -240,7 +242,7 @@ export function useViewport(
       vp.current.scale = next;
     };
 
-    const wheel = createWheelReader(/Linux/.test(navigator.platform));
+    const wheel = createWheelReader(useWheelDevice.getState, /Linux/.test(navigator.platform));
     // A pinch arrives as a wheel event with `ctrlKey` set and no key press.
     let ctrlDown = false;
     const onCtrlKey = (e: KeyboardEvent) => {
@@ -271,6 +273,7 @@ export function useViewport(
       if (touches.size > 0) return;
       const e = ev as Event & { scale: number; clientX: number; clientY: number };
       e.preventDefault();
+      useWheelDevice.getState().setTrackpad(true);
       if (e.type === 'gesturechange' && e.scale > 0) {
         zoomAt(e.clientX, e.clientY, e.scale / gestureScale);
         apply();
@@ -290,6 +293,7 @@ export function useViewport(
       // under the pointer hears of it, and so not of its release either.
       e.stopImmediatePropagation();
       panning = true;
+      middlePan = isMiddle;
       panPointerId = e.pointerId;
       panStartX = e.clientX;
       panStartY = e.clientY;
@@ -300,6 +304,11 @@ export function useViewport(
     };
     const onPointerMove = (e: PointerEvent) => {
       if (!panning || e.pointerId !== panPointerId) return;
+      // Moved, not only pressed: a tap with three fingers is a middle click too.
+      if (middlePan && Math.hypot(e.clientX - panStartX, e.clientY - panStartY) > 4) {
+        middlePan = false;
+        useWheelDevice.getState().setTrackpad(false);
+      }
       vp.current.tx = panStartTx + (e.clientX - panStartX);
       vp.current.ty = panStartTy + (e.clientY - panStartY);
       apply();

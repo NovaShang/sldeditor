@@ -8,21 +8,31 @@
  *   Shift + mouse wheel, tilt    pan sideways
  *
  * The browser does not say whether an event came from a wheel or a trackpad,
- * so `classify` reads the traces each leaves (see there). Two things keep the
- * answer steady: it holds until the events pause for `GESTURE_GAP_MS`, which
- * covers a slide with its momentum tail, and an event that carries no trace at
- * all is taken to come from the device seen last.
+ * and a mouse whose driver scrolls smoothly sends exactly what a trackpad
+ * sends. So the wheel zooms until a trackpad has given itself away by something
+ * no mouse does: a pinch, or a slide along both axes at once. From then on, on
+ * this device, `classify` tells the two apart by the traces each leaves. A drag
+ * with the middle button says "mouse" and starts over (`useViewport`).
+ *
+ * With a trackpad known, two things keep the answer steady: it holds until the
+ * events pause for `GESTURE_GAP_MS`, which covers a slide with its momentum
+ * tail, and an event that carries no trace at all is taken to come from the
+ * device seen last.
  *
  * Known to be wrong:
- *   - A Magic Mouse sends exactly what a trackpad sends: it pans.
- *   - So does a mouse whose driver replaces the wheel with smooth scrolling.
+ *   - The very first slide on a trackpad zooms for as long as it runs dead
+ *     straight.
+ *   - A Magic Mouse slides along both axes: it pans.
+ *   - A trackpad and a smoothly scrolling mouse on one computer: the mouse pans
+ *     after each pinch, until the middle button is used.
  *   - Touchpads whose driver pretends to be a wheel (Windows touchpads that
  *     are not precision touchpads, old Linux drivers): they zoom.
- *   - In Chrome on Linux a wheel and a touchpad differ only in the size of the
- *     steps: a wheel that does not turn by notches or eighths of one pans.
  *   - Changing from trackpad to mouse without a pause: the mouse pans until
  *     the events stop for a moment.
+ * The user's own choice (`choice`) settles all of these.
  */
+
+import type { WheelChoice } from './wheel-device';
 
 export type WheelSource = 'mouse' | 'trackpad';
 
@@ -189,8 +199,15 @@ export interface WheelReader {
   read(e: WheelSample, ctrlDown: boolean): WheelAction;
 }
 
+/** What is known about the device and outlives the page. */
+export interface WheelDevice {
+  trackpad: boolean;
+  choice: WheelChoice;
+  setTrackpad(trackpad: boolean): void;
+}
+
 /** `linux`: the browser runs on Linux, where a wheel looks like a touchpad. */
-export function createWheelReader(linux = false): WheelReader {
+export function createWheelReader(device: () => WheelDevice, linux = false): WheelReader {
   let last = -Infinity;
   /** The source of the gesture in progress. */
   let source: WheelSource = 'mouse';
@@ -218,9 +235,20 @@ export function createWheelReader(linux = false): WheelReader {
         last = e.timeStamp;
         known = source = 'trackpad';
         sure = true;
+        device().setTrackpad(true);
         return zoom(-e.deltaY * PINCH_RATE);
       }
-      const from = identify(e);
+      const { choice } = device();
+      if (e.deltaMode === DELTA_PIXEL && e.deltaX !== 0 && e.deltaY !== 0) {
+        last = e.timeStamp;
+        known = source = 'trackpad';
+        sure = true;
+        device().setTrackpad(true);
+      }
+      // A choice settles what up and down do; sideways is sideways either way.
+      const trackpad = choice === 'auto' ? device().trackpad : choice === 'pan';
+      if (!trackpad) return byMouse(e, linux);
+      const from = choice === 'pan' ? 'trackpad' : identify(e);
       if (e.ctrlKey || e.metaKey) {
         return from === 'mouse'
           ? zoom(-notches(e) * Math.log(FINE_NOTCH_ZOOM))
@@ -238,6 +266,16 @@ export function createWheelReader(linux = false): WheelReader {
       return zoom(-notches(e) * Math.log(NOTCH_ZOOM));
     },
   };
+}
+
+/** The event taken for a mouse's, even one that looks like a trackpad's: that
+ *  is a driver scrolling smoothly, whose many small steps add up by their size. */
+function byMouse(e: WheelSample, linux: boolean): WheelAction {
+  const smooth = classify(e, linux).source === 'trackpad';
+  const along = smooth ? (e.deltaY || e.deltaX) / 100 : notches(e);
+  if (e.ctrlKey || e.metaKey) return zoom(-along * Math.log(FINE_NOTCH_ZOOM));
+  if (e.shiftKey || e.deltaY === 0) return pan(along * 100, 0);
+  return zoom(-along * Math.log(NOTCH_ZOOM));
 }
 
 function zoom(ln: number): WheelAction {

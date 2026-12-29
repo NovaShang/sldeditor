@@ -239,3 +239,16 @@ it('a motor in horsepower counts in the load totals', () => {
   delete d.elements[1].labelParams;
   expect(checkHealth(d, compile(d)).loads.find((l) => l.targetId === 'B1')!.known).toBe(0);
 });
+
+describe('the type of a residual current device', () => {
+  it('goes behind its current, only where it is listed', () => {
+    const d = (listed: boolean): DiagramFile => ({
+      version: '1',
+      elements: [{ id: 'F1', kind: 'gfci-breaker', params: { In: 16, tripCurve: 'C', IDn: 30, rcdType: 'B' }, ...(listed ? { labelParams: ['rcdType'] } : {}) }],
+      layout: { F1: { at: [100, 100] } },
+    });
+    expect(JSON.stringify(svg(d(true)))).toContain('30mA B');
+    expect(buildExportDxf(compile(d(true)), { title: 't' })).toContain('30mA B');
+    expect(JSON.stringify(svg(d(false)))).not.toContain('30mA B');
+  });
+});

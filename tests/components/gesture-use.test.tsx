@@ -30,6 +30,7 @@ vi.hoisted(() => {
 });
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { placeWireOnly, usePull } from '../../src/canvas/pull-part';
 import { useToolUseReporter, type ToolUseEvent } from '../../src/hooks/use-tool-use';
 import { useEditorStore } from '../../src/store';
 import { PlaceTool } from '../../src/canvas/tools/PlaceTool';
@@ -208,6 +209,7 @@ describe('onToolUse gestures', () => {
     act(() => S().clearSelection());
     act(() => SelectTool.onPointerDown?.(pointer(100, 0, rail), c));
     act(() => SelectTool.onPointerUp?.(pointer(100, 100, null), c));
+    act(() => placeWireOnly(usePull.getState().pull!));
     expect((S().diagram.wires ?? []).length).toBe(1);
     expect(gestures()).toEqual(['rail_branch']);
   });

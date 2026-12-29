@@ -13,6 +13,7 @@ import { routeWire } from '../compiler/auto-route';
 import { transformOrientation, transformPoint } from '../compiler/transforms';
 import type { InternalModel, ResolvedPlacement } from '../compiler/internal-model';
 import { givenParam } from '../lib/param-labels';
+import { autoParamsOf } from '../lib/auto-params';
 import type {
   DiagramFile,
   ElementId,
@@ -129,16 +130,17 @@ export function orientedRoute(wire: Wire, m: InternalModel): Pt[] {
 }
 
 /** The cable a wire stands for, for a wire made from it. */
-export function cableOf(w: Wire | undefined): Pick<Wire, 'params' | 'labelParams'> {
+export function cableOf(w: Wire | undefined): Pick<Wire, 'params' | 'labelParams' | 'autoParams'> {
   return {
     ...(w?.params ? { params: w.params } : {}),
+    ...(autoParamsOf(w).length ? { autoParams: [...autoParamsOf(w)] } : {}),
     ...(w?.labelParams ? { labelParams: w.labelParams } : {}),
   };
 }
 
 /** What a conductor carries besides its ends and route: phase label, cable,
  *  colour. */
-export function decoration(w: Wire | undefined): Pick<Wire, 'label' | 'params' | 'labelParams' | 'color'> {
+export function decoration(w: Wire | undefined): Pick<Wire, 'label' | 'params' | 'labelParams' | 'autoParams' | 'color'> {
   return {
     ...cableOf(w),
     ...(w?.label ? { label: w.label } : {}),
@@ -160,10 +162,15 @@ export function joinedDecoration(a: Wire, b: Wire, sld: boolean): ReturnType<typ
   const listed = a.labelParams || b.labelParams ? [...new Set([...(a.labelParams ?? []), ...(b.labelParams ?? [])])] : undefined;
   const given = (w: Wire) => Object.entries(w.params ?? {}).filter(([name]) => givenParam(w.params, name) !== undefined);
   const params = Object.fromEntries([...given(b), ...given(a)]);
+  // Worked out still, unless either side had it entered by hand.
+  const auto = [...new Set([...autoParamsOf(a), ...autoParamsOf(b)])].filter((name) =>
+    [a, b].every((w) => givenParam(w.params, name) === undefined || autoParamsOf(w).includes(name)),
+  );
   const label = a.label || b.label;
   const color = a.color ?? b.color;
   return {
     ...(Object.keys(params).length ? { params, ...(listed ? { labelParams: listed } : {}) } : {}),
+    ...(auto.length ? { autoParams: auto } : {}),
     ...(label ? { label } : {}),
     ...(color ? { color } : {}),
   };

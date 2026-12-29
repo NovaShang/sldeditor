@@ -158,7 +158,7 @@ export function BottomSheet({
         'ole-glass ole-f ole-bottom-sheet absolute flex flex-col overflow-hidden',
         side
           ? 'w-60'
-          : 'inset-x-0 mx-auto max-w-[36rem] low',
+          : 'mx-auto max-w-[36rem] low',
         className,
       )}
       style={
@@ -170,6 +170,8 @@ export function BottomSheet({
             }
           : {
               bottom: kb,
+              // Beside a side window of the host, on a narrow editor.
+              insetInline: 'var(--ole-start-inset, 0px) var(--ole-end-inset, 0px)',
               maxHeight: detentHeight(detent, keyboard),
               paddingBottom: kb > 0 ? undefined : 'var(--ole-safe-bottom, 0px)',
               paddingLeft: 'var(--ole-safe-left, 0px)',

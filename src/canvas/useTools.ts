@@ -7,7 +7,9 @@
 
 import { useEffect, type RefObject } from 'react';
 import { useEditorStore } from '../store';
+import { usePickUpstream } from '../store/pick-upstream';
 import { TOOLS } from './tools';
+import { PickCircuitTool } from './tools/PickCircuitTool';
 import type { ToolContext } from './tools';
 import type { ViewportApi } from './useViewport';
 import { isInTextEntry } from '../lib/text-entry';
@@ -26,6 +28,7 @@ export function useTools(
     s.activeTool === 'place' && !s.placeKind && !isCoarsePointer() ? 'select' : s.activeTool,
   );
   const readOnly = useEditorStore((s) => s.readOnly);
+  const picking = usePickUpstream((s) => s.picking);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -34,7 +37,7 @@ export function useTools(
     // (possibly persisted) activeTool — this is the single choke point that
     // keeps Select/Wire/Place/Bus/Junction/Text off the canvas.
     const toolId = readOnly ? 'pan' : activeTool;
-    const tool = readOnly ? TOOLS.pan : TOOLS[activeTool];
+    const tool = readOnly ? TOOLS.pan : picking ? PickCircuitTool : TOOLS[activeTool];
     const ctx: ToolContext = { viewport, hostEl: host };
 
     // Reflect the active tool as a data attribute so CSS can style by mode
@@ -51,7 +54,7 @@ export function useTools(
     // pointerdown, which would cancel exactly that.
     const onDown = (e: PointerEvent) => {
       if (isInTextEntry(e.target)) return;
-      if (e.pointerType === 'touch' && !readOnly && (toolId === 'select' || toolId === 'pan')) {
+      if (e.pointerType === 'touch' && !readOnly && !picking && (toolId === 'select' || toolId === 'pan')) {
         return onFinger(e, toolId);
       }
       tool.onPointerDown?.(e, ctx);
@@ -147,7 +150,7 @@ export function useTools(
       host.style.cursor = '';
       delete host.dataset.tool;
     };
-  }, [activeTool, readOnly, hostRef, viewport]);
+  }, [activeTool, readOnly, picking, hostRef, viewport]);
 }
 
 /** The release of a finger that has not left the spot it pressed. */
